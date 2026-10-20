@@ -25,9 +25,13 @@ jobs:
           java-version: '21'
 
       # Cài đặt và cấu hình Android SDK
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          cmdline-tools-version: 11076708   # 12.0 — matches the runner's preinstalled tools
+          packages: ''
+          accept-android-sdk-licenses: true
+        
       # Chấp nhận toàn bộ License của Android SDK & Cài đặt chính xác Platform API 36
       - name: Accept Android SDK Licenses & Install Components
         run: |
