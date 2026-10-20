@@ -58,6 +58,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.model.PlaybackPlan
 import com.example.data.model.VideoItem
 import com.example.player.PurePlayerState
 import com.example.ui.components.VideoCard
@@ -76,6 +77,8 @@ import com.example.ui.theme.TextSecondary
 fun PlayerDetailSheet(
     playerState: PurePlayerState,
     relatedVideos: List<VideoItem>,
+    playbackPlan: PlaybackPlan?,
+    playbackFailed: Boolean,
     onTogglePlayPause: () -> Unit,
     onSeekTo: (Float) -> Unit,
     onForward10: () -> Unit,
@@ -137,6 +140,8 @@ fun PlayerDetailSheet(
         ) {
             PureVideoPlayerView(
                 playerState = playerState,
+                playbackPlan = playbackPlan,
+                playbackFailed = playbackFailed,
                 onTogglePlayPause = onTogglePlayPause,
                 onSeekTo = onSeekTo,
                 onForward10 = onForward10,

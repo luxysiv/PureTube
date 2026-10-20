@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.database.AppDatabase
 import com.example.data.database.VideoEntity
+import com.example.data.model.PlaybackPlan
 import com.example.data.model.VideoCategory
 import com.example.data.model.VideoItem
 import com.example.data.repository.YouTubeDataRepository
@@ -69,6 +70,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // Player State
     private val _playerState = MutableStateFlow(PurePlayerState())
     val playerState: StateFlow<PurePlayerState> = _playerState.asStateFlow()
+
+    // Kế hoạch phát từ NewPipe Extractor (URL stream DASH/HLS/progressive cho ExoPlayer)
+    private val _playbackPlan = MutableStateFlow<PlaybackPlan?>(null)
+    val playbackPlan: StateFlow<PlaybackPlan?> = _playbackPlan.asStateFlow()
+
+    /** true = không trích được URL stream -> trình phát tự chuyển sang WebView (nhúng). */
+    private val _playbackFailed = MutableStateFlow(false)
+    val playbackFailed: StateFlow<Boolean> = _playbackFailed.asStateFlow()
+
+    // Job trích URL stream cho video đang phát
+    private var playbackResolveJob: Job? = null
 
     // Sleep timer job
     private var sleepTimerJob: Job? = null
@@ -149,6 +161,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun playVideo(video: VideoItem) {
+        // Chuẩn bị kế hoạch phát mới (trích URL stream cho ExoPlayer)
+        playbackResolveJob?.cancel()
+        _playbackPlan.value = null
+        _playbackFailed.value = false
+
         viewModelScope.launch {
             val existing = videoDao.getVideoById(video.id)
             val isFav = existing?.isFavorite ?: false
@@ -175,6 +192,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
             videoDao.insertOrUpdate(entity)
         }
+
+        // Trích xuất URL stream (DASH/HLS/progressive); nếu lỗi -> trình phát dùng WebView
+        playbackResolveJob = viewModelScope.launch {
+            val plan = YouTubeDataRepository.getPlaybackPlan(video)
+            if (_playerState.value.currentVideo?.id != video.id) return@launch
+            if (plan == null) {
+                _playbackFailed.value = true
+            } else {
+                _playbackPlan.value = plan
+            }
+        }
     }
 
     fun playFromUrl(urlOrId: String) {
@@ -187,6 +215,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun closePlayer() {
+        playbackResolveJob?.cancel()
+        _playbackPlan.value = null
+        _playbackFailed.value = false
         _playerState.update {
             it.copy(currentVideo = null, isPlaying = false, isFullscreen = false)
         }

@@ -124,6 +124,13 @@ dependencies {
   implementation(libs.logging.interceptor)
   implementation(libs.moshi.kotlin)
   implementation(libs.okhttp)
+  // Trình phát video: Media3 ExoPlayer (thay WebView) + DASH/HLS adaptive
+  implementation(libs.media3.exoplayer)
+  implementation(libs.media3.exoplayer.dash)
+  implementation(libs.media3.exoplayer.hls)
+  implementation(libs.media3.ui)
+  // Trích xuất dữ liệu/URL stream trực tiếp từ YouTube (GPL-3.0)
+  implementation(libs.newpipe.extractor)
   // implementation(libs.play.services.location)
   implementation(libs.retrofit)
   testImplementation(libs.androidx.compose.ui.test.junit4)

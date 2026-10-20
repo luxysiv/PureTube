@@ -1,5 +1,6 @@
 package com.example.data.repository
 
+import com.example.data.model.PlaybackPlan
 import com.example.data.model.VideoCategory
 import com.example.data.model.VideoItem
 import kotlinx.coroutines.Dispatchers
@@ -12,8 +13,9 @@ import kotlinx.coroutines.withContext
  * Nguồn dữ liệu video của app.
  *
  * Thứ tự ưu tiên khi tải dữ liệu:
- *  1. YouTube online (InnerTube API + parse trang youtube.com) qua [YouTubeWebDataSource].
- *  2. Danh sách dự phòng [CURATED_VIDEOS] — CHỈ dùng khi thiết bị không có mạng.
+ *  1. NewPipe Extractor — trích xuất trực tiếp từ YouTube (search, metadata, URL stream).
+ *  2. YouTube online qua InnerTube API + parse trang youtube.com ([YouTubeWebDataSource]).
+ *  3. Danh sách dự phòng [CURATED_VIDEOS] — CHỈ dùng khi thiết bị không có mạng.
  *
  * [lastSourceOnline] cho biết lần tải gần nhất là online hay đang dùng dữ liệu dự phòng.
  */
@@ -211,7 +213,7 @@ object YouTubeDataRepository {
             val online = if (category == VideoCategory.ALL) {
                 fetchHomeFeed()
             } else {
-                runCatching { YouTubeWebDataSource.search(category.query) }.getOrDefault(emptyList())
+                searchOnline(category.query)
             }
 
             if (online.isNotEmpty()) {
@@ -232,11 +234,12 @@ object YouTubeDataRepository {
         // Người dùng dán link hoặc dán thẳng ID video
         val directId = extractVideoId(trimmed)
         if (directId != null) {
-            val resolved = YouTubeWebDataSource.resolveVideo(directId)
-            return@withContext listOf(resolved ?: placeholderVideo(directId))
+            val resolved = resolveVideo(directId)
+            return@withContext listOf(resolved)
         }
 
-        val online = runCatching { YouTubeWebDataSource.search(trimmed) }.getOrDefault(emptyList())
+        // NewPipe Extractor trước, InnerTube (parse trang) làm dự phòng
+        val online = searchOnline(trimmed)
         if (online.isNotEmpty()) {
             lastSourceOnline = true
             return@withContext online
@@ -255,14 +258,38 @@ object YouTubeDataRepository {
      * Lấy metadata THẬT của video theo ID/link (dùng khi người dùng dán liên kết),
      * không còn hiển thị "Video YouTube (id)" chung chung nữa.
      */
-    suspend fun resolveVideo(videoId: String): VideoItem =
+    suspend fun resolveVideo(videoId: String): VideoItem = withContext(Dispatchers.IO) {
+        // NewPipe Extractor: metadata đầy đủ nhất (title, kênh, thời lượng, lượt xem...)
+        val fromExtractor = runCatching { NewPipeDataSource.resolveVideoBlocking(videoId) }
+            .getOrNull()
+        if (fromExtractor != null) return@withContext fromExtractor
+
         YouTubeWebDataSource.resolveVideo(videoId) ?: placeholderVideo(videoId)
+    }
+
+    /**
+     * Lấy kế hoạch phát (URL stream DASH/HLS/progressive) cho video qua NewPipe Extractor.
+     * Trả về null khi không trích được stream nào — lúc đó trình phát dùng WebView làm dự phòng.
+     */
+    suspend fun getPlaybackPlan(video: VideoItem): PlaybackPlan? = withContext(Dispatchers.IO) {
+        runCatching {
+            val info = NewPipeDataSource.streams(video.id) ?: return@runCatching null
+            NewPipeDataSource.buildPlaybackPlan(info)
+        }.getOrNull()
+    }
+
+    /** Tìm kiếm online: NewPipe Extractor trước, InnerTube (parse trang) làm dự phòng. */
+    private suspend fun searchOnline(query: String): List<VideoItem> {
+        val fromExtractor = runCatching { NewPipeDataSource.searchBlocking(query) }
+            .getOrDefault(emptyList())
+        if (fromExtractor.isNotEmpty()) return fromExtractor
+        return runCatching { YouTubeWebDataSource.search(query) }.getOrDefault(emptyList())
+    }
 
     private suspend fun fetchHomeFeed(): List<VideoItem> = coroutineScope {
         val results = HOME_FEED_QUERIES.map { category ->
             async {
-                runCatching { YouTubeWebDataSource.search(category.query) }
-                    .getOrDefault(emptyList())
+                searchOnline(category.query)
             }
         }.awaitAll()
 

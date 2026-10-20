@@ -47,6 +47,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.model.PlaybackPlan
 import com.example.ui.player.PureVideoPlayerView
 import com.example.ui.AppTab
 import com.example.ui.MainViewModel
@@ -78,6 +79,8 @@ class MainActivity : ComponentActivity() {
             MyApplicationTheme {
                 val currentTab by viewModel.currentTab.collectAsState()
                 val playerState by viewModel.playerState.collectAsState()
+                val playbackPlan by viewModel.playbackPlan.collectAsState()
+                val playbackFailed by viewModel.playbackFailed.collectAsState()
                 val trendingVideos by viewModel.trendingVideos.collectAsState()
                 val selectedCategory by viewModel.selectedCategory.collectAsState()
                 val isLoadingFeed by viewModel.isLoadingFeed.collectAsState()
@@ -293,6 +296,8 @@ class MainActivity : ComponentActivity() {
                         PlayerDetailSheet(
                             playerState = if (isInPiP) playerState.copy(isFullscreen = true) else playerState,
                             relatedVideos = trendingVideos,
+                            playbackPlan = playbackPlan,
+                            playbackFailed = playbackFailed,
                                 onTogglePlayPause = viewModel::togglePlayPause,
                                 onSeekTo = viewModel::seekTo,
                                 onForward10 = viewModel::forward10Seconds,
