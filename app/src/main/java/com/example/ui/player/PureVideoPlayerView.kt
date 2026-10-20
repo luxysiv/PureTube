@@ -224,13 +224,22 @@ fun PureVideoPlayerView(
 
                     // Bỏ "wv" và "Version/x" khỏi UA để YouTube phục vụ trang web như Chrome thật
                     try {
-                        userAgentString = userAgentString
+                        settings.userAgentString = settings.userAgentString
                             .replace(Regex("\\s+wv"), "")
                             .replace(Regex("Version/[\\d.]+\\s+"), "")
                     } catch (_: Exception) {
                     }
 
                     addJavascriptInterface(bridge, "PureTube")
+
+                    // Cookie "đã đồng ý" cơ bản: nếu thiếu, iframe YouTube ở khu vực EU
+                    // có thể hiện màn hình consent và trình phát không bao giờ sẵn sàng
+                    try {
+                        val cookieManager = android.webkit.CookieManager.getInstance()
+                        cookieManager.setAcceptThirdPartyCookies(this, true)
+                        cookieManager.setCookie("https://www.youtube.com", "SOCS=CAI")
+                    } catch (_: Exception) {
+                    }
 
                     webChromeClient = object : WebChromeClient() {
                         override fun getDefaultVideoPoster(): Bitmap? {
