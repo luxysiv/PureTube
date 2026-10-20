@@ -183,9 +183,13 @@ fun PlayerDetailSheet(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = "${video.viewCount} • ${video.publishedTime}",
+                            text = listOf(video.viewCount, video.publishedTime)
+                                .filter { it.isNotBlank() }
+                                .joinToString(" • ")
+                                .ifBlank { video.channelTitle },
                             color = TextSecondary,
-                            fontSize = 12.sp
+                            fontSize = 12.sp,
+                            maxLines = 1
                         )
 
                         // Ad shield pill

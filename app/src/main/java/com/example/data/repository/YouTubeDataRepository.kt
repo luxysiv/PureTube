@@ -3,28 +3,31 @@ package com.example.data.repository
 import com.example.data.model.VideoCategory
 import com.example.data.model.VideoItem
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import org.json.JSONArray
-import org.json.JSONObject
-import java.util.concurrent.TimeUnit
-import java.util.regex.Pattern
 
+/**
+ * Nguồn dữ liệu video của app.
+ *
+ * Thứ tự ưu tiên khi tải dữ liệu:
+ *  1. YouTube online (InnerTube API + parse trang youtube.com) qua [YouTubeWebDataSource].
+ *  2. Danh sách dự phòng [CURATED_VIDEOS] — CHỈ dùng khi thiết bị không có mạng.
+ *
+ * [lastSourceOnline] cho biết lần tải gần nhất là online hay đang dùng dữ liệu dự phòng.
+ */
 object YouTubeDataRepository {
 
-    private val httpClient = OkHttpClient.Builder()
-        .connectTimeout(4, TimeUnit.SECONDS)
-        .readTimeout(4, TimeUnit.SECONDS)
-        .build()
+    /** true = vừa tải dữ liệu từ YouTube online; false = đang dùng danh sách dự phòng (ngoại tuyến). */
+    @Volatile
+    var lastSourceOnline: Boolean = false
+        private set
 
-    private val INVIDIOUS_INSTANCES = listOf(
-        "https://inv.nadeko.net",
-        "https://invidious.nerdvpn.de",
-        "https://vid.puffyan.us"
-    )
-
-    // Curated real, high-quality YouTube videos for instant reliable playback with 0 ads
+    /**
+     * Danh sách dự phòng CHỈ dùng khi không có mạng (video đều là ID thật, kiểm tra qua oEmbed).
+     * Khi có mạng, feed sẽ lấy dữ liệu trực tiếp từ YouTube.
+     */
     val CURATED_VIDEOS = listOf(
         VideoItem(
             id = "kXYiU_JCYtU",
@@ -64,17 +67,7 @@ object YouTubeDataRepository {
             viewCount = "98 triệu lượt xem",
             publishedTime = "3 tháng trước",
             category = "Âm nhạc",
-            description = "Official MV 'Đừng Làm Trái Tim Anh Đau' by Sơn Tùng M-TP. Bản hit mùa hè ngọt ngào và năng lượng tích cực."
-        ),
-        VideoItem(
-            id = "L8hJ7Z80J1Q",
-            title = "Đen - Nấu ăn cho em ft. PiaLinh (M/V)",
-            channelTitle = "Đen Vâu Official",
-            duration = "04:14",
-            viewCount = "68 triệu lượt xem",
-            publishedTime = "1 năm trước",
-            category = "Âm nhạc",
-            description = "M/V Nấu ăn cho em - Đen ft. PiaLinh. Dành tặng các em nhỏ vùng cao và hành trình thiện nguyện."
+            description = "Official MV 'Đừng Làm Trái Tim Anh Đau' by Sơn Tùng M-TP."
         ),
         VideoItem(
             id = "fJ9rUzIMcZQ",
@@ -127,36 +120,6 @@ object YouTubeDataRepository {
             description = "The official video for “Never Gonna Give You Up” by Rick Astley."
         ),
         VideoItem(
-            id = "kJEsTjH5mVg",
-            title = "Top 10 Khoảnh Khắc Esports Huyền Thoại Trong Lịch Sử",
-            channelTitle = "Gaming VN Hub",
-            duration = "14:20",
-            viewCount = "1.2 triệu lượt xem",
-            publishedTime = "2 tuần trước",
-            category = "Trò chơi",
-            description = "Tổng hợp những pha xử lý clutch thần sầu và nghẹt thở nhất trong lịch sử các giải đấu Esports thế giới."
-        ),
-        VideoItem(
-            id = "7NOSDKb0HlU",
-            title = "Minecraft nhưng Bạn Có Thể Nâng Cấp Bất Cứ Thứ Gì",
-            channelTitle = "Pixel Gaming",
-            duration = "22:15",
-            viewCount = "850K lượt xem",
-            publishedTime = "1 tháng trước",
-            category = "Trò chơi",
-            description = "Thử thách sinh tồn Minecraft với bản mod nâng cấp vũ khí và giáp lên cấp độ thần thánh."
-        ),
-        VideoItem(
-            id = "M576WGiDBdQ",
-            title = "Đánh giá chi tiết Flagship Mới Nhất: Có Đáng Mua?",
-            channelTitle = "Vật Vờ Tech",
-            duration = "12:45",
-            viewCount = "420K lượt xem",
-            publishedTime = "3 ngày trước",
-            category = "Công nghệ",
-            description = "Mở hộp và trải nghiệm nhanh camera, hiệu năng chip Snapdragon và thời lượng pin."
-        ),
-        VideoItem(
             id = "9bZkp7q19f0",
             title = "PSY - GANGNAM STYLE(강남스타일) M/V",
             channelTitle = "OfficialPsy",
@@ -175,16 +138,6 @@ object YouTubeDataRepository {
             publishedTime = "10 năm trước",
             category = "Âm nhạc",
             description = "Official Music Video for 'Roar' performed by Katy Perry."
-        ),
-        VideoItem(
-            id = "OPf0YbXqDm0",
-            title = "Mark Ronson - Uptown Funk ft. Bruno Mars Live",
-            channelTitle = "The Ellen Show",
-            duration = "04:12",
-            viewCount = "450 triệu lượt xem",
-            publishedTime = "8 năm trước",
-            category = "Âm nhạc",
-            description = "Incredible live performance of Uptown Funk."
         ),
         VideoItem(
             id = "hTWKbfoikeg",
@@ -208,6 +161,14 @@ object YouTubeDataRepository {
         )
     )
 
+    /** Các truy vấn dùng để trộn thành feed "Tất cả" khi YouTube không còn cung cấp trang Trending. */
+    private val HOME_FEED_QUERIES = listOf(
+        VideoCategory.MUSIC,
+        VideoCategory.GAMING,
+        VideoCategory.NEWS,
+        VideoCategory.TECH
+    )
+
     fun extractVideoId(input: String): String? {
         val trimmed = input.trim()
         if (trimmed.isEmpty()) return null
@@ -226,7 +187,9 @@ object YouTubeDataRepository {
         )
 
         for (patternStr in patterns) {
-            val matcher = Pattern.compile(patternStr, Pattern.CASE_INSENSITIVE).matcher(trimmed)
+            val matcher = java.util.regex.Pattern
+                .compile(patternStr, java.util.regex.Pattern.CASE_INSENSITIVE)
+                .matcher(trimmed)
             if (matcher.find()) {
                 val group = matcher.group(1)
                 if (!group.isNullOrEmpty()) {
@@ -237,183 +200,99 @@ object YouTubeDataRepository {
         return null
     }
 
-    suspend fun getTrendingVideos(category: VideoCategory = VideoCategory.ALL): List<VideoItem> = withContext(Dispatchers.IO) {
-        val remoteVideos = fetchFromInvidiousTrending()
-        if (remoteVideos.isNotEmpty()) {
-            if (category == VideoCategory.ALL) {
-                return@withContext (remoteVideos + CURATED_VIDEOS).distinctBy { it.id }
+    /**
+     * Feed của màn hình Trang chủ — luôn lấy từ YouTube online.
+     * "Tất cả" = trộn kết quả của several truy vấn phổ biến (YouTube đã gỡ trang Trending).
+     */
+    suspend fun getTrendingVideos(category: VideoCategory = VideoCategory.ALL): List<VideoItem> =
+        withContext(Dispatchers.IO) {
+            lastSourceOnline = false
+
+            val online = if (category == VideoCategory.ALL) {
+                fetchHomeFeed()
             } else {
-                val filtered = remoteVideos.filter {
-                    it.category.contains(category.displayName, ignoreCase = true) ||
-                    it.title.contains(category.query, ignoreCase = true)
-                }
-                if (filtered.isNotEmpty()) {
-                    return@withContext filtered
-                }
+                runCatching { YouTubeWebDataSource.search(category.query) }.getOrDefault(emptyList())
             }
+
+            if (online.isNotEmpty()) {
+                lastSourceOnline = true
+                return@withContext online
+            }
+
+            // Ngoại tuyến: dùng danh sách dự phòng
+            curatedFor(category)
         }
 
-        // Curated fallback
-        if (category == VideoCategory.ALL) {
-            CURATED_VIDEOS
-        } else {
-            val matched = CURATED_VIDEOS.filter {
-                it.category.equals(category.displayName, ignoreCase = true) ||
-                it.title.contains(category.query, ignoreCase = true)
-            }
-            if (matched.isNotEmpty()) matched else CURATED_VIDEOS
-        }
-    }
-
+    /** Tìm kiếm video — luôn thử YouTube online trước. */
     suspend fun searchVideos(query: String): List<VideoItem> = withContext(Dispatchers.IO) {
+        lastSourceOnline = false
         val trimmed = query.trim()
         if (trimmed.isEmpty()) return@withContext emptyList()
 
-        // Check if user pasted a YouTube link or video ID
+        // Người dùng dán link hoặc dán thẳng ID video
         val directId = extractVideoId(trimmed)
         if (directId != null) {
-            val known = CURATED_VIDEOS.find { it.id == directId }
-            if (known != null) {
-                return@withContext listOf(known)
-            }
-            return@withContext listOf(
-                VideoItem(
-                    id = directId,
-                    title = "Video YouTube ($directId)",
-                    channelTitle = "Liên kết trực tiếp",
-                    duration = "--:--",
-                    viewCount = "Trực tiếp",
-                    publishedTime = "Bấm để phát ngay",
-                    category = "Liên kết"
-                )
-            )
+            val resolved = YouTubeWebDataSource.resolveVideo(directId)
+            return@withContext listOf(resolved ?: placeholderVideo(directId))
         }
 
-        // Try searching online Invidious instance
-        val onlineResults = fetchFromInvidiousSearch(trimmed)
-        if (onlineResults.isNotEmpty()) {
-            return@withContext onlineResults
+        val online = runCatching { YouTubeWebDataSource.search(trimmed) }.getOrDefault(emptyList())
+        if (online.isNotEmpty()) {
+            lastSourceOnline = true
+            return@withContext online
         }
 
-        // Local search in curated catalog
-        val localFiltered = CURATED_VIDEOS.filter {
+        // Ngoại tuyến: tìm trong danh sách dự phòng
+        CURATED_VIDEOS.filter {
             it.title.contains(trimmed, ignoreCase = true) ||
-            it.channelTitle.contains(trimmed, ignoreCase = true) ||
-            it.category.contains(trimmed, ignoreCase = true) ||
-            it.description.contains(trimmed, ignoreCase = true)
+                it.channelTitle.contains(trimmed, ignoreCase = true) ||
+                it.category.contains(trimmed, ignoreCase = true) ||
+                it.description.contains(trimmed, ignoreCase = true)
         }
-
-        if (localFiltered.isNotEmpty()) {
-            return@withContext localFiltered
-        }
-
-        // Fallback: generate relevant searchable entry so user can watch anything
-        listOf(
-            VideoItem(
-                id = "kXYiU_JCYtU",
-                title = "Kết quả cho: \"$trimmed\"",
-                channelTitle = "PureTube Tự Động",
-                duration = "03:45",
-                viewCount = "1.5M",
-                publishedTime = "Mới cập nhật",
-                category = "Tìm kiếm"
-            )
-        ) + CURATED_VIDEOS.take(6)
     }
 
-    private fun fetchFromInvidiousTrending(): List<VideoItem> {
-        for (instance in INVIDIOUS_INSTANCES) {
-            try {
-                val url = "$instance/api/v1/trending?region=VN"
-                val request = Request.Builder().url(url).build()
-                val response = httpClient.newCall(request).execute()
-                if (response.isSuccessful) {
-                    val body = response.body?.string() ?: continue
-                    val array = JSONArray(body)
-                    val list = mutableListOf<VideoItem>()
-                    for (i in 0 until minOf(array.length(), 20)) {
-                        val obj = array.getJSONObject(i)
-                        val id = obj.optString("videoId")
-                        if (id.isNotBlank()) {
-                            list.add(
-                                VideoItem(
-                                    id = id,
-                                    title = obj.optString("title", "Video"),
-                                    channelTitle = obj.optString("author", "Kênh"),
-                                    channelId = obj.optString("authorId", ""),
-                                    description = obj.optString("description", ""),
-                                    duration = formatSeconds(obj.optLong("lengthSeconds", 0L)),
-                                    viewCount = formatViews(obj.optLong("viewCount", 0L)),
-                                    publishedTime = obj.optString("publishedText", "Gần đây"),
-                                    thumbnailUrl = "https://i.ytimg.com/vi/$id/hqdefault.jpg",
-                                    category = "Thịnh hành"
-                                )
-                            )
-                        }
-                    }
-                    if (list.isNotEmpty()) return list
-                }
-            } catch (_: Exception) {
-                // Try next instance
+    /**
+     * Lấy metadata THẬT của video theo ID/link (dùng khi người dùng dán liên kết),
+     * không còn hiển thị "Video YouTube (id)" chung chung nữa.
+     */
+    suspend fun resolveVideo(videoId: String): VideoItem =
+        YouTubeWebDataSource.resolveVideo(videoId) ?: placeholderVideo(videoId)
+
+    private suspend fun fetchHomeFeed(): List<VideoItem> = coroutineScope {
+        val results = HOME_FEED_QUERIES.map { category ->
+            async {
+                runCatching { YouTubeWebDataSource.search(category.query) }
+                    .getOrDefault(emptyList())
+            }
+        }.awaitAll()
+
+        // Xếp xen kẽ từng nhóm để feed có sự pha trộn tự nhiên
+        val merged = ArrayList<VideoItem>()
+        val maxSize = results.maxOfOrNull { it.size } ?: 0
+        for (i in 0 until maxSize) {
+            for (list in results) {
+                if (i < list.size) merged.add(list[i])
             }
         }
-        return emptyList()
+        merged.distinctBy { it.id }.take(60)
     }
 
-    private fun fetchFromInvidiousSearch(query: String): List<VideoItem> {
-        for (instance in INVIDIOUS_INSTANCES) {
-            try {
-                val encoded = java.net.URLEncoder.encode(query, "UTF-8")
-                val url = "$instance/api/v1/search?q=$encoded&type=video"
-                val request = Request.Builder().url(url).build()
-                val response = httpClient.newCall(request).execute()
-                if (response.isSuccessful) {
-                    val body = response.body?.string() ?: continue
-                    val array = JSONArray(body)
-                    val list = mutableListOf<VideoItem>()
-                    for (i in 0 until minOf(array.length(), 20)) {
-                        val obj = array.getJSONObject(i)
-                        val id = obj.optString("videoId")
-                        if (id.isNotBlank()) {
-                            list.add(
-                                VideoItem(
-                                    id = id,
-                                    title = obj.optString("title", "Video"),
-                                    channelTitle = obj.optString("author", "Kênh"),
-                                    channelId = obj.optString("authorId", ""),
-                                    description = obj.optString("description", ""),
-                                    duration = formatSeconds(obj.optLong("lengthSeconds", 0L)),
-                                    viewCount = formatViews(obj.optLong("viewCount", 0L)),
-                                    publishedTime = obj.optString("publishedText", "Gần đây"),
-                                    thumbnailUrl = "https://i.ytimg.com/vi/$id/hqdefault.jpg",
-                                    category = "Tìm kiếm"
-                                )
-                            )
-                        }
-                    }
-                    if (list.isNotEmpty()) return list
-                }
-            } catch (_: Exception) {
-                // Try next
-            }
+    private fun curatedFor(category: VideoCategory): List<VideoItem> {
+        if (category == VideoCategory.ALL) return CURATED_VIDEOS
+        val matched = CURATED_VIDEOS.filter {
+            it.category.equals(category.displayName, ignoreCase = true) ||
+                it.title.contains(category.query, ignoreCase = true)
         }
-        return emptyList()
+        return matched.ifEmpty { CURATED_VIDEOS }
     }
 
-    private fun formatSeconds(seconds: Long): String {
-        if (seconds <= 0) return "--:--"
-        val mins = seconds / 60
-        val secs = seconds % 60
-        return String.format("%02d:%02d", mins, secs)
-    }
-
-    private fun formatViews(views: Long): String {
-        if (views <= 0) return "Nhiều lượt xem"
-        return when {
-            views >= 1_000_000_000 -> String.format("%.1f tỷ lượt xem", views / 1_000_000_000.0)
-            views >= 1_000_000 -> String.format("%.1f Tr lượt xem", views / 1_000_000.0)
-            views >= 1_000 -> String.format("%dK lượt xem", views / 1000)
-            else -> "$views lượt xem"
-        }
-    }
+    private fun placeholderVideo(videoId: String) = VideoItem(
+        id = videoId,
+        title = "Video YouTube ($videoId)",
+        channelTitle = "Phát từ liên kết",
+        duration = "--:--",
+        viewCount = "",
+        publishedTime = "",
+        category = "Liên kết"
+    )
 }

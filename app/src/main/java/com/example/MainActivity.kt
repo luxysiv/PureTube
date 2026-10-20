@@ -81,6 +81,7 @@ class MainActivity : ComponentActivity() {
                 val trendingVideos by viewModel.trendingVideos.collectAsState()
                 val selectedCategory by viewModel.selectedCategory.collectAsState()
                 val isLoadingFeed by viewModel.isLoadingFeed.collectAsState()
+                val isFeedOnline by viewModel.isFeedOnline.collectAsState()
                 val searchQuery by viewModel.searchQuery.collectAsState()
                 val searchResults by viewModel.searchResults.collectAsState()
                 val isSearching by viewModel.isSearching.collectAsState()
@@ -215,6 +216,7 @@ class MainActivity : ComponentActivity() {
                                             isLoading = isLoadingFeed,
                                             adsBlockedCount = playerState.adsBlockedCount,
                                             onSelectCategory = viewModel::selectCategory,
+                                            isOnline = isFeedOnline,
                                             onVideoClick = { video ->
                                                 viewModel.playVideo(video)
                                                 isPlayerExpanded = true

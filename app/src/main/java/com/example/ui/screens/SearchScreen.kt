@@ -342,6 +342,30 @@ fun SearchScreen(
                     )
                 }
 
+                if (searchResults.isEmpty()) {
+                    item {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = "Không tìm thấy video nào",
+                                color = TextPrimary,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = "Thử từ khóa khác hoặc kiểm tra kết nối mạng",
+                                color = TextMuted,
+                                fontSize = 13.sp
+                            )
+                        }
+                    }
+                }
+
                 items(searchResults, key = { it.id }) { video ->
                     VideoCard(
                         video = video,

@@ -44,6 +44,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _isLoadingFeed = MutableStateFlow(false)
     val isLoadingFeed: StateFlow<Boolean> = _isLoadingFeed.asStateFlow()
 
+    /** true = feed lấy từ YouTube online; false = đang dùng danh sách dự phòng (ngoại tuyến). */
+    private val _isFeedOnline = MutableStateFlow(true)
+    val isFeedOnline: StateFlow<Boolean> = _isFeedOnline.asStateFlow()
+
     // Search
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
@@ -69,6 +73,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // Sleep timer job
     private var sleepTimerJob: Job? = null
 
+    // Thời điểm ghi lịch sử xem gần nhất (tránh ghi DB quá nhiều lần/giây)
+    private var lastHistorySaveAt = 0L
+
     // Search debounce
     private var searchJob: Job? = null
 
@@ -91,8 +98,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 val videos = YouTubeDataRepository.getTrendingVideos(category)
                 _trendingVideos.value = videos
+                _isFeedOnline.value = YouTubeDataRepository.lastSourceOnline
             } catch (_: Exception) {
                 _trendingVideos.value = YouTubeDataRepository.CURATED_VIDEOS
+                _isFeedOnline.value = false
             } finally {
                 _isLoadingFeed.value = false
             }
@@ -130,7 +139,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val results = YouTubeDataRepository.searchVideos(trimmed)
                 _searchResults.value = results
             } catch (_: Exception) {
-                _searchResults.value = YouTubeDataRepository.CURATED_VIDEOS.take(6)
+                // Không có kết quả online và không có dữ liệu dự phòng khớp -> để trống
+                // thay vì hiển thị video không liên quan.
+                _searchResults.value = emptyList()
             } finally {
                 _isSearching.value = false
             }
@@ -167,18 +178,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun playFromUrl(urlOrId: String) {
-        val videoId = YouTubeDataRepository.extractVideoId(urlOrId)
-        if (videoId != null) {
-            val known = YouTubeDataRepository.CURATED_VIDEOS.find { it.id == videoId }
-            val item = known ?: VideoItem(
-                id = videoId,
-                title = "Video YouTube ($videoId)",
-                channelTitle = "Phát qua liên kết",
-                duration = "--:--",
-                viewCount = "Trực tiếp",
-                publishedTime = "Mới",
-                category = "Đã dán"
-            )
+        val videoId = YouTubeDataRepository.extractVideoId(urlOrId) ?: return
+        viewModelScope.launch {
+            // Lấy title/kênh/thumbnail THẬT từ YouTube thay vì hiển thị ID chung chung
+            val item = YouTubeDataRepository.resolveVideo(videoId)
             playVideo(item)
         }
     }
@@ -243,9 +246,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         val video = _playerState.value.currentVideo
-        if (video != null && currentTime > 5) {
+        val now = System.currentTimeMillis()
+        if (video != null && currentTime > 5 && now - lastHistorySaveAt > 5000) {
+            lastHistorySaveAt = now
             viewModelScope.launch {
-                videoDao.updateWatchHistory(video.id, System.currentTimeMillis(), currentTime.toLong())
+                videoDao.updateWatchHistory(video.id, now, currentTime.toLong())
             }
         }
     }

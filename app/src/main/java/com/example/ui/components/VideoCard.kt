@@ -124,24 +124,26 @@ fun VideoCard(
                     )
                 }
 
-                // Duration badge on bottom-right
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(8.dp)
-                        .background(
-                            if (video.duration.contains("TRỰC TIẾP", ignoreCase = true)) CrimsonPrimary
-                            else Color(0xDD000000),
-                            RoundedCornerShape(6.dp)
+                // Duration badge on bottom-right (ẩn khi không biết thời lượng)
+                if (video.duration.isNotBlank() && video.duration != "--:--") {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(8.dp)
+                            .background(
+                                if (video.duration.contains("TRỰC TIẾP", ignoreCase = true)) CrimsonPrimary
+                                else Color(0xDD000000),
+                                RoundedCornerShape(6.dp)
+                            )
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = video.duration,
+                            color = Color.White,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold
                         )
-                        .padding(horizontal = 6.dp, vertical = 2.dp)
-                ) {
-                    Text(
-                        text = video.duration,
-                        color = Color.White,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
+                    }
                 }
             }
 
@@ -184,7 +186,9 @@ fun VideoCard(
                     Spacer(modifier = Modifier.height(4.dp))
 
                     Text(
-                        text = "${video.channelTitle} • ${video.viewCount} • ${video.publishedTime}",
+                        text = listOf(video.channelTitle, video.viewCount, video.publishedTime)
+                            .filter { it.isNotBlank() }
+                            .joinToString(" • "),
                         color = TextSecondary,
                         fontSize = 12.sp,
                         maxLines = 1,

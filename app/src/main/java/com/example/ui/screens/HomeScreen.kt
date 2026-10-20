@@ -92,6 +92,7 @@ fun HomeScreen(
     onToggleFavorite: (VideoItem) -> Unit,
     onToggleWatchLater: (VideoItem) -> Unit,
     onRefresh: () -> Unit,
+    isOnline: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -343,6 +344,41 @@ fun HomeScreen(
 
         Spacer(modifier = Modifier.height(4.dp))
 
+        // Báo rõ khi đang dùng dữ liệu dự phòng (ngoại tuyến) thay vì để người dùng hiểu nhầm
+        if (!isOnline && !isLoading) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 4.dp),
+                shape = RoundedCornerShape(12.dp),
+                color = AccentGold.copy(alpha = 0.14f)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "Ngoại tuyến • đang dùng danh sách video dự phòng",
+                        color = AccentGold,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(onClick = onRefresh) {
+                        Text(
+                            text = "Thử lại",
+                            color = AccentGold,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        }
+
         // Main Video Feed
         if (isLoading) {
             Box(
@@ -480,7 +516,9 @@ fun FeaturedHeroCard(
                     )
                     Spacer(modifier = Modifier.height(3.dp))
                     Text(
-                        text = "${video.channelTitle} • ${video.viewCount}",
+                        text = listOf(video.channelTitle, video.viewCount)
+                            .filter { it.isNotBlank() }
+                            .joinToString(" • "),
                         color = TextSecondary,
                         fontSize = 11.sp
                     )
