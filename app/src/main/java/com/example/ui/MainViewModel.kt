@@ -1,0 +1,327 @@
+package com.example.ui
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.data.database.AppDatabase
+import com.example.data.database.VideoEntity
+import com.example.data.model.VideoCategory
+import com.example.data.model.VideoItem
+import com.example.data.repository.YouTubeDataRepository
+import com.example.player.PurePlayerState
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+enum class AppTab {
+    HOME,
+    SEARCH,
+    LIBRARY,
+    SETTINGS
+}
+
+class MainViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val database = AppDatabase.getDatabase(application)
+    private val videoDao = database.videoDao()
+
+    // Navigation & Tabs
+    private val _currentTab = MutableStateFlow(AppTab.HOME)
+    val currentTab: StateFlow<AppTab> = _currentTab.asStateFlow()
+
+    // Home / Trending
+    private val _selectedCategory = MutableStateFlow(VideoCategory.ALL)
+    val selectedCategory: StateFlow<VideoCategory> = _selectedCategory.asStateFlow()
+
+    private val _trendingVideos = MutableStateFlow<List<VideoItem>>(emptyList())
+    val trendingVideos: StateFlow<List<VideoItem>> = _trendingVideos.asStateFlow()
+
+    private val _isLoadingFeed = MutableStateFlow(false)
+    val isLoadingFeed: StateFlow<Boolean> = _isLoadingFeed.asStateFlow()
+
+    // Search
+    private val _searchQuery = MutableStateFlow("")
+    val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
+
+    private val _searchResults = MutableStateFlow<List<VideoItem>>(emptyList())
+    val searchResults: StateFlow<List<VideoItem>> = _searchResults.asStateFlow()
+
+    private val _isSearching = MutableStateFlow(false)
+    val isSearching: StateFlow<Boolean> = _isSearching.asStateFlow()
+
+    private val _recentSearches = MutableStateFlow(listOf("Sơn Tùng M-TP", "Lofi chill ngủ ngon", "Numb Linkin Park", "Ed Sheeran Perfect", "Tin tức hôm nay"))
+    val recentSearches: StateFlow<List<String>> = _recentSearches.asStateFlow()
+
+    // Library data from Room
+    val favorites = videoDao.getFavorites()
+    val history = videoDao.getHistory()
+    val watchLater = videoDao.getWatchLater()
+
+    // Player State
+    private val _playerState = MutableStateFlow(PurePlayerState())
+    val playerState: StateFlow<PurePlayerState> = _playerState.asStateFlow()
+
+    // Sleep timer job
+    private var sleepTimerJob: Job? = null
+
+    // Search debounce
+    private var searchJob: Job? = null
+
+    init {
+        loadTrendingFeed(VideoCategory.ALL)
+    }
+
+    fun selectTab(tab: AppTab) {
+        _currentTab.value = tab
+    }
+
+    fun selectCategory(category: VideoCategory) {
+        _selectedCategory.value = category
+        loadTrendingFeed(category)
+    }
+
+    fun loadTrendingFeed(category: VideoCategory = _selectedCategory.value) {
+        viewModelScope.launch {
+            _isLoadingFeed.value = true
+            try {
+                val videos = YouTubeDataRepository.getTrendingVideos(category)
+                _trendingVideos.value = videos
+            } catch (_: Exception) {
+                _trendingVideos.value = YouTubeDataRepository.CURATED_VIDEOS
+            } finally {
+                _isLoadingFeed.value = false
+            }
+        }
+    }
+
+    fun onSearchQueryChange(query: String) {
+        _searchQuery.value = query
+        searchJob?.cancel()
+        if (query.isBlank()) {
+            _searchResults.value = emptyList()
+            _isSearching.value = false
+            return
+        }
+
+        searchJob = viewModelScope.launch {
+            delay(400) // debounce
+            performSearch(query)
+        }
+    }
+
+    fun performSearch(query: String) {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return
+
+        viewModelScope.launch {
+            _isSearching.value = true
+            // Add to recent
+            val currentList = _recentSearches.value.toMutableList()
+            currentList.remove(trimmed)
+            currentList.add(0, trimmed)
+            _recentSearches.value = currentList.take(8)
+
+            try {
+                val results = YouTubeDataRepository.searchVideos(trimmed)
+                _searchResults.value = results
+            } catch (_: Exception) {
+                _searchResults.value = YouTubeDataRepository.CURATED_VIDEOS.take(6)
+            } finally {
+                _isSearching.value = false
+            }
+        }
+    }
+
+    fun playVideo(video: VideoItem) {
+        viewModelScope.launch {
+            val existing = videoDao.getVideoById(video.id)
+            val isFav = existing?.isFavorite ?: false
+            val isWl = existing?.isWatchLater ?: false
+
+            _playerState.update {
+                it.copy(
+                    currentVideo = video,
+                    isPlaying = true,
+                    currentTimeSeconds = 0f,
+                    isFavorite = isFav,
+                    isWatchLater = isWl,
+                    adsBlockedCount = it.adsBlockedCount + 1
+                )
+            }
+
+            // Save to history in Room
+            val entity = VideoEntity.fromVideoItem(
+                item = video,
+                isFavorite = isFav,
+                isWatchLater = isWl,
+                lastWatchedTimestamp = System.currentTimeMillis(),
+                progress = 0L
+            )
+            videoDao.insertOrUpdate(entity)
+        }
+    }
+
+    fun playFromUrl(urlOrId: String) {
+        val videoId = YouTubeDataRepository.extractVideoId(urlOrId)
+        if (videoId != null) {
+            val known = YouTubeDataRepository.CURATED_VIDEOS.find { it.id == videoId }
+            val item = known ?: VideoItem(
+                id = videoId,
+                title = "Video YouTube ($videoId)",
+                channelTitle = "Phát qua liên kết",
+                duration = "--:--",
+                viewCount = "Trực tiếp",
+                publishedTime = "Mới",
+                category = "Đã dán"
+            )
+            playVideo(item)
+        }
+    }
+
+    fun closePlayer() {
+        _playerState.update {
+            it.copy(currentVideo = null, isPlaying = false, isFullscreen = false)
+        }
+    }
+
+    fun togglePlayPause() {
+        _playerState.update {
+            it.copy(isPlaying = !it.isPlaying)
+        }
+    }
+
+    fun seekTo(seconds: Float) {
+        _playerState.update {
+            it.copy(currentTimeSeconds = seconds.coerceIn(0f, it.durationSeconds))
+        }
+    }
+
+    fun forward10Seconds() {
+        val cur = _playerState.value.currentTimeSeconds
+        val max = _playerState.value.durationSeconds
+        val target = if (max > 0) (cur + 10f).coerceAtMost(max) else cur + 10f
+        seekTo(target)
+    }
+
+    fun rewind10Seconds() {
+        val cur = _playerState.value.currentTimeSeconds
+        val target = (cur - 10f).coerceAtLeast(0f)
+        seekTo(target)
+    }
+
+    fun setPlaybackSpeed(speed: Float) {
+        _playerState.update { it.copy(playbackSpeed = speed) }
+    }
+
+    fun setQuality(quality: String) {
+        _playerState.update { it.copy(selectedQuality = quality) }
+    }
+
+    fun toggleFullscreen() {
+        _playerState.update { it.copy(isFullscreen = !it.isFullscreen) }
+    }
+
+    fun setFullscreen(fullscreen: Boolean) {
+        _playerState.update { it.copy(isFullscreen = fullscreen) }
+    }
+
+    fun toggleControls() {
+        _playerState.update { it.copy(isControlsVisible = !it.isControlsVisible) }
+    }
+
+    fun onTimeUpdate(currentTime: Float, duration: Float) {
+        _playerState.update {
+            it.copy(
+                currentTimeSeconds = currentTime,
+                durationSeconds = if (duration > 0) duration else it.durationSeconds
+            )
+        }
+
+        val video = _playerState.value.currentVideo
+        if (video != null && currentTime > 5) {
+            viewModelScope.launch {
+                videoDao.updateWatchHistory(video.id, System.currentTimeMillis(), currentTime.toLong())
+            }
+        }
+    }
+
+    fun onPlayerStateChange(stateCode: Int) {
+        // YT state: 1 = PLAYING, 2 = PAUSED, 3 = BUFFERING
+        when (stateCode) {
+            1 -> _playerState.update { it.copy(isPlaying = true, isBuffering = false) }
+            2 -> _playerState.update { it.copy(isPlaying = false, isBuffering = false) }
+            3 -> _playerState.update { it.copy(isBuffering = true) }
+        }
+    }
+
+    fun onAdBlocked() {
+        _playerState.update { it.copy(adsBlockedCount = it.adsBlockedCount + 1) }
+    }
+
+    fun toggleFavorite(video: VideoItem) {
+        viewModelScope.launch {
+            val existing = videoDao.getVideoById(video.id)
+            val newFavState = !(existing?.isFavorite ?: false)
+            val entity = (existing ?: VideoEntity.fromVideoItem(video)).copy(isFavorite = newFavState)
+            videoDao.insertOrUpdate(entity)
+            if (_playerState.value.currentVideo?.id == video.id) {
+                _playerState.update { it.copy(isFavorite = newFavState) }
+            }
+        }
+    }
+
+    fun toggleWatchLater(video: VideoItem) {
+        viewModelScope.launch {
+            val existing = videoDao.getVideoById(video.id)
+            val newWlState = !(existing?.isWatchLater ?: false)
+            val entity = (existing ?: VideoEntity.fromVideoItem(video)).copy(isWatchLater = newWlState)
+            videoDao.insertOrUpdate(entity)
+            if (_playerState.value.currentVideo?.id == video.id) {
+                _playerState.update { it.copy(isWatchLater = newWlState) }
+            }
+        }
+    }
+
+    fun toggleBackgroundPlay() {
+        _playerState.update {
+            it.copy(isBackgroundPlayEnabled = !it.isBackgroundPlayEnabled)
+        }
+    }
+
+    fun setSleepTimer(minutes: Int) {
+        sleepTimerJob?.cancel()
+        _playerState.update { it.copy(sleepTimerMinutes = minutes) }
+
+        if (minutes > 0) {
+            sleepTimerJob = viewModelScope.launch {
+                delay(minutes * 60 * 1000L)
+                _playerState.update {
+                    it.copy(isPlaying = false, sleepTimerMinutes = 0)
+                }
+            }
+        }
+    }
+
+    fun clearWatchHistory() {
+        viewModelScope.launch {
+            videoDao.clearHistory()
+        }
+    }
+
+    fun removeFromFavorites(videoId: String) {
+        viewModelScope.launch {
+            videoDao.setFavorite(videoId, false)
+        }
+    }
+
+    fun removeFromWatchLater(videoId: String) {
+        viewModelScope.launch {
+            videoDao.setWatchLater(videoId, false)
+        }
+    }
+}
