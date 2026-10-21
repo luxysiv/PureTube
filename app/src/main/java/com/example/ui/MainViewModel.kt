@@ -89,6 +89,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // Sleep timer job
     private var sleepTimerJob: Job? = null
 
+    // true khi hẹn giờ tắt vừa dừng phát -> chặn auto-next cho tới khi người dùng phát lại
+    private var stoppedBySleepTimer = false
+
     // Thời điểm ghi lịch sử xem gần nhất (tránh ghi DB quá nhiều lần/giây)
     private var lastHistorySaveAt = 0L
 
@@ -167,6 +170,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun playVideo(video: VideoItem) {
         // Chuẩn bị kế hoạch phát mới (trích URL stream cho ExoPlayer)
         playbackResolveJob?.cancel()
+        stoppedBySleepTimer = false
         _playbackPlan.value = null
         _playbackFailed.value = false
         if (_playerState.value.currentVideo?.id != video.id) {
@@ -233,6 +237,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun togglePlayPause() {
+        stoppedBySleepTimer = false
         _playerState.update {
             it.copy(isPlaying = !it.isPlaying)
         }
@@ -311,6 +316,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      */
     fun playNextVideo() {
         if (!_playerState.value.isAutoNextEnabled) return
+        // Hẹn giờ tắt vừa dừng phát -> không tự phát tiếp để tôn trọng ý người dùng.
+        if (stoppedBySleepTimer) return
         val next = _relatedVideos.value
             .firstOrNull { it.id != _playerState.value.currentVideo?.id }
             ?: return
@@ -355,11 +362,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setSleepTimer(minutes: Int) {
         sleepTimerJob?.cancel()
+        // Đặt/đổi hẹn giờ là tín hiệu người dùng vẫn đang xem -> xoá cờ chặn auto-next.
+        stoppedBySleepTimer = false
         _playerState.update { it.copy(sleepTimerMinutes = minutes) }
 
         if (minutes > 0) {
             sleepTimerJob = viewModelScope.launch {
                 delay(minutes * 60 * 1000L)
+                stoppedBySleepTimer = true
                 _playerState.update {
                     it.copy(isPlaying = false, sleepTimerMinutes = 0)
                 }
