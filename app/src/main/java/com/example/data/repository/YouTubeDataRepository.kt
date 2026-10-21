@@ -1,5 +1,6 @@
 package com.example.data.repository
 
+import com.example.data.model.PlaybackData
 import com.example.data.model.PlaybackPlan
 import com.example.data.model.VideoCategory
 import com.example.data.model.VideoItem
@@ -268,13 +269,15 @@ object YouTubeDataRepository {
     }
 
     /**
-     * Lấy kế hoạch phát (URL stream DASH/HLS/progressive) cho video qua NewPipe Extractor.
-     * Trả về null khi không trích được stream nào — lúc đó trình phát dùng WebView làm dự phòng.
+     * Lấy kế hoạch phát (URL stream DASH/HLS/progressive) VÀ danh sách video liên quan
+     * THẬT của video qua NewPipe Extractor (một lần gọi duy nhất).
+     * Trả về null khi extractor không lấy được thông tin video.
      */
-    suspend fun getPlaybackPlan(video: VideoItem): PlaybackPlan? = withContext(Dispatchers.IO) {
+    suspend fun getPlaybackData(video: VideoItem): PlaybackData? = withContext(Dispatchers.IO) {
         runCatching {
-            val info = NewPipeDataSource.streams(video.id) ?: return@runCatching null
-            NewPipeDataSource.buildPlaybackPlan(info)
+            val (plan, related) = NewPipeDataSource.playbackAndRelatedBlocking(video.id)
+                ?: return@runCatching null
+            PlaybackData(plan = plan, related = related)
         }.getOrNull()
     }
 

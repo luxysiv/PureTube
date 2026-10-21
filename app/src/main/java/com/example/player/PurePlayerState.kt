@@ -12,6 +12,7 @@ data class PurePlayerState(
     val isMuted: Boolean = false,
     val isBuffering: Boolean = false,
     val isBackgroundPlayEnabled: Boolean = false,
+    val isAutoNextEnabled: Boolean = true,
     val sleepTimerMinutes: Int = 0,
     val isFavorite: Boolean = false,
     val isWatchLater: Boolean = false,

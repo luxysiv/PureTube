@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -63,8 +64,10 @@ import com.example.ui.theme.TextSecondary
 @Composable
 fun SettingsScreen(
     isBackgroundPlayEnabled: Boolean,
+    isAutoNextEnabled: Boolean,
     sleepTimerMinutes: Int,
     onToggleBackgroundPlay: () -> Unit,
+    onToggleAutoNext: () -> Unit,
     onSetSleepTimer: (Int) -> Unit,
     onClearHistory: () -> Unit,
     modifier: Modifier = Modifier
@@ -178,6 +181,15 @@ fun SettingsScreen(
             checked = isBackgroundPlayEnabled,
             onCheckedChange = { onToggleBackgroundPlay() },
             testTag = "setting_background_play_switch"
+        )
+
+        SettingToggleItem(
+            icon = Icons.Default.SkipNext,
+            title = "Tự phát video kế tiếp (Auto next)",
+            description = "Khi video kết thúc, tự động phát video liên quan đầu tiên",
+            checked = isAutoNextEnabled,
+            onCheckedChange = { onToggleAutoNext() },
+            testTag = "setting_auto_next_switch"
         )
 
         SettingClickableItem(

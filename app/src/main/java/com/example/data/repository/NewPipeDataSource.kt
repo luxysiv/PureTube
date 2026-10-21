@@ -208,6 +208,22 @@ object NewPipeDataSource {
         )
     }
 
+    /**
+     * Lấy CẢ kế hoạch phát LẪN danh sách video liên quan THẬT trong một lần gọi
+     * extractor (StreamInfo đã chứa sẵn relatedItems, không cần request thêm).
+     */
+    fun playbackAndRelatedBlocking(videoId: String): Pair<PlaybackPlan?, List<VideoItem>>? {
+        val info = streams(videoId) ?: return null
+        val plan = buildPlaybackPlan(info)
+        val related = info.relatedItems
+            .orEmpty()
+            .filterIsInstance<StreamInfoItem>()
+            .mapNotNull { it.toVideoItem() }
+            .filter { it.id != videoId }
+            .distinctBy { it.id }
+        return plan to related
+    }
+
     // ------------------------------------------------------------------
     // Ánh xạ & định dạng
     // ------------------------------------------------------------------

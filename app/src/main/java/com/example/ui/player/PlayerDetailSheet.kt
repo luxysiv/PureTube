@@ -86,6 +86,7 @@ fun PlayerDetailSheet(
     onMinimize: () -> Unit,
     onClose: () -> Unit,
     onEnterPiP: () -> Unit,
+    onRetry: () -> Unit,
     onTimeUpdate: (Float, Float) -> Unit,
     onPlayerStateChange: (Int) -> Unit,
     onToggleFavorite: (VideoItem) -> Unit,
@@ -149,6 +150,7 @@ fun PlayerDetailSheet(
                     if (playerState.isFullscreen) onToggleFullscreen() else onMinimize()
                 },
                 onEnterPiP = onEnterPiP,
+                onRetry = onRetry,
                 onTimeUpdate = onTimeUpdate,
                 onPlayerStateChange = onPlayerStateChange,
                 modifier = Modifier.fillMaxSize()

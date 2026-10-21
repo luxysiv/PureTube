@@ -81,6 +81,7 @@ class MainActivity : ComponentActivity() {
                 val playerState by viewModel.playerState.collectAsState()
                 val playbackPlan by viewModel.playbackPlan.collectAsState()
                 val playbackFailed by viewModel.playbackFailed.collectAsState()
+                val relatedVideos by viewModel.relatedVideos.collectAsState()
                 val trendingVideos by viewModel.trendingVideos.collectAsState()
                 val selectedCategory by viewModel.selectedCategory.collectAsState()
                 val isLoadingFeed by viewModel.isLoadingFeed.collectAsState()
@@ -273,8 +274,10 @@ class MainActivity : ComponentActivity() {
                                     AppTab.SETTINGS -> {
                                         SettingsScreen(
                                             isBackgroundPlayEnabled = playerState.isBackgroundPlayEnabled,
+                                            isAutoNextEnabled = playerState.isAutoNextEnabled,
                                             sleepTimerMinutes = playerState.sleepTimerMinutes,
                                             onToggleBackgroundPlay = viewModel::toggleBackgroundPlay,
+                                            onToggleAutoNext = viewModel::toggleAutoNext,
                                             onSetSleepTimer = viewModel::setSleepTimer,
                                             onClearHistory = viewModel::clearWatchHistory
                                         )
@@ -293,7 +296,7 @@ class MainActivity : ComponentActivity() {
                     ) {
                         PlayerDetailSheet(
                             playerState = if (isInPiP) playerState.copy(isFullscreen = true) else playerState,
-                            relatedVideos = trendingVideos,
+                            relatedVideos = relatedVideos,
                             playbackPlan = playbackPlan,
                             playbackFailed = playbackFailed,
                                 onTogglePlayPause = viewModel::togglePlayPause,
@@ -308,6 +311,9 @@ class MainActivity : ComponentActivity() {
                                     viewModel.closePlayer()
                                 },
                                 onEnterPiP = { enterPiPMode() },
+                                onRetry = {
+                                    playerState.currentVideo?.let { viewModel.playVideo(it) }
+                                },
                                 onTimeUpdate = viewModel::onTimeUpdate,
                                 onPlayerStateChange = viewModel::onPlayerStateChange,
                                 onToggleFavorite = viewModel::toggleFavorite,

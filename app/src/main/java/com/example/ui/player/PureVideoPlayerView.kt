@@ -1,18 +1,5 @@
 package com.example.ui.player
 
-import android.annotation.SuppressLint
-import android.graphics.Bitmap
-import android.os.Build
-import android.os.Handler
-import android.os.Looper
-import android.view.View
-import android.webkit.RenderProcessGoneDetail
-import android.webkit.WebChromeClient
-import android.webkit.WebResourceError
-import android.webkit.WebResourceRequest
-import android.webkit.WebSettings
-import android.webkit.WebView
-import android.webkit.WebViewClient
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -52,7 +39,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -75,7 +61,6 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.example.data.model.PlaybackPlan
-import com.example.embed.EmbedPlayerHtml
 import com.example.player.PurePlayerState
 import com.example.ui.theme.CrimsonPrimary
 import com.example.ui.theme.TextPrimary
@@ -83,21 +68,17 @@ import com.example.ui.theme.TextSecondary
 import kotlinx.coroutines.delay
 import kotlin.math.abs
 
-private const val WATCH_PAGE_URL = "https://m.youtube.com/watch?v="
-
 /**
- * Trình phát video.
+ * Trình phát video — **chỉ dùng ExoPlayer (Media3)**.
  *
- * Nguồn phát chính: **ExoPlayer (Media3)** với URL stream do NewPipe Extractor trích xuất
- * (DASH -> HLS -> progressive MP4, thử lần lượt khi lỗi).
- * Dự phòng: **trình phát WebView** cũ (nhúng YouTube IFrame + trang xem thật) kích hoạt khi
- * không trích được stream hoặc khi tất cả nguồn stream đều phát lỗi.
+ * Nguồn phát do NewPipe Extractor trích xuất: DASH → HLS → progressive MP4,
+ * thử lần lượt khi ứng viên lỗi. Hết ứng viên thì báo thất bại để UI hiện nút thử lại.
  *
  * Trạng thái dùng chung qua [PurePlayerState] (ViewModel là nguồn sự thật):
  * các hiệu ứng đồng bộ Phát/Tạm dừng/Tốc độ/Tua từ state xuống surface,
  * còn surface báo lại tiến độ và trạng thái qua onTimeUpdate/onPlayerStateChange.
+ * Khi video kết thúc, báo mã 4 để ViewModel tự chuyển video kế tiếp.
  */
-@SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun PureVideoPlayerView(
     playerState: PurePlayerState,
@@ -111,25 +92,17 @@ fun PureVideoPlayerView(
     onToggleFullscreen: () -> Unit,
     onClose: () -> Unit,
     onEnterPiP: () -> Unit,
+    onRetry: () -> Unit,
     onTimeUpdate: (Float, Float) -> Unit,
     onPlayerStateChange: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val videoId = playerState.currentVideo?.id ?: ""
-    var webViewRef by remember { mutableStateOf<WebView?>(null) }
     var isControlsVisible by remember { mutableStateOf(true) }
     var speedMenuExpanded by remember { mutableStateOf(false) }
-    val mainHandler = remember { Handler(Looper.getMainLooper()) }
-
-    // false = ExoPlayer (nguồn stream); true = WebView (nhúng/trang xem) làm dự phòng
-    var useWebView by remember(videoId) { mutableStateOf(false) }
     // Index ứng viên stream đang thử (DASH -> HLS -> progressive, ...)
     var candidateIndex by remember(videoId) { mutableStateOf(0) }
-    // Đang ở chế độ trang xem thật của YouTube (chỉ WebView)
-    var usingFallbackPage by remember(videoId) { mutableStateOf(false) }
-
-    val currentIsPlaying by rememberUpdatedState(playerState.isPlaying)
 
     val exoPlayer = remember {
         ExoPlayer.Builder(context)
@@ -158,10 +131,8 @@ fun PureVideoPlayerView(
                         onPlayerStateChange(if (exoPlayer.playWhenReady) 1 else 2)
 
                     Player.STATE_ENDED -> {
-                        onPlayerStateChange(2)
-                        // Tua về đầu để bấm Phát phát lại được
-                        exoPlayer.seekTo(0)
-                        exoPlayer.playWhenReady = false
+                        // Mã 4 = hết video -> ViewModel quyết định phát tiếp hay dừng
+                        onPlayerStateChange(4)
                     }
 
                     // STATE_IDLE bỏ qua: khi chuyển sang ứng viên stream kế tiếp (sau lỗi),
@@ -171,7 +142,7 @@ fun PureVideoPlayerView(
 
             override fun onPlayerError(error: PlaybackException) {
                 // Ứng viên hiện tại lỗi -> thử ứng viên kế tiếp.
-                // Hết ứng viên -> effect nạp stream sẽ chuyển sang WebView.
+                // Hết ứng viên -> effect nạp stream báo thất bại cho UI.
                 candidateIndex += 1
             }
         }
@@ -186,7 +157,7 @@ fun PureVideoPlayerView(
         val plan = playbackPlan ?: return@LaunchedEffect
         val source = plan.candidates.getOrNull(candidateIndex)
         if (source == null) {
-            useWebView = true
+            // Hết ứng viên: dừng lại và để UI hiện màn hình thử lại
             exoPlayer.pause()
             return@LaunchedEffect
         }
@@ -200,51 +171,25 @@ fun PureVideoPlayerView(
         exoPlayer.prepare()
     }
 
-    // Không trích được URL stream -> dùng WebView (nhúng YouTube) ngay
-    LaunchedEffect(playbackFailed, videoId) {
-        if (playbackFailed) {
-            useWebView = true
-        }
-    }
-
     // Đồng bộ Phát/Tạm dừng từ trạng thái ViewModel xuống surface
-    LaunchedEffect(playerState.isPlaying, videoId, useWebView) {
-        if (useWebView) {
-            val wv = webViewRef ?: return@LaunchedEffect
-            if (videoId.isEmpty()) return@LaunchedEffect
-            delay(150)
-            if (playerState.isPlaying) {
-                wv.evaluateJavascript("if (window.play) { play(); }", null)
-            } else {
-                wv.evaluateJavascript("if (window.pause) { pause(); }", null)
+    LaunchedEffect(playerState.isPlaying, videoId) {
+        if (playerState.isPlaying) {
+            if (exoPlayer.playbackState == Player.STATE_ENDED) {
+                exoPlayer.seekTo(0)
             }
+            exoPlayer.play()
         } else {
-            if (playerState.isPlaying) {
-                if (exoPlayer.playbackState == Player.STATE_ENDED) {
-                    exoPlayer.seekTo(0)
-                }
-                exoPlayer.play()
-            } else {
-                exoPlayer.pause()
-            }
+            exoPlayer.pause()
         }
     }
 
     // Đồng bộ tốc độ phát
-    LaunchedEffect(playerState.playbackSpeed, videoId, useWebView) {
-        if (useWebView) {
-            webViewRef?.evaluateJavascript(
-                "if (window.setPlaybackRate) { setPlaybackRate(${playerState.playbackSpeed}); }",
-                null
-            )
-        } else {
-            exoPlayer.setPlaybackParameters(PlaybackParameters(playerState.playbackSpeed))
-        }
+    LaunchedEffect(playerState.playbackSpeed, videoId) {
+        exoPlayer.setPlaybackParameters(PlaybackParameters(playerState.playbackSpeed))
     }
 
-    // Tua theo trạng thái ViewModel (chỉ ExoPlayer). Ngưỡng 1.5s tránh vòng lặp với báo cáo tiến độ.
-    LaunchedEffect(playerState.currentTimeSeconds, videoId, useWebView) {
-        if (useWebView) return@LaunchedEffect
+    // Tua theo trạng thái ViewModel. Ngưỡng 1.5s tránh vòng lặp với báo cáo tiến độ.
+    LaunchedEffect(playerState.currentTimeSeconds, videoId) {
         val targetMs = (playerState.currentTimeSeconds * 1000f).toLong()
         val positionMs = exoPlayer.currentPosition
         if (abs(positionMs - targetMs) > 1500L) {
@@ -253,8 +198,7 @@ fun PureVideoPlayerView(
     }
 
     // Báo tiến độ về ViewModel (thanh tiến độ, MiniPlayerBar, lưu lịch sử xem)
-    LaunchedEffect(videoId, useWebView) {
-        if (useWebView) return@LaunchedEffect
+    LaunchedEffect(videoId) {
         while (true) {
             val positionMs = exoPlayer.currentPosition
             val durationMs = exoPlayer.duration
@@ -294,261 +238,63 @@ fun PureVideoPlayerView(
             }
     ) {
         // ------------------------------------------------------------------
-        // Surface chính: ExoPlayer (StyledPlayerView không có controller,
+        // Surface chính: ExoPlayer (không dùng controller mặc định,
         // HUD tự vẽ bằng Compose ở dưới)
         // ------------------------------------------------------------------
-        if (!useWebView) {
-            AndroidView(
-                factory = { ctx ->
-                    PlayerView(ctx).apply {
-                        useController = false
-                        resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-                        setBackgroundColor(android.graphics.Color.BLACK)
-                        player = exoPlayer
-                    }
-                },
-                update = { playerView -> playerView.player = exoPlayer },
-                modifier = Modifier.fillMaxSize()
-            )
-
-            // Đang chờ trích xuất nguồn phát -> vòng quay thay vì màn hình đen im lặng
-            if (playbackPlan == null && !playbackFailed && videoId.isNotEmpty()) {
-                Box(
-                    modifier = Modifier.fillMaxSize().background(Color.Black),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CircularProgressIndicator(color = CrimsonPrimary)
+        AndroidView(
+            factory = { ctx ->
+                PlayerView(ctx).apply {
+                    useController = false
+                    resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                    setBackgroundColor(android.graphics.Color.BLACK)
+                    player = exoPlayer
                 }
+            },
+            update = { playerView -> playerView.player = exoPlayer },
+            modifier = Modifier.fillMaxSize()
+        )
+
+        // Đang chờ trích xuất nguồn phát -> vòng quay thay vì màn hình đen im lặng
+        if (playbackPlan == null && !playbackFailed && videoId.isNotEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black),
+                contentAlignment = Alignment.Center
+            ) {
+                CircularProgressIndicator(color = CrimsonPrimary)
             }
         }
 
-        // ------------------------------------------------------------------
-        // Dự phòng: trình phát WebView (nhúng YouTube IFrame API trước,
-        // tự chuyển trang xem thật nếu lỗi) — giữ nguyên hành vi cũ
-        // ------------------------------------------------------------------
-        if (useWebView) {
-            // Trạng thái cho từng video: tự reset khi đổi video
-            var watchPageLoaded by remember(videoId) { mutableStateOf(false) }
-            var webPlaybackFailed by remember(videoId) { mutableStateOf(false) }
-
-            // Xử lý sự kiện từ JS: nếu nhúng thất bại (timeout/lỗi) -> chuyển sang trang xem thật
-            val handlePlaybackProblem = {
-                if (videoId.isNotEmpty() && !usingFallbackPage) {
-                    usingFallbackPage = true
-                    watchPageLoaded = false
-                    webViewRef?.loadUrl(WATCH_PAGE_URL + videoId)
-                } else if (usingFallbackPage && watchPageLoaded && !webPlaybackFailed) {
-                    webPlaybackFailed = true
-                    onPlayerStateChange(2)
-                }
-            }
-
-            // Callback mới nhất, tránh để closure cũ khi recompose
-            val jsEventHandler by rememberUpdatedState<(String, String) -> Unit>({ type, value ->
-                when (type) {
-                    "time" -> {
-                        val parts = value.split("|")
-                        val current = parts.getOrNull(0)?.toFloatOrNull() ?: 0f
-                        val duration = parts.getOrNull(1)?.toFloatOrNull() ?: 0f
-                        onTimeUpdate(current, duration)
-                    }
-
-                    "state" -> onPlayerStateChange(value.toIntOrNull() ?: -1)
-
-                    "ready" -> {
-                        if (usingFallbackPage) watchPageLoaded = true
-                    }
-
-                    "fallback" -> watchPageLoaded = true
-
-                    "timeout", "error" -> handlePlaybackProblem()
-                }
-            })
-
-            val bridge = remember {
-                PureTubeJsBridge { type, value -> jsEventHandler(type, value) }
-            }
-
-            fun loadEmbedPage(targetId: String, autoPlay: Boolean) {
-                webPlaybackFailed = false
-                watchPageLoaded = false
-                usingFallbackPage = false
-                webViewRef?.let { wv ->
-                    wv.tag = targetId
-                    val html = EmbedPlayerHtml.buildEmbedHtml(targetId, autoPlay)
-                    wv.loadDataWithBaseURL(
-                        "https://www.youtube.com",
-                        html,
-                        "text/html",
-                        "UTF-8",
-                        null
-                    )
-                }
-            }
-
-            // Trình phát WebView: nhúng YouTube IFrame API trước, tự chuyển trang xem thật nếu lỗi
-            AndroidView(
-                factory = { ctx ->
-                    WebView(ctx).apply {
-                        setLayerType(View.LAYER_TYPE_HARDWARE, null)
-                        settings.apply {
-                            javaScriptEnabled = true
-                            mediaPlaybackRequiresUserGesture = false
-                            domStorageEnabled = true
-                            databaseEnabled = true
-                            loadWithOverviewMode = true
-                            useWideViewPort = true
-                            cacheMode = WebSettings.LOAD_DEFAULT
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-                                mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
-                            }
-                        }
-
-                        // Bỏ "wv" và "Version/x" khỏi UA để YouTube phục vụ trang web như Chrome thật
-                        try {
-                            settings.userAgentString = settings.userAgentString
-                                .replace(Regex("\\s+wv"), "")
-                                .replace(Regex("Version/[\\d.]+\\s+"), "")
-                        } catch (_: Exception) {
-                        }
-
-                        addJavascriptInterface(bridge, "PureTube")
-
-                        // Cookie "đã đồng ý" cơ bản: nếu thiếu, iframe YouTube ở khu vực EU
-                        // có thể hiện màn hình consent và trình phát không bao giờ sẵn sàng
-                        try {
-                            val cookieManager = android.webkit.CookieManager.getInstance()
-                            cookieManager.setAcceptThirdPartyCookies(this, true)
-                            cookieManager.setCookie("https://www.youtube.com", "SOCS=CAI")
-                        } catch (_: Exception) {
-                        }
-
-                        webChromeClient = object : WebChromeClient() {
-                            override fun getDefaultVideoPoster(): Bitmap? {
-                                return Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
-                            }
-                        }
-
-                        webViewClient = object : WebViewClient() {
-                            override fun onPageFinished(view: WebView?, url: String?) {
-                                super.onPageFinished(view, url)
-                                // Đang ở chế độ trang xem thật -> nạp điều khiển cho <video>
-                                if (usingFallbackPage && url != null && url.contains("watch")) {
-                                    view?.evaluateJavascript(EmbedPlayerHtml.WATCH_PAGE_JS, null)
-                                    mainHandler.post {
-                                        watchPageLoaded = true
-                                        if (currentIsPlaying) {
-                                            view?.evaluateJavascript(
-                                                "if (window.play) { play(); }",
-                                                null
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-
-                            override fun onReceivedError(
-                                view: WebView?,
-                                request: WebResourceRequest?,
-                                error: WebResourceError?
-                            ) {
-                                super.onReceivedError(view, request, error)
-                                val forMain = request?.isForMainFrame == true
-                                if (forMain && usingFallbackPage && !watchPageLoaded) {
-                                    mainHandler.post { webPlaybackFailed = true }
-                                }
-                            }
-
-                            override fun onRenderProcessGone(
-                                view: WebView?,
-                                detail: RenderProcessGoneDetail?
-                            ): Boolean {
-                                // CRITICAL FIX: Return true to prevent host application termination!
-                                try {
-                                    view?.destroy()
-                                } catch (_: Exception) {}
-                                return true
-                            }
-                        }
-
-                        if (videoId.isNotEmpty()) {
-                            tag = videoId
-                            val html = EmbedPlayerHtml.buildEmbedHtml(videoId, autoPlay = true)
-                            loadDataWithBaseURL(
-                                "https://www.youtube.com",
-                                html,
-                                "text/html",
-                                "UTF-8",
-                                null
-                            )
-                        }
-
-                        webViewRef = this
-                    }
-                },
-                update = { wv ->
-                    // Nạp lại khi đổi video
-                    val currentVideoId = playerState.currentVideo?.id ?: ""
-                    val currentTag = wv.tag as? String
-                    if (currentVideoId.isNotEmpty() && currentTag != currentVideoId) {
-                        wv.tag = currentVideoId
-                        val html = EmbedPlayerHtml.buildEmbedHtml(currentVideoId, autoPlay = true)
-                        wv.loadDataWithBaseURL(
-                            "https://www.youtube.com",
-                            html,
-                            "text/html",
-                            "UTF-8",
-                            null
-                        )
-                    }
-                },
-                modifier = Modifier.fillMaxSize()
-            )
-
-            DisposableEffect(Unit) {
-                onDispose {
-                    try {
-                        webViewRef?.loadUrl("about:blank")
-                        webViewRef?.destroy()
-                    } catch (_: Exception) {}
-                    webViewRef = null
-                }
-            }
-
-            // Không phát được video -> hiện màn hình thử lại (thay vì màn hình đen im lặng)
-            if (webPlaybackFailed) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(Color.Black),
-                    contentAlignment = Alignment.Center
+        // Không phát được video -> màn hình thử lại
+        if (playbackFailed) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.padding(horizontal = 24.dp)
                 ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.padding(horizontal = 24.dp)
+                    Text(
+                        text = "Không phát được video này",
+                        color = Color.White,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "Kiểm tra kết nối mạng rồi bấm thử lại",
+                        color = TextSecondary,
+                        fontSize = 13.sp
+                    )
+                    Button(
+                        onClick = onRetry,
+                        colors = ButtonDefaults.buttonColors(containerColor = CrimsonPrimary)
                     ) {
-                        Text(
-                            text = "Không phát được video này",
-                            color = Color.White,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "Kiểm tra kết nối mạng rồi bấm thử lại",
-                            color = TextSecondary,
-                            fontSize = 13.sp
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Button(
-                                onClick = {
-                                    if (videoId.isNotEmpty()) loadEmbedPage(videoId, true)
-                                },
-                                colors = ButtonDefaults.buttonColors(containerColor = CrimsonPrimary)
-                            ) {
-                                Text("Thử lại", fontWeight = FontWeight.Bold)
-                            }
-                        }
+                        Text("Thử lại", fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -586,20 +332,17 @@ fun PureVideoPlayerView(
                         )
                     }
 
-                    Column(
+                    Text(
+                        text = playerState.currentVideo?.title ?: "Đang phát",
+                        color = Color.White,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
                             .weight(1f)
                             .padding(horizontal = 8.dp)
-                    ) {
-                        Text(
-                            text = playerState.currentVideo?.title ?: "Đang phát",
-                            color = Color.White,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                    )
 
                     // Speed selector
                     Box {
@@ -630,10 +373,10 @@ fun PureVideoPlayerView(
                         ) {
                             listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f).forEach { speed ->
                                 DropdownMenuItem(
-                                    text = { Text("${speed}x", color = if (speed == playerState.playbackSpeed) CrimsonPrimary else TextPrimary) },
+                                    text = { Text("${speed}x") },
                                     onClick = {
-                                        speedMenuExpanded = false
                                         onSetPlaybackSpeed(speed)
+                                        speedMenuExpanded = false
                                     }
                                 )
                             }
@@ -663,13 +406,7 @@ fun PureVideoPlayerView(
                         onClick = {
                             onRewind10()
                             val target = (playerState.currentTimeSeconds - 10f).coerceAtLeast(0f)
-                            webViewRef?.evaluateJavascript(
-                                "if (window.seekTo) { seekTo($target); }",
-                                null
-                            )
-                            if (!useWebView) {
-                                exoPlayer.seekTo((target * 1000f).toLong())
-                            }
+                            exoPlayer.seekTo((target * 1000f).toLong())
                         },
                         modifier = Modifier
                             .size(48.dp)
@@ -714,14 +451,8 @@ fun PureVideoPlayerView(
                     IconButton(
                         onClick = {
                             onForward10()
-                            val target = (playerState.currentTimeSeconds + 10f)
-                            webViewRef?.evaluateJavascript(
-                                "if (window.seekTo) { seekTo($target); }",
-                                null
-                            )
-                            if (!useWebView) {
-                                exoPlayer.seekTo((target * 1000f).toLong())
-                            }
+                            val target = playerState.currentTimeSeconds + 10f
+                            exoPlayer.seekTo((target * 1000f).toLong())
                         },
                         modifier = Modifier
                             .size(48.dp)

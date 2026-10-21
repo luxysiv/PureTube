@@ -75,9 +75,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _playbackPlan = MutableStateFlow<PlaybackPlan?>(null)
     val playbackPlan: StateFlow<PlaybackPlan?> = _playbackPlan.asStateFlow()
 
-    /** true = không trích được URL stream -> trình phát tự chuyển sang WebView (nhúng). */
+    /** true = không trích được URL stream -> hiển thị màn hình lỗi có nút thử lại. */
     private val _playbackFailed = MutableStateFlow(false)
     val playbackFailed: StateFlow<Boolean> = _playbackFailed.asStateFlow()
+
+    /** Danh sách video liên quan THẬT của video đang phát (từ NewPipe Extractor). */
+    private val _relatedVideos = MutableStateFlow<List<VideoItem>>(emptyList())
+    val relatedVideos: StateFlow<List<VideoItem>> = _relatedVideos.asStateFlow()
 
     // Job trích URL stream cho video đang phát
     private var playbackResolveJob: Job? = null
@@ -165,6 +169,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         playbackResolveJob?.cancel()
         _playbackPlan.value = null
         _playbackFailed.value = false
+        if (_playerState.value.currentVideo?.id != video.id) {
+            _relatedVideos.value = emptyList()
+        }
 
         viewModelScope.launch {
             val existing = videoDao.getVideoById(video.id)
@@ -192,14 +199,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             videoDao.insertOrUpdate(entity)
         }
 
-        // Trích xuất URL stream (DASH/HLS/progressive); nếu lỗi -> trình phát dùng WebView
+        // Trích URL stream (DASH/HLS/progressive) + danh sách video liên quan thật
         playbackResolveJob = viewModelScope.launch {
-            val plan = YouTubeDataRepository.getPlaybackPlan(video)
+            val data = YouTubeDataRepository.getPlaybackData(video)
             if (_playerState.value.currentVideo?.id != video.id) return@launch
-            if (plan == null) {
+            if (data == null || data.plan == null) {
                 _playbackFailed.value = true
+                _relatedVideos.value = data?.related.orEmpty()
             } else {
-                _playbackPlan.value = plan
+                _playbackPlan.value = data.plan
+                _relatedVideos.value = data.related
             }
         }
     }
@@ -217,6 +226,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         playbackResolveJob?.cancel()
         _playbackPlan.value = null
         _playbackFailed.value = false
+        _relatedVideos.value = emptyList()
         _playerState.update {
             it.copy(currentVideo = null, isPlaying = false, isFullscreen = false)
         }
@@ -286,12 +296,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun onPlayerStateChange(stateCode: Int) {
-        // YT state: 1 = PLAYING, 2 = PAUSED, 3 = BUFFERING
+        // YT state: 1 = PLAYING, 2 = PAUSED, 3 = BUFFERING, 4 = ENDED
         when (stateCode) {
             1 -> _playerState.update { it.copy(isPlaying = true, isBuffering = false) }
             2 -> _playerState.update { it.copy(isPlaying = false, isBuffering = false) }
             3 -> _playerState.update { it.copy(isBuffering = true) }
+            4 -> playNextVideo()
         }
+    }
+
+    /**
+     * Phát video kế tiếp trong danh sách liên quan (chỉ khi bật "Tự phát tiếp"
+     * và danh sách liên quan đã tải xong, nếu không thì dừng ở màn hình chờ).
+     */
+    fun playNextVideo() {
+        if (!_playerState.value.isAutoNextEnabled) return
+        val next = _relatedVideos.value
+            .firstOrNull { it.id != _playerState.value.currentVideo?.id }
+            ?: return
+        playVideo(next)
     }
 
     fun toggleFavorite(video: VideoItem) {
@@ -321,6 +344,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun toggleBackgroundPlay() {
         _playerState.update {
             it.copy(isBackgroundPlayEnabled = !it.isBackgroundPlayEnabled)
+        }
+    }
+
+    fun toggleAutoNext() {
+        _playerState.update {
+            it.copy(isAutoNextEnabled = !it.isAutoNextEnabled)
         }
     }
 
