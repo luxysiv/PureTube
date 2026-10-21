@@ -19,13 +19,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Block
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.HighQuality
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PictureInPictureAlt
-import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.Card
@@ -54,7 +52,6 @@ import androidx.compose.ui.unit.sp
 import com.example.ui.theme.AccentGold
 import com.example.ui.theme.CrimsonDark
 import com.example.ui.theme.CrimsonPrimary
-import com.example.ui.theme.EmeraldShield
 import com.example.ui.theme.PureBlack
 import com.example.ui.theme.SurfaceBorder
 import com.example.ui.theme.SurfaceCard
@@ -64,7 +61,6 @@ import com.example.ui.theme.TextSecondary
 
 @Composable
 fun SettingsScreen(
-    adsBlockedCount: Int,
     isBackgroundPlayEnabled: Boolean,
     sleepTimerMinutes: Int,
     onToggleBackgroundPlay: () -> Unit,
@@ -102,7 +98,7 @@ fun SettingsScreen(
             )
         }
 
-        // AdBlock Hero Status Card
+        // App Info Card
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(20.dp),
@@ -113,7 +109,7 @@ fun SettingsScreen(
                     .fillMaxWidth()
                     .background(
                         Brush.linearGradient(
-                            listOf(Color(0xFF14241B), Color(0xFF181B24))
+                            listOf(Color(0xFF1A1B24), Color(0xFF181B24))
                         )
                     )
                     .padding(18.dp)
@@ -121,80 +117,47 @@ fun SettingsScreen(
                 Column {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                modifier = Modifier
-                                    .size(42.dp)
-                                    .clip(CircleShape)
-                                    .background(EmeraldShield.copy(alpha = 0.2f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Security,
-                                    contentDescription = null,
-                                    tint = EmeraldShield,
-                                    modifier = Modifier.size(24.dp)
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column {
-                                Text(
-                                    text = "Khiên Chặn Quảng Cáo",
-                                    color = TextPrimary,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 16.sp
-                                )
-                                Text(
-                                    text = "Đang kích hoạt • Bảo vệ tối đa",
-                                    color = EmeraldShield,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
+                        Box(
+                            modifier = Modifier
+                                .size(42.dp)
+                                .clip(CircleShape)
+                                .background(CrimsonPrimary.copy(alpha = 0.2f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.PlayArrow,
+                                contentDescription = null,
+                                tint = CrimsonPrimary,
+                                modifier = Modifier.size(24.dp)
+                            )
                         }
-
-                        Icon(
-                            imageVector = Icons.Default.CheckCircle,
-                            contentDescription = "Hoạt động",
-                            tint = EmeraldShield,
-                            modifier = Modifier.size(22.dp)
-                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column {
+                            Text(
+                                text = "PureTube",
+                                color = TextPrimary,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 16.sp
+                            )
+                            Text(
+                                text = "Trình phát YouTube gọn nhẹ",
+                                color = TextSecondary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
                     }
 
                     Spacer(modifier = Modifier.height(14.dp))
 
                     Text(
-                        text = "PureTube tự động chặn tất cả quảng cáo đầu video, quảng cáo xen kẽ, biểu ngữ tài trợ và pop-up gây phiền toái.",
+                        text = "Phát video bằng luồng trực tiếp từ YouTube, hỗ trợ xem nổi PiP và nghe nhạc khi tắt màn hình.",
                         color = TextSecondary,
                         fontSize = 12.5.sp,
                         lineHeight = 17.sp
                     )
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(Color(0x33000000), RoundedCornerShape(10.dp))
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = "Số quảng cáo & tracker đã chặn:",
-                            color = TextSecondary,
-                            fontSize = 12.sp
-                        )
-                        Text(
-                            text = "$adsBlockedCount",
-                            color = EmeraldShield,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                    }
                 }
             }
         }
@@ -296,7 +259,7 @@ fun SettingsScreen(
                 }
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = "Trải nghiệm YouTube thuần khiết: 100% không quảng cáo, tôn trọng quyền riêng tư người dùng, hỗ trợ xem video nổi PiP và nghe nhạc tắt màn hình.",
+                    text = "Trải nghiệm xem YouTube gọn nhẹ, tôn trọng quyền riêng tư người dùng, hỗ trợ xem video nổi PiP và nghe nhạc khi tắt màn hình.",
                     color = TextSecondary,
                     fontSize = 12.sp,
                     lineHeight = 17.sp

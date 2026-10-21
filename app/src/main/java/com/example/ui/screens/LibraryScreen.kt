@@ -53,7 +53,6 @@ import com.example.data.database.VideoEntity
 import com.example.data.model.VideoItem
 import com.example.ui.components.VideoCard
 import com.example.ui.theme.CrimsonPrimary
-import com.example.ui.theme.EmeraldShield
 import com.example.ui.theme.PureBlack
 import com.example.ui.theme.SurfaceBorder
 import com.example.ui.theme.SurfaceCard
@@ -85,7 +84,7 @@ fun LibraryScreen(
         AlertDialog(
             onDismissRequest = { showClearHistoryDialog = false },
             title = { Text("Xóa toàn bộ lịch sử xem?", color = TextPrimary, fontWeight = FontWeight.Bold) },
-            text = { Text("Lịch sử xem các video không quảng cáo sẽ được dọn dẹp.", color = TextSecondary) },
+            text = { Text("Toàn bộ lịch sử xem sẽ được dọn dẹp.", color = TextSecondary) },
             confirmButton = {
                 Button(
                     onClick = {
@@ -225,7 +224,7 @@ fun LibraryScreen(
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "Xem video bất kỳ và bấm lưu để xem lại mượt mà không quảng cáo bất kỳ lúc nào.",
+                        text = "Xem video bất kỳ và bấm lưu để xem lại bất kỳ lúc nào.",
                         color = TextSecondary,
                         fontSize = 12.sp,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center

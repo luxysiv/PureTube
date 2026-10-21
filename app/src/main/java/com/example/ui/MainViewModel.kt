@@ -177,8 +177,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     isPlaying = true,
                     currentTimeSeconds = 0f,
                     isFavorite = isFav,
-                    isWatchLater = isWl,
-                    adsBlockedCount = it.adsBlockedCount + 1
+                    isWatchLater = isWl
                 )
             }
 
@@ -293,10 +292,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             2 -> _playerState.update { it.copy(isPlaying = false, isBuffering = false) }
             3 -> _playerState.update { it.copy(isBuffering = true) }
         }
-    }
-
-    fun onAdBlocked() {
-        _playerState.update { it.copy(adsBlockedCount = it.adsBlockedCount + 1) }
     }
 
     fun toggleFavorite(video: VideoItem) {

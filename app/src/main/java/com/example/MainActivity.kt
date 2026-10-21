@@ -217,7 +217,6 @@ class MainActivity : ComponentActivity() {
                                             trendingVideos = trendingVideos,
                                             selectedCategory = selectedCategory,
                                             isLoading = isLoadingFeed,
-                                            adsBlockedCount = playerState.adsBlockedCount,
                                             onSelectCategory = viewModel::selectCategory,
                                             isOnline = isFeedOnline,
                                             onVideoClick = { video ->
@@ -273,7 +272,6 @@ class MainActivity : ComponentActivity() {
 
                                     AppTab.SETTINGS -> {
                                         SettingsScreen(
-                                            adsBlockedCount = playerState.adsBlockedCount,
                                             isBackgroundPlayEnabled = playerState.isBackgroundPlayEnabled,
                                             sleepTimerMinutes = playerState.sleepTimerMinutes,
                                             onToggleBackgroundPlay = viewModel::toggleBackgroundPlay,
@@ -312,7 +310,6 @@ class MainActivity : ComponentActivity() {
                                 onEnterPiP = { enterPiPMode() },
                                 onTimeUpdate = viewModel::onTimeUpdate,
                                 onPlayerStateChange = viewModel::onPlayerStateChange,
-                                onAdBlocked = viewModel::onAdBlocked,
                                 onToggleFavorite = viewModel::toggleFavorite,
                                 onToggleWatchLater = viewModel::toggleWatchLater,
                                 onToggleBackgroundPlay = viewModel::toggleBackgroundPlay,

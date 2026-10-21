@@ -1,114 +1,13 @@
-package com.example.adblock
+package com.example.embed
 
-import android.net.Uri
-import android.webkit.WebResourceResponse
-import java.io.ByteArrayInputStream
-
-object AdBlockEngine {
-
-    private val BLOCKED_HOST_KEYWORDS = setOf(
-        "googleads",
-        "doubleclick",
-        "pagead",
-        "adservice",
-        "innovid",
-        "flashtalking",
-        "scorecardresearch",
-        "quantserve",
-        "moatads",
-        "amazon-adsystem",
-        "adsystem",
-        "analytics",
-        "telemetry"
-    )
-
-    private val BLOCKED_PATH_KEYWORDS = listOf(
-        "/pagead/",
-        "/ptracking",
-        "/api/stats/ads",
-        "/api/stats/qoe?adformat",
-        "/pcs/activeview"
-    )
-
-    fun isAdOrTracker(url: String): Boolean {
-        val lowerUrl = url.lowercase()
-        val uri = try {
-            Uri.parse(lowerUrl)
-        } catch (_: Exception) {
-            return false
-        }
-
-        val host = uri.host ?: ""
-        for (keyword in BLOCKED_HOST_KEYWORDS) {
-            if (host.contains(keyword)) {
-                return true
-            }
-        }
-
-        // Không chặn domain chính của YouTube để tránh làm hỏng tải/trình phát video
-        if (host.contains("youtube.com") || host.contains("ytimg.com") ||
-            host.contains("googlevideo.com") || host.contains("ggpht.com")
-        ) {
-            return false
-        }
-
-        val path = uri.path ?: ""
-        for (blockedPath in BLOCKED_PATH_KEYWORDS) {
-            if (path.contains(blockedPath)) {
-                return true
-            }
-        }
-
-        return false
-    }
-
-    fun createEmptyResponse(): WebResourceResponse {
-        return WebResourceResponse(
-            "text/plain",
-            "utf-8",
-            ByteArrayInputStream("".toByteArray())
-        )
-    }
-
-    val AD_BLOCK_CSS = """
-        .ytp-ad-module, .ytp-ad-overlay-container, .ytp-ad-image-overlay,
-        .ytp-ad-text-overlay, .video-ads, ytd-promoted-sparkles-web-renderer,
-        ytd-promoted-video-renderer, ytd-display-ad-renderer,
-        ytd-compact-promoted-video-renderer, ytd-banner-promo-renderer,
-        #masthead-ad, ytd-ad-slot-renderer, .ytd-in-feed-ad-layout-renderer,
-        .ytp-ad-preview-container, .ytp-ad-skip-button-container,
-        .ytp-ad-player-overlay, ytd-engagement-panel-section-list-renderer[target-id='engagement-panel-ads'],
-        .ad-showing, .ad-interrupting {
-            display: none !important;
-            visibility: hidden !important;
-            opacity: 0 !important;
-            height: 0 !important;
-            pointer-events: none !important;
-        }
-    """.trimIndent().replace("\n", " ")
-
-    val AD_SKIP_JS = """
-        (function() {
-            function cleanAds() {
-                var skipBtn = document.querySelector('.ytp-ad-skip-button, .ytp-ad-skip-button-modern, .ytp-skip-ad-button');
-                if (skipBtn) {
-                    skipBtn.click();
-                }
-                var adSelectors = [
-                    '.ytp-ad-module', '.ytp-ad-overlay-container',
-                    '.video-ads', 'ytd-ad-slot-renderer', '#masthead-ad',
-                    '.ytp-ad-player-overlay', '.ytp-ad-image-overlay'
-                ];
-                adSelectors.forEach(function(sel) {
-                    var els = document.querySelectorAll(sel);
-                    els.forEach(function(el) {
-                        el.style.display = 'none';
-                    });
-                });
-            }
-            setInterval(cleanAds, 1000);
-        })();
-    """.trimIndent()
+/**
+ * HTML/JS dùng cho trình phát WebView dự phòng.
+ *
+ * Chỉ chứa phần dựng trang nhúng (YouTube IFrame Player API) và JS tiêm vào
+ * trang xem thật để điều khiển video + báo trạng thái về app
+ * qua window.PureTube.onEvent(type, value).
+ */
+object EmbedPlayerHtml {
 
     /**
      * HTML nhúng cho trình phát: dùng YouTube IFrame Player API thật,
@@ -129,7 +28,6 @@ object AdBlockEngine {
                 * { margin: 0; padding: 0; box-sizing: border-box; }
                 body, html { width: 100%; height: 100%; background-color: #000000; overflow: hidden; }
                 #purePlayer { width: 100%; height: 100%; position: absolute; top: 0; left: 0; border: none; }
-                $AD_BLOCK_CSS
             </style>
         </head>
         <body>

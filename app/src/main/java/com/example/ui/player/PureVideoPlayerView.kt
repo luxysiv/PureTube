@@ -10,7 +10,6 @@ import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
-import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -38,7 +37,6 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay10
-import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -76,11 +74,10 @@ import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
-import com.example.adblock.AdBlockEngine
 import com.example.data.model.PlaybackPlan
+import com.example.embed.EmbedPlayerHtml
 import com.example.player.PurePlayerState
 import com.example.ui.theme.CrimsonPrimary
-import com.example.ui.theme.EmeraldShield
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import kotlinx.coroutines.delay
@@ -116,7 +113,6 @@ fun PureVideoPlayerView(
     onEnterPiP: () -> Unit,
     onTimeUpdate: (Float, Float) -> Unit,
     onPlayerStateChange: (Int) -> Unit,
-    onAdBlocked: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -125,8 +121,6 @@ fun PureVideoPlayerView(
     var isControlsVisible by remember { mutableStateOf(true) }
     var speedMenuExpanded by remember { mutableStateOf(false) }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
-    // Mốc thời gian (ms) lần chặn quảng cáo gần nhất — tránh báo cáo quá nhanh
-    val adBlockTimestamps = remember { longArrayOf(0L) }
 
     // false = ExoPlayer (nguồn stream); true = WebView (nhúng/trang xem) làm dự phòng
     var useWebView by remember(videoId) { mutableStateOf(false) }
@@ -381,7 +375,7 @@ fun PureVideoPlayerView(
                 usingFallbackPage = false
                 webViewRef?.let { wv ->
                     wv.tag = targetId
-                    val html = AdBlockEngine.buildEmbedHtml(targetId, autoPlay)
+                    val html = EmbedPlayerHtml.buildEmbedHtml(targetId, autoPlay)
                     wv.loadDataWithBaseURL(
                         "https://www.youtube.com",
                         html,
@@ -436,29 +430,11 @@ fun PureVideoPlayerView(
                         }
 
                         webViewClient = object : WebViewClient() {
-                            override fun shouldInterceptRequest(
-                                view: WebView?,
-                                request: WebResourceRequest?
-                            ): WebResourceResponse? {
-                                val url = request?.url?.toString() ?: ""
-                                if (AdBlockEngine.isAdOrTracker(url)) {
-                                    val now = System.currentTimeMillis()
-                                    if (now - adBlockTimestamps[0] > 3000) {
-                                        adBlockTimestamps[0] = now
-                                        mainHandler.post { onAdBlocked() }
-                                    }
-                                    return AdBlockEngine.createEmptyResponse()
-                                }
-                                return super.shouldInterceptRequest(view, request)
-                            }
-
                             override fun onPageFinished(view: WebView?, url: String?) {
                                 super.onPageFinished(view, url)
-                                // Chặn quảng cáo trong trang
-                                view?.evaluateJavascript(AdBlockEngine.AD_SKIP_JS, null)
                                 // Đang ở chế độ trang xem thật -> nạp điều khiển cho <video>
                                 if (usingFallbackPage && url != null && url.contains("watch")) {
-                                    view?.evaluateJavascript(AdBlockEngine.WATCH_PAGE_JS, null)
+                                    view?.evaluateJavascript(EmbedPlayerHtml.WATCH_PAGE_JS, null)
                                     mainHandler.post {
                                         watchPageLoaded = true
                                         if (currentIsPlaying) {
@@ -497,7 +473,7 @@ fun PureVideoPlayerView(
 
                         if (videoId.isNotEmpty()) {
                             tag = videoId
-                            val html = AdBlockEngine.buildEmbedHtml(videoId, autoPlay = true)
+                            val html = EmbedPlayerHtml.buildEmbedHtml(videoId, autoPlay = true)
                             loadDataWithBaseURL(
                                 "https://www.youtube.com",
                                 html,
@@ -516,7 +492,7 @@ fun PureVideoPlayerView(
                     val currentTag = wv.tag as? String
                     if (currentVideoId.isNotEmpty() && currentTag != currentVideoId) {
                         wv.tag = currentVideoId
-                        val html = AdBlockEngine.buildEmbedHtml(currentVideoId, autoPlay = true)
+                        val html = EmbedPlayerHtml.buildEmbedHtml(currentVideoId, autoPlay = true)
                         wv.loadDataWithBaseURL(
                             "https://www.youtube.com",
                             html,
@@ -628,18 +604,18 @@ fun PureVideoPlayerView(
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Security,
+                                imageVector = Icons.Default.PlayArrow,
                                 contentDescription = null,
-                                tint = EmeraldShield,
+                                tint = TextSecondary,
                                 modifier = Modifier.size(12.dp)
                             )
                             Text(
                                 text = if (usingFallbackPage) {
-                                    "Nguồn YouTube • Không Quảng Cáo"
+                                    "Nguồn: YouTube (trang xem)"
                                 } else {
-                                    "Bảo vệ: 100% Không Quảng Cáo"
+                                    "Nguồn: luồng trực tiếp"
                                 },
-                                color = EmeraldShield,
+                                color = TextSecondary,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold
                             )

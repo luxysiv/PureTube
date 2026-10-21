@@ -30,7 +30,6 @@ import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.AlertDialog
@@ -65,7 +64,6 @@ import com.example.ui.components.VideoCard
 import com.example.ui.theme.AccentGold
 import com.example.ui.theme.CrimsonPrimary
 import com.example.ui.theme.EmeraldShield
-import com.example.ui.theme.EmeraldShieldBg
 import com.example.ui.theme.PureBlack
 import com.example.ui.theme.SurfaceBorder
 import com.example.ui.theme.SurfaceCard
@@ -90,7 +88,6 @@ fun PlayerDetailSheet(
     onEnterPiP: () -> Unit,
     onTimeUpdate: (Float, Float) -> Unit,
     onPlayerStateChange: (Int) -> Unit,
-    onAdBlocked: () -> Unit,
     onToggleFavorite: (VideoItem) -> Unit,
     onToggleWatchLater: (VideoItem) -> Unit,
     onToggleBackgroundPlay: () -> Unit,
@@ -154,7 +151,6 @@ fun PlayerDetailSheet(
                 onEnterPiP = onEnterPiP,
                 onTimeUpdate = onTimeUpdate,
                 onPlayerStateChange = onPlayerStateChange,
-                onAdBlocked = onAdBlocked,
                 modifier = Modifier.fillMaxSize()
             )
         }
@@ -181,44 +177,16 @@ fun PlayerDetailSheet(
 
                     Spacer(modifier = Modifier.height(6.dp))
 
-                    // Meta: Views + Date + Ad Shield status
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = listOf(video.viewCount, video.publishedTime)
-                                .filter { it.isNotBlank() }
-                                .joinToString(" • ")
-                                .ifBlank { video.channelTitle },
-                            color = TextSecondary,
-                            fontSize = 12.sp,
-                            maxLines = 1
-                        )
-
-                        // Ad shield pill
-                        Row(
-                            modifier = Modifier
-                                .background(EmeraldShieldBg, RoundedCornerShape(12.dp))
-                                .padding(horizontal = 8.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Security,
-                                contentDescription = null,
-                                tint = EmeraldShield,
-                                modifier = Modifier.size(13.dp)
-                            )
-                            Text(
-                                text = "Đã chặn QC",
-                                color = EmeraldShield,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
+                    // Meta: Lượt xem + ngày đăng
+                    Text(
+                        text = listOf(video.viewCount, video.publishedTime)
+                            .filter { it.isNotBlank() }
+                            .joinToString(" • ")
+                            .ifBlank { video.channelTitle },
+                        color = TextSecondary,
+                        fontSize = 12.sp,
+                        maxLines = 1
+                    )
 
                     Spacer(modifier = Modifier.height(12.dp))
 
@@ -388,12 +356,6 @@ fun PlayerDetailSheet(
                             color = TextPrimary,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "Không quảng cáo 100%",
-                            color = EmeraldShield,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold
                         )
                     }
 

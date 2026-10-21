@@ -18,5 +18,4 @@ val TextMuted = Color(0xFF64748B)
 
 val AccentGold = Color(0xFFFBBF24)
 val EmeraldShield = Color(0xFF10B981)
-val EmeraldShieldBg = Color(0x2210B981)
 val BlueAccent = Color(0xFF38BDF8)

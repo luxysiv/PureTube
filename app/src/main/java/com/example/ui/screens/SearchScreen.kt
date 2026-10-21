@@ -203,7 +203,7 @@ fun SearchScreen(
                                     fontSize = 14.sp
                                 )
                                 Text(
-                                    text = "Phát ngay không có một giây quảng cáo nào",
+                                    text = "Phát ngay bằng luồng trực tiếp",
                                     color = EmeraldShield,
                                     fontSize = 12.sp
                                 )

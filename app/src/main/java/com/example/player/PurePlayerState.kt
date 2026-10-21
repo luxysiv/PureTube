@@ -11,7 +11,6 @@ data class PurePlayerState(
     val isFullscreen: Boolean = false,
     val isMuted: Boolean = false,
     val isBuffering: Boolean = false,
-    val adsBlockedCount: Int = 18,
     val isBackgroundPlayEnabled: Boolean = false,
     val sleepTimerMinutes: Int = 0,
     val isFavorite: Boolean = false,

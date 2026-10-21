@@ -27,7 +27,6 @@ import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Security
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -69,8 +68,6 @@ import com.example.ui.theme.AccentGold
 import com.example.ui.theme.CrimsonDark
 import com.example.ui.theme.CrimsonGlow
 import com.example.ui.theme.CrimsonPrimary
-import com.example.ui.theme.EmeraldShield
-import com.example.ui.theme.EmeraldShieldBg
 import com.example.ui.theme.PureBlack
 import com.example.ui.theme.SurfaceBorder
 import com.example.ui.theme.SurfaceCard
@@ -84,7 +81,6 @@ fun HomeScreen(
     trendingVideos: List<VideoItem>,
     selectedCategory: VideoCategory,
     isLoading: Boolean,
-    adsBlockedCount: Int,
     onSelectCategory: (VideoCategory) -> Unit,
     onVideoClick: (VideoItem) -> Unit,
     onSearchClick: () -> Unit,
@@ -118,7 +114,7 @@ fun HomeScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        "Dán bất kỳ liên kết YouTube hoặc Shorts nào để xem ngay lập tức không có quảng cáo:",
+                        "Dán bất kỳ liên kết YouTube hoặc Shorts nào để xem ngay lập tức:",
                         color = TextSecondary,
                         fontSize = 13.sp
                     )
@@ -165,7 +161,7 @@ fun HomeScreen(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = CrimsonPrimary)
                 ) {
-                    Text("Xem ngay không QC", fontWeight = FontWeight.Bold)
+                    Text("Xem ngay", fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
@@ -232,45 +228,19 @@ fun HomeScreen(
                         )
                     }
                     Text(
-                        text = "Không quảng cáo",
-                        color = EmeraldShield,
+                        text = "Xem video YouTube",
+                        color = TextSecondary,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.SemiBold
                     )
                 }
             }
 
-            // Top action buttons: Shield count badge, Paste Link, Search
+            // Top action buttons: Paste Link, Search
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                // Shield counter badge
-                Surface(
-                    color = EmeraldShieldBg,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.padding(end = 4.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Security,
-                            contentDescription = null,
-                            tint = EmeraldShield,
-                            modifier = Modifier.size(13.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = "$adsBlockedCount đã chặn",
-                            color = EmeraldShield,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-
                 IconButton(
                     onClick = { showPasteDialog = true },
                     modifier = Modifier.testTag("home_paste_url_btn")
@@ -471,7 +441,7 @@ fun FeaturedHeroCard(
                     )
             )
 
-            // Top-left "Nổi bật • 0 Quảng cáo" pill
+            // Top-left "Nổi bật" pill
             Row(
                 modifier = Modifier
                     .align(Alignment.TopStart)
@@ -481,14 +451,14 @@ fun FeaturedHeroCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(
-                    imageVector = Icons.Default.Security,
+                    imageVector = Icons.Default.PlayArrow,
                     contentDescription = null,
                     tint = Color.White,
                     modifier = Modifier.size(13.dp)
                 )
                 Spacer(modifier = Modifier.width(4.dp))
                 Text(
-                    text = "NỔI BẬT • 0 QUẢNG CÁO",
+                    text = "NỔI BẬT",
                     color = Color.White,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.ExtraBold
