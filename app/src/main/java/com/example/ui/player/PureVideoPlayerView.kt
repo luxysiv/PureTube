@@ -126,7 +126,7 @@ fun PureVideoPlayerView(
     var useWebView by remember(videoId) { mutableStateOf(false) }
     // Index ứng viên stream đang thử (DASH -> HLS -> progressive, ...)
     var candidateIndex by remember(videoId) { mutableStateOf(0) }
-    // Đang ở chế độ trang xem thật của YouTube (chỉ WebView) — hiển thị nhãn trong HUD
+    // Đang ở chế độ trang xem thật của YouTube (chỉ WebView)
     var usingFallbackPage by remember(videoId) { mutableStateOf(false) }
 
     val currentIsPlaying by rememberUpdatedState(playerState.isPlaying)
@@ -599,27 +599,6 @@ fun PureVideoPlayerView(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.PlayArrow,
-                                contentDescription = null,
-                                tint = TextSecondary,
-                                modifier = Modifier.size(12.dp)
-                            )
-                            Text(
-                                text = if (usingFallbackPage) {
-                                    "Nguồn: YouTube (trang xem)"
-                                } else {
-                                    "Nguồn: luồng trực tiếp"
-                                },
-                                color = TextSecondary,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
                     }
 
                     // Speed selector
