@@ -10,11 +10,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Forward10
@@ -24,7 +27,6 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay10
-import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -32,6 +34,8 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -300,7 +304,7 @@ fun PureVideoPlayerView(
             }
         }
 
-        // Overlay Controls HUD
+        // Overlay Controls HUD — bố cục theo chuẩn YouTube
         AnimatedVisibility(
             visible = isControlsVisible,
             enter = fadeIn(),
@@ -310,16 +314,15 @@ fun PureVideoPlayerView(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color(0x66000000))
+                    .background(Color(0x33000000))
             ) {
-                // Top Bar
+                // Thanh trên: chỉ nút đóng + tiêu đề (mờ, gọn như YouTube)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .align(Alignment.TopCenter)
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                        .padding(horizontal = 4.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(
                         onClick = onClose,
@@ -334,159 +337,210 @@ fun PureVideoPlayerView(
 
                     Text(
                         text = playerState.currentVideo?.title ?: "Đang phát",
-                        color = Color.White,
+                        color = Color.White.copy(alpha = 0.9f),
                         fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium,
+                        fontWeight = FontWeight.Normal,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
                             .weight(1f)
-                            .padding(horizontal = 8.dp)
+                            .padding(start = 4.dp)
                     )
+                }
 
-                    // Speed selector
-                    Box {
-                        IconButton(
-                            onClick = { speedMenuExpanded = true },
-                            modifier = Modifier.testTag("player_speed_btn")
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    imageVector = Icons.Default.Speed,
-                                    contentDescription = "Tốc độ",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Text(
-                                    text = "${playerState.playbackSpeed}x",
-                                    color = Color.White,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(start = 2.dp)
-                                )
-                            }
-                        }
-
-                        DropdownMenu(
-                            expanded = speedMenuExpanded,
-                            onDismissRequest = { speedMenuExpanded = false }
-                        ) {
-                            listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f).forEach { speed ->
-                                DropdownMenuItem(
-                                    text = { Text("${speed}x") },
-                                    onClick = {
-                                        onSetPlaybackSpeed(speed)
-                                        speedMenuExpanded = false
-                                    }
-                                )
-                            }
-                        }
-                    }
-
-                    // PiP Button
-                    IconButton(
-                        onClick = onEnterPiP,
-                        modifier = Modifier.testTag("player_pip_btn")
+                // Nút play/pause lớn giữa màn hình (chỉ hiện khi tạm dừng, như YouTube)
+                if (!playerState.isPlaying && !playerState.isBuffering && !playbackFailed) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .size(64.dp)
+                            .clip(CircleShape)
+                            .background(Color(0x99000000))
+                            .clickable { onTogglePlayPause() }
+                            .testTag("player_center_play_btn"),
+                        contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Default.PictureInPictureAlt,
-                            contentDescription = "Hình trong hình",
-                            tint = Color.White
+                            imageVector = Icons.Default.PlayArrow,
+                            contentDescription = "Phát",
+                            tint = Color.White,
+                            modifier = Modifier.size(40.dp)
                         )
                     }
                 }
 
-                // Center Controls (Rewind 10s, Play/Pause, Forward 10s)
-                Row(
-                    modifier = Modifier.align(Alignment.Center),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(28.dp)
-                ) {
-                    IconButton(
-                        onClick = {
-                            onRewind10()
-                            val target = (playerState.currentTimeSeconds - 10f).coerceAtLeast(0f)
-                            exoPlayer.seekTo((target * 1000f).toLong())
-                        },
+                // Vòng xoay khi đang tải
+                if (playerState.isBuffering && !playbackFailed) {
+                    CircularProgressIndicator(
+                        color = Color.White,
                         modifier = Modifier
-                            .size(48.dp)
-                            .testTag("player_rewind_btn")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Replay10,
-                            contentDescription = "Tua lại 10 giây",
-                            tint = Color.White,
-                            modifier = Modifier.size(36.dp)
+                            .align(Alignment.Center)
+                            .size(42.dp),
+                        strokeWidth = 3.dp
+                    )
+                }
+
+                // ------------------------------------------------------------------
+                // Cụm điều khiển dưới cùng (giống YouTube): seekbar + thời gian + nút
+                // ------------------------------------------------------------------
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .align(Alignment.BottomCenter)
+                        .background(Color(0x66000000))
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    // Seekbar: kéo để tua. Với stream trực tiếp thì thanh tiến trình vô nghĩa
+                    // nên chỉ hiện khi là video thường.
+                    if (playbackPlan?.isLive != true) {
+                        Slider(
+                            value = playerState.progressFraction,
+                            onValueChange = { fraction ->
+                                val target = (fraction * playerState.durationSeconds)
+                                    .coerceIn(0f, playerState.durationSeconds)
+                                onSeekTo(target)
+                                exoPlayer.seekTo((target * 1000f).toLong())
+                            },
+                            colors = SliderDefaults.colors(
+                                thumbColor = CrimsonPrimary,
+                                activeTrackColor = CrimsonPrimary,
+                                inactiveTrackColor = Color.White.copy(alpha = 0.3f)
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(24.dp)
+                                .testTag("player_seekbar")
                         )
                     }
 
-                    // Play/Pause Circle
-                    Box(
-                        modifier = Modifier
-                            .size(64.dp)
-                            .clip(CircleShape)
-                            .background(CrimsonPrimary)
-                            .clickable {
-                                onTogglePlayPause()
-                            }
-                            .testTag("player_play_pause_btn"),
-                        contentAlignment = Alignment.Center
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        if (playerState.isBuffering && !playbackFailed) {
-                            CircularProgressIndicator(
-                                color = Color.White,
-                                modifier = Modifier.size(28.dp),
-                                strokeWidth = 3.dp
+                        // Thời gian: hiện tại / tổng
+                        Text(
+                            text = "${playerState.formattedCurrentTime} / ${playerState.formattedDuration}",
+                            color = Color.White,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+
+                        Spacer(modifier = Modifier.weight(1f))
+
+                        // Tua lại 10s
+                        IconButton(
+                            onClick = {
+                                onRewind10()
+                                val target = (playerState.currentTimeSeconds - 10f).coerceAtLeast(0f)
+                                exoPlayer.seekTo((target * 1000f).toLong())
+                            },
+                            modifier = Modifier
+                                .size(40.dp)
+                                .testTag("player_rewind_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Replay10,
+                                contentDescription = "Tua lại 10 giây",
+                                tint = Color.White,
+                                modifier = Modifier.size(26.dp)
                             )
-                        } else {
+                        }
+
+                        // Play / Pause (icon phẳng, không vòng tròn đỏ)
+                        IconButton(
+                            onClick = onTogglePlayPause,
+                            modifier = Modifier
+                                .size(44.dp)
+                                .testTag("player_play_pause_btn")
+                        ) {
                             Icon(
                                 imageVector = if (playerState.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                                 contentDescription = if (playerState.isPlaying) "Tạm dừng" else "Phát",
                                 tint = Color.White,
-                                modifier = Modifier.size(38.dp)
+                                modifier = Modifier.size(32.dp)
                             )
                         }
-                    }
 
-                    IconButton(
-                        onClick = {
-                            onForward10()
-                            val target = playerState.currentTimeSeconds + 10f
-                            exoPlayer.seekTo((target * 1000f).toLong())
-                        },
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("player_forward_btn")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Forward10,
-                            contentDescription = "Tua tới 10 giây",
-                            tint = Color.White,
-                            modifier = Modifier.size(36.dp)
-                        )
-                    }
-                }
+                        // Tua tới 10s
+                        IconButton(
+                            onClick = {
+                                onForward10()
+                                val target = playerState.currentTimeSeconds + 10f
+                                exoPlayer.seekTo((target * 1000f).toLong())
+                            },
+                            modifier = Modifier
+                                .size(40.dp)
+                                .testTag("player_forward_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Forward10,
+                                contentDescription = "Tua tới 10 giây",
+                                tint = Color.White,
+                                modifier = Modifier.size(26.dp)
+                            )
+                        }
 
-                // Bottom Controls & Fullscreen toggle
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .align(Alignment.BottomEnd)
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.End,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(
-                        onClick = onToggleFullscreen,
-                        modifier = Modifier
-                            .size(36.dp)
-                            .testTag("player_fullscreen_btn")
-                    ) {
-                        Icon(
-                            imageVector = if (playerState.isFullscreen) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
-                            contentDescription = "Toàn màn hình",
-                            tint = Color.White
-                        )
+                        Spacer(modifier = Modifier.weight(1f))
+
+                        // Tốc độ phát
+                        Box {
+                            Text(
+                                text = "${playerState.playbackSpeed}x",
+                                color = Color.White,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable { speedMenuExpanded = true }
+                                    .padding(horizontal = 8.dp, vertical = 6.dp)
+                                    .testTag("player_speed_btn")
+                            )
+
+                            DropdownMenu(
+                                expanded = speedMenuExpanded,
+                                onDismissRequest = { speedMenuExpanded = false }
+                            ) {
+                                listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f).forEach { speed ->
+                                    DropdownMenuItem(
+                                        text = { Text("${speed}x") },
+                                        onClick = {
+                                            onSetPlaybackSpeed(speed)
+                                            speedMenuExpanded = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
+
+                        // PiP
+                        IconButton(
+                            onClick = onEnterPiP,
+                            modifier = Modifier
+                                .size(40.dp)
+                                .testTag("player_pip_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.PictureInPictureAlt,
+                                contentDescription = "Hình trong hình",
+                                tint = Color.White,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+
+                        // Toàn màn hình
+                        IconButton(
+                            onClick = onToggleFullscreen,
+                            modifier = Modifier
+                                .size(40.dp)
+                                .testTag("player_fullscreen_btn")
+                        ) {
+                            Icon(
+                                imageVector = if (playerState.isFullscreen) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
+                                contentDescription = "Toàn màn hình",
+                                tint = Color.White,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
                     }
                 }
             }

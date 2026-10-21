@@ -5,6 +5,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -28,16 +30,10 @@ import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Headphones
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -67,7 +63,6 @@ import com.example.ui.theme.EmeraldShield
 import com.example.ui.theme.PureBlack
 import com.example.ui.theme.SurfaceBorder
 import com.example.ui.theme.SurfaceCard
-import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 
@@ -101,7 +96,6 @@ fun PlayerDetailSheet(
 
     var isDescExpanded by remember { mutableStateOf(false) }
     var showSleepTimerDialog by remember { mutableStateOf(false) }
-    var isSubscribed by remember { mutableStateOf(false) }
 
     // Intercept back to collapse/minimize player instead of exiting app
     BackHandler {
@@ -192,17 +186,14 @@ fun PlayerDetailSheet(
 
                     Spacer(modifier = Modifier.height(12.dp))
 
-                    // Channel Bar
+                    // Kênh (gọn, không nút Đăng ký — YouTube đặt nút trong hàng hành động)
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(SurfaceCard, RoundedCornerShape(12.dp))
-                            .padding(10.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(40.dp)
+                                .size(34.dp)
                                 .clip(CircleShape)
                                 .background(SurfaceBorder),
                             contentAlignment = Alignment.Center
@@ -211,81 +202,62 @@ fun PlayerDetailSheet(
                                 text = video.channelTitle.firstOrNull()?.uppercase() ?: "P",
                                 color = CrimsonPrimary,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 17.sp
+                                fontSize = 15.sp
                             )
                         }
 
                         Spacer(modifier = Modifier.width(10.dp))
 
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = video.channelTitle,
-                                color = TextPrimary,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = "Kênh chính thức",
-                                color = TextMuted,
-                                fontSize = 11.sp
-                            )
-                        }
-
-                        Button(
-                            onClick = { isSubscribed = !isSubscribed },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = if (isSubscribed) SurfaceBorder else Color.White,
-                                contentColor = if (isSubscribed) TextSecondary else PureBlack
-                            ),
-                            shape = RoundedCornerShape(20.dp),
-                            modifier = Modifier.height(34.dp)
-                        ) {
-                            Text(
-                                text = if (isSubscribed) "Đã đăng ký" else "Đăng ký",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
+                        Text(
+                            text = video.channelTitle,
+                            color = TextPrimary,
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
                     }
 
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
 
-                    // Action buttons bar (Favorite, Watch Later, Sleep Timer, Background Audio, Share)
+                    // Hàng hành động gọn: cuộn ngang, không bọc trong card/banner
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceAround
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        PlayerActionButton(
+                        PlayerActionChip(
                             icon = if (playerState.isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                            label = if (playerState.isFavorite) "Đã thích" else "Yêu thích",
+                            label = if (playerState.isFavorite) "Đã thích" else "Thích",
                             tint = if (playerState.isFavorite) CrimsonPrimary else TextPrimary,
                             onClick = { onToggleFavorite(video) }
                         )
 
-                        PlayerActionButton(
+                        PlayerActionChip(
                             icon = if (playerState.isWatchLater) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
                             label = if (playerState.isWatchLater) "Đã lưu" else "Xem sau",
                             tint = if (playerState.isWatchLater) EmeraldShield else TextPrimary,
                             onClick = { onToggleWatchLater(video) }
                         )
 
-                        PlayerActionButton(
+                        PlayerActionChip(
                             icon = Icons.Default.Headphones,
                             label = if (playerState.isBackgroundPlayEnabled) "Phát nền: Bật" else "Phát nền",
                             tint = if (playerState.isBackgroundPlayEnabled) AccentGold else TextPrimary,
                             onClick = onToggleBackgroundPlay
                         )
 
-                        PlayerActionButton(
+                        PlayerActionChip(
                             icon = Icons.Default.Timer,
                             label = if (playerState.sleepTimerMinutes > 0) "${playerState.sleepTimerMinutes}p" else "Hẹn giờ",
                             tint = if (playerState.sleepTimerMinutes > 0) CrimsonPrimary else TextPrimary,
                             onClick = { showSleepTimerDialog = true }
                         )
 
-                        PlayerActionButton(
+                        PlayerActionChip(
                             icon = Icons.Default.Share,
                             label = "Chia sẻ",
                             tint = TextPrimary,
@@ -303,47 +275,26 @@ fun PlayerDetailSheet(
 
                     Spacer(modifier = Modifier.height(12.dp))
 
-                    // Description Box
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable { isDescExpanded = !isDescExpanded },
-                        color = SurfaceCard,
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Column(modifier = Modifier.padding(12.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "Mô tả video",
-                                    color = TextPrimary,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Icon(
-                                    imageVector = if (isDescExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                                    contentDescription = null,
-                                    tint = TextSecondary,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
+                    // Mô tả gọn (không đóng khung) — bấm để mở rộng/thu gọn
+                    Text(
+                        text = "Mô tả",
+                        color = TextSecondary,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.clickable { isDescExpanded = !isDescExpanded }
+                    )
 
-                            Spacer(modifier = Modifier.height(4.dp))
+                    Spacer(modifier = Modifier.height(4.dp))
 
-                            Text(
-                                text = if (video.description.isNotBlank()) video.description else "Không có mô tả chi tiết cho video này.",
-                                color = TextSecondary,
-                                fontSize = 12.sp,
-                                maxLines = if (isDescExpanded) 20 else 2,
-                                overflow = TextOverflow.Ellipsis,
-                                lineHeight = 16.sp
-                            )
-                        }
-                    }
+                    Text(
+                        text = if (video.description.isNotBlank()) video.description else "Không có mô tả chi tiết cho video này.",
+                        color = TextSecondary,
+                        fontSize = 12.sp,
+                        maxLines = if (isDescExpanded) 20 else 2,
+                        overflow = TextOverflow.Ellipsis,
+                        lineHeight = 16.sp,
+                        modifier = Modifier.clickable { isDescExpanded = !isDescExpanded }
+                    )
 
                     Spacer(modifier = Modifier.height(18.dp))
 
@@ -384,40 +335,34 @@ fun PlayerDetailSheet(
 }
 
 @Composable
-fun PlayerActionButton(
+fun PlayerActionChip(
     icon: ImageVector,
     label: String,
     tint: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Column(
+    Row(
         modifier = modifier
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(18.dp))
+            .background(SurfaceCard)
             .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            modifier = Modifier
-                .size(38.dp)
-                .clip(CircleShape)
-                .background(SurfaceCard),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = tint,
-                modifier = Modifier.size(20.dp)
-            )
-        }
-        Spacer(modifier = Modifier.height(4.dp))
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = tint,
+            modifier = Modifier.size(18.dp)
+        )
+        Spacer(modifier = Modifier.width(6.dp))
         Text(
             text = label,
             color = tint,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Medium
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1
         )
     }
 }
