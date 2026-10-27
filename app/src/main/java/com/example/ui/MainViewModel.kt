@@ -382,6 +382,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun playVideo(video: VideoItem, addToBackStack: Boolean = true) {
+        // Dừng NGAY video cũ. Nếu để ExoPlayer tiếp tục chạy trong lúc trích URL
+        // cho video mới (1-3 giây), người dùng sẽ nghe thấy bài cũ phát tiếp
+        // trước khi bài mới bắt đầu.
+        playbackEngine.stop()
+
         // Chuẩn bị kế hoạch phát mới (trích URL stream cho ExoPlayer)
         playbackResolveJob?.cancel()
         stoppedBySleepTimer = false

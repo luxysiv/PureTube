@@ -221,6 +221,18 @@ fun PureVideoPlayerView(
             PlaybackError(onRetry = onRetry, detail = failureDetail)
         }
 
+        // Vòng xoay đệm dữ liệu luôn hiển thị (kể cả khi HUD đang ẩn), để lúc
+        // chuyển bài người dùng thấy đang tải thay vì màn hình trống.
+        if (playerState.isBuffering && !playbackFailed) {
+            CircularProgressIndicator(
+                color = Color.White,
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .size(44.dp),
+                strokeWidth = 3.dp
+            )
+        }
+
         // ------------------------------------------------------------------
         // HUD điều khiển
         // ------------------------------------------------------------------
@@ -332,17 +344,6 @@ fun PureVideoPlayerView(
                             modifier = Modifier.size(22.dp)
                         )
                     }
-                }
-
-                // Vòng xoay khi đệm dữ liệu
-                if (playerState.isBuffering && !playbackFailed) {
-                    CircularProgressIndicator(
-                        color = Color.White,
-                        modifier = Modifier
-                            .align(Alignment.Center)
-                            .size(44.dp),
-                        strokeWidth = 3.dp
-                    )
                 }
 
                 // Nút play lớn giữa màn hình đã bỏ: double-tap giữa để play/pause
