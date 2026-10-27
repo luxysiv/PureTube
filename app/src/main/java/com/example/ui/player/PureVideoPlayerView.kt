@@ -22,7 +22,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Forward10
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.KeyboardDoubleArrowLeft
@@ -30,7 +29,6 @@ import androidx.compose.material.icons.filled.KeyboardDoubleArrowRight
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Replay10
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -420,21 +418,6 @@ fun PureVideoPlayerView(
                         Spacer(modifier = Modifier.weight(1f))
 
                         IconButton(
-                            onClick = onRewind10,
-                            enabled = !isLive,
-                            modifier = Modifier
-                                .size(40.dp)
-                                .testTag("player_rewind_btn")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Replay10,
-                                contentDescription = "Tua lại 10 giây",
-                                tint = Color.White,
-                                modifier = Modifier.size(26.dp)
-                            )
-                        }
-
-                        IconButton(
                             onClick = onTogglePlayPause,
                             modifier = Modifier
                                 .size(44.dp)
@@ -449,21 +432,6 @@ fun PureVideoPlayerView(
                                 contentDescription = if (playerState.isPlaying) "Tạm dừng" else "Phát",
                                 tint = Color.White,
                                 modifier = Modifier.size(32.dp)
-                            )
-                        }
-
-                        IconButton(
-                            onClick = onForward10,
-                            enabled = !isLive,
-                            modifier = Modifier
-                                .size(40.dp)
-                                .testTag("player_forward_btn")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Forward10,
-                                contentDescription = "Tua tới 10 giây",
-                                tint = Color.White,
-                                modifier = Modifier.size(26.dp)
                             )
                         }
 

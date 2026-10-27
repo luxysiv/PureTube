@@ -95,6 +95,12 @@ class PlaybackEngine(context: Context) {
     /** Gọi khi player bắt đầu / kết thúc đệm dữ liệu (hiện vòng xoay). */
     var onBufferingChanged: ((Boolean) -> Unit)? = null
 
+    /** Gọi khi phím media (Bluetooth/tai nghe) yêu cầu bài kế tiếp. */
+    var onNextRequested: (() -> Unit)? = null
+
+    /** Gọi khi phím media (Bluetooth/tai nghe) yêu cầu quay lại bài trước. */
+    var onPreviousRequested: (() -> Unit)? = null
+
     private val listener = object : Player.Listener {
         override fun onPlaybackStateChanged(playbackState: Int) {
             when (playbackState) {

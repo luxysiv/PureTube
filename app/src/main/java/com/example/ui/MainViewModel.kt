@@ -173,6 +173,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // Đánh dấu lượt tải feed mới nhất (đổi category nhanh không bị ghi đè)
     private var feedRequestId = 0
 
+    // Các video đã phát trong phiên (để phím "bài trước" của tai nghe quay lại)
+    private val playStack = ArrayDeque<VideoItem>()
+
     init {
         playbackEngine.onEnded = { playNextVideo() }
         playbackEngine.onIsPlayingChanged = { isPlaying ->
@@ -183,6 +186,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         playbackEngine.onBufferingChanged = { buffering ->
             _playerState.update { it.copy(isBuffering = buffering) }
         }
+
+        // Điều khiển bằng Bluetooth/tai nghe: next chuyển bài, previous quay lại.
+        playbackEngine.onNextRequested = { playNextVideo(force = true) }
+        playbackEngine.onPreviousRequested = { playPreviousVideo() }
 
         viewModelScope.launch {
             playbackEngine.failed.collect { failed ->
@@ -374,15 +381,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _message.value = null
     }
 
-    fun playVideo(video: VideoItem) {
+    fun playVideo(video: VideoItem, addToBackStack: Boolean = true) {
         // Chuẩn bị kế hoạch phát mới (trích URL stream cho ExoPlayer)
         playbackResolveJob?.cancel()
         stoppedBySleepTimer = false
         _playbackPlan.value = null
         _playbackFailed.value = false
         _playbackFailureDetail.value = null
+        val previousVideo = _playerState.value.currentVideo
         if (_playerState.value.currentVideo?.id != video.id) {
             _relatedVideos.value = emptyList()
+            if (addToBackStack && previousVideo != null) {
+                playStack.addLast(previousVideo)
+                while (playStack.size > 50) playStack.removeFirst()
+            }
         }
 
         _playerState.update {
@@ -504,6 +516,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _playbackFailed.value = false
         _playbackFailureDetail.value = null
         _relatedVideos.value = emptyList()
+        playStack.clear()
         _position.value = PlaybackPosition()
         _playerState.update {
             it.copy(
@@ -691,6 +704,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         playVideo(next)
     }
 
+    /**
+     * Phím "bài trước" (Bluetooth/tai nghe).
+     *
+     * Đang xem dở (quá 3 giây) thì quay về đầu video như YouTube; nếu đã ở đầu
+     * video thì lùi về video đã phát trước đó trong phiên (nếu có).
+     */
+    fun playPreviousVideo() {
+        if (playbackEngine.currentPositionMs() > 3_000L) {
+            playbackEngine.seekTo(0L)
+            _position.value = _position.value.copy(currentSeconds = 0f)
+            return
+        }
+        val previous = playStack.removeLastOrNull()
+        if (previous != null) {
+            playVideo(previous, addToBackStack = false)
+        } else {
+            playbackEngine.seekTo(0L)
+            _position.value = _position.value.copy(currentSeconds = 0f)
+        }
+    }
+
     fun clearWatchHistory() {
         viewModelScope.launch {
             videoDao.clearHistory()
@@ -747,6 +781,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         playbackEngine.onEnded = null
         playbackEngine.onIsPlayingChanged = null
         playbackEngine.onBufferingChanged = null
+        playbackEngine.onNextRequested = null
+        playbackEngine.onPreviousRequested = null
 
         tickerJob?.cancel()
         playbackResolveJob?.cancel()

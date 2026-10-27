@@ -1,8 +1,12 @@
+@file:OptIn(androidx.media3.common.util.UnstableApi::class)
+
 package com.example.player
 
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.view.KeyEvent
+import androidx.core.content.IntentCompat
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.example.MainActivity
@@ -22,6 +26,48 @@ class PlaybackService : MediaSessionService() {
 
     private var mediaSession: MediaSession? = null
 
+    /**
+     * Phím media trên Bluetooth/tai nghe (AVRCP).
+     *
+     * ExoPlayer chỉ có một MediaItem nên không có "bài kế tiếp" sẵn trong hàng đợi;
+     * Media3 sẽ bỏ qua phím next/previous. Ta bắt sự kiện này và chuyển cho
+     * ViewModel (qua PlaybackEngine) để chuyển bài / quay lại đầu bài.
+     */
+    private val mediaButtonCallback = object : MediaSession.Callback {
+        override fun onMediaButtonEvent(
+            session: MediaSession,
+            controllerInfo: MediaSession.ControllerInfo,
+            intent: Intent
+        ): Boolean {
+            val event = IntentCompat.getParcelableExtra(
+                intent,
+                Intent.EXTRA_KEY_EVENT,
+                KeyEvent::class.java
+            )
+            val engine = PlaybackEngineProvider.get(this@PlaybackService)
+            val action = when (event?.keyCode) {
+                KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_MEDIA_SKIP_FORWARD ->
+                    engine.onNextRequested
+
+                KeyEvent.KEYCODE_MEDIA_PREVIOUS, KeyEvent.KEYCODE_MEDIA_SKIP_BACKWARD ->
+                    engine.onPreviousRequested
+
+                else -> null
+            }
+
+            if (event == null || action == null) {
+                return super.onMediaButtonEvent(session, controllerInfo, intent)
+            }
+
+            // Chỉ chạy một lần cho mỗi lần bấm (bỏ ACTION_UP và auto-repeat khi giữ).
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                action.invoke()
+            }
+            // Nuốt cả DOWN/UP để Media3 không xử lý trùng.
+            return true
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
 
@@ -37,6 +83,7 @@ class PlaybackService : MediaSessionService() {
             PlaybackEngineProvider.get(this).player
         )
             .setSessionActivity(sessionActivity)
+            .setCallback(mediaButtonCallback)
             .build()
     }
 
