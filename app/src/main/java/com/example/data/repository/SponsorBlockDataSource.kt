@@ -27,7 +27,10 @@ data class SponsorSegment(
 object SponsorBlockDataSource {
 
     private const val BASE_URL = "https://sponsor.ajay.app/api/skipSegments"
-    private const val CATEGORIES = "[\"sponsor\",\"selfpromo\",\"interaction\"]"
+    // Các category được tua qua. Không gồm intro/outro/filler: đó thường là nội
+    // dung chính, tự tua sẽ giống như lỗi hơn là tính năng.
+    private const val CATEGORIES =
+        "[\"sponsor\",\"selfpromo\",\"interaction\",\"preview\",\"music_offtopic\"]"
     private const val USER_AGENT = "PureTube/1.0 (https://github.com/luxysiv/PureTube)"
     private const val MAX_CACHE_ENTRIES = 200
 
@@ -93,4 +96,26 @@ object SponsorBlockDataSource {
         }
         return segments
     }
+}
+
+/**
+ * Chọn đoạn cần tua qua tại [positionMs].
+ *
+ * - Chỉ chọn đoạn chứa vị trí hiện tại và chưa được tua (theo UUID).
+ * - Bình thường chỉ nhận khi vị trí còn trong [toleranceMs] đầu đoạn, để thao
+ *   tác tua tay vào giữa đoạn được tôn trọng.
+ * - [ignoreTolerance] dùng khi dữ liệu SponsorBlock vừa về hoặc video vừa resume
+ *   vào giữa đoạn: lúc đó vẫn phải tua, nếu không người dùng sẽ thấy "không chạy".
+ */
+internal fun findSegmentToSkip(
+    segments: List<SponsorSegment>,
+    positionMs: Long,
+    toleranceMs: Long,
+    skipped: Set<String>,
+    ignoreTolerance: Boolean = false
+): SponsorSegment? = segments.firstOrNull { segment ->
+    positionMs >= segment.startMs &&
+        positionMs < segment.endMs &&
+        (ignoreTolerance || positionMs - segment.startMs < toleranceMs) &&
+        segment.uuid !in skipped
 }

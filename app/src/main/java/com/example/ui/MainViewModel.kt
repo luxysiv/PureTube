@@ -1,6 +1,7 @@
 package com.example.ui
 
 import android.app.Application
+import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.Player
@@ -18,6 +19,7 @@ import com.example.data.repository.SearchResult
 import com.example.data.repository.SponsorBlockDataSource
 import com.example.data.repository.SponsorSegment
 import com.example.data.repository.YouTubeDataRepository
+import com.example.data.repository.findSegmentToSkip
 import com.example.player.PlaybackEngineProvider
 import com.example.player.PlaybackPosition
 import com.example.player.PlaybackService
@@ -44,6 +46,8 @@ enum class AppTab {
 
 /** Chỉ tua qua đoạn tài trợ khi vừa đi vào đầu đoạn (tránh cướp thao tác seek tay). */
 private const val SPONSOR_ENTER_TOLERANCE_MS = 2_000L
+
+private const val TAG = "PureTube"
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -186,11 +190,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var sponsorSegments: List<SponsorSegment> = emptyList()
     private val skippedSponsorSegments = mutableSetOf<String>()
 
+    // Video vừa tải xong cần kiểm tra SponsorBlock một lần, kể cả khi resume vào
+    // giữa đoạn tài trợ (lúc đó ticker bỏ qua vì đã qua 2 giây đầu của đoạn).
+    private var pendingSponsorCheck = false
+
     init {
         playbackEngine.onEnded = { playNextVideo() }
         playbackEngine.onIsPlayingChanged = { isPlaying ->
             _playerState.update { it.copy(isPlaying = isPlaying) }
-            if (isPlaying) PlaybackService.start(appContext)
+            if (isPlaying) {
+                PlaybackService.start(appContext)
+                if (pendingSponsorCheck) {
+                    pendingSponsorCheck = false
+                    skipSponsorIfNeeded(
+                        playbackEngine.currentPositionMs(),
+                        fromFreshData = true
+                    )
+                }
+            }
         }
 
         playbackEngine.onBufferingChanged = { buffering ->
@@ -228,6 +245,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
             if (playbackEngine.player.isPlaying) startTicker()
+            // ViewModel mới (process sống tiếp) vẫn cần dữ liệu SponsorBlock.
+            loadSponsorSegments(video.id)
         }
 
         loadTrendingFeed(VideoCategory.ALL)
@@ -427,6 +446,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         // SponsorBlock: bỏ dữ liệu của video cũ và tải đoạn tài trợ của video mới.
         sponsorSegments = emptyList()
         skippedSponsorSegments.clear()
+        pendingSponsorCheck = true
         loadSponsorSegments(video.id)
 
         playbackResolveJob = viewModelScope.launch {
@@ -539,6 +559,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         playStack.clear()
         sponsorSegments = emptyList()
         skippedSponsorSegments.clear()
+        pendingSponsorCheck = false
         _position.value = PlaybackPosition()
         _playerState.update {
             it.copy(
@@ -777,25 +798,32 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      *
      * Chỉ xử lý khi vị trí còn trong ~2 giây đầu của đoạn để không cướp thao tác
      * tua tay của người dùng (seek vào giữa đoạn thì tôn trọng vị trí đó).
+     *
+     * [fromFreshData] = true khi dữ liệu SponsorBlock vừa tải xong: lúc đó player
+     * có thể chưa kịp báo `isPlaying` và vị trí đã đi sâu vào đoạn (mạng chậm,
+     * video đang phát), nên bỏ qua cả hai điều kiện để đoạn hiện tại cũng được tua.
      */
-    private fun skipSponsorIfNeeded(positionMs: Long) {
-        if (!settings.skipSponsors ||
-            sponsorSegments.isEmpty() ||
-            !_playerState.value.isPlaying
-        ) {
-            return
-        }
+    private fun skipSponsorIfNeeded(positionMs: Long, fromFreshData: Boolean = false) {
+        if (!settings.skipSponsors || sponsorSegments.isEmpty()) return
+        if (!fromFreshData && !_playerState.value.isPlaying) return
 
-        val segment = sponsorSegments.firstOrNull { segment ->
-            positionMs >= segment.startMs &&
-                positionMs < segment.endMs &&
-                positionMs - segment.startMs < SPONSOR_ENTER_TOLERANCE_MS &&
-                segment.uuid !in skippedSponsorSegments
-        } ?: return
+        val segment = findSegmentToSkip(
+            segments = sponsorSegments,
+            positionMs = positionMs,
+            toleranceMs = SPONSOR_ENTER_TOLERANCE_MS,
+            skipped = skippedSponsorSegments,
+            ignoreTolerance = fromFreshData
+        ) ?: return
 
         skippedSponsorSegments += segment.uuid
         playbackEngine.seekTo(segment.endMs)
         _position.value = _position.value.copy(currentSeconds = segment.endMs / 1000f)
+        Log.d(
+            TAG,
+            "SponsorBlock: bỏ qua ${segment.category} " +
+                "${segment.startMs / 1000}s-${segment.endMs / 1000}s (từ ${positionMs / 1000}s)"
+        )
+        _message.value = "Đã bỏ qua đoạn tài trợ"
     }
 
     /** Tải các đoạn tài trợ của [videoId] (bỏ qua nếu người dùng đã tắt). */
@@ -805,6 +833,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val segments = SponsorBlockDataSource.segments(videoId)
             if (_playerState.value.currentVideo?.id == videoId) {
                 sponsorSegments = segments
+                Log.d(TAG, "SponsorBlock: ${segments.size} đoạn cho $videoId")
+                // Dữ liệu có thể về sau khi video đã phát qua đầu đoạn. Chỉ kiểm
+                // tra khi media của đúng video này đã được nạp (tránh dùng vị trí
+                // của video cũ trong lúc NewPipe còn đang trích link).
+                if (playbackEngine.nowPlaying?.id == videoId) {
+                    skipSponsorIfNeeded(
+                        playbackEngine.currentPositionMs(),
+                        fromFreshData = true
+                    )
+                }
             }
         }
     }

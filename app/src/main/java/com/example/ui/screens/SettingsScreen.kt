@@ -322,7 +322,7 @@ fun SettingsScreen(
         SettingToggleItem(
             icon = Icons.Default.Block,
             title = "Bỏ qua đoạn tài trợ",
-            description = "Tự tua qua quảng cáo/tài trợ nhờ dữ liệu cộng đồng SponsorBlock",
+            description = "Tự tua qua quảng cáo/tài trợ nhờ dữ liệu cộng đồng SponsorBlock (chỉ video có người đánh dấu)",
             checked = isSponsorBlockEnabled,
             onCheckedChange = { onToggleSponsorBlock() },
             testTag = "setting_sponsor_block_switch"

@@ -34,4 +34,54 @@ class SponsorBlockParsingTest {
     fun `empty json array yields no segments`() {
         assertEquals(0, SponsorBlockDataSource.parseSegments("[]").size)
     }
+
+    @Test
+    fun `skips only the segment that contains the position`() {
+        val segments = listOf(
+            segment("a", 10_000L, 20_000L),
+            segment("b", 40_000L, 50_000L)
+        )
+
+        val found = findSegmentToSkip(segments, positionMs = 41_000L, toleranceMs = 2_000L, skipped = emptySet())
+
+        assertEquals("b", found?.uuid)
+        assertEquals(null, findSegmentToSkip(segments, positionMs = 30_000L, toleranceMs = 2_000L, skipped = emptySet()))
+    }
+
+    @Test
+    fun `manual seek deep inside a segment is respected unless tolerance is ignored`() {
+        val segments = listOf(segment("a", 10_000L, 20_000L))
+
+        assertEquals(
+            null,
+            findSegmentToSkip(segments, positionMs = 15_000L, toleranceMs = 2_000L, skipped = emptySet())
+        )
+        assertEquals(
+            "a",
+            findSegmentToSkip(
+                segments,
+                positionMs = 15_000L,
+                toleranceMs = 2_000L,
+                skipped = emptySet(),
+                ignoreTolerance = true
+            )?.uuid
+        )
+    }
+
+    @Test
+    fun `already skipped segments are not skipped twice`() {
+        val segments = listOf(segment("a", 10_000L, 20_000L))
+
+        assertEquals(
+            null,
+            findSegmentToSkip(segments, positionMs = 10_500L, toleranceMs = 2_000L, skipped = setOf("a"))
+        )
+    }
+
+    private fun segment(uuid: String, startMs: Long, endMs: Long) = SponsorSegment(
+        startMs = startMs,
+        endMs = endMs,
+        category = "sponsor",
+        uuid = uuid
+    )
 }
