@@ -95,11 +95,7 @@ fun PureVideoPlayerView(
     onEnterPiP: () -> Unit,
     onNext: () -> Unit,
     onRetry: () -> Unit,
-    fallbackActive: Boolean,
-    fallbackFailureDetail: String?,
-    onFallbackPlayingChanged: (Boolean) -> Unit,
-    onFallbackProgress: (Float, Float) -> Unit,
-    onFallbackFailed: () -> Unit,
+    failureDetail: String?,
     modifier: Modifier = Modifier
 ) {
     val video = playerState.currentVideo
@@ -129,26 +125,6 @@ fun PureVideoPlayerView(
                 indication = null
             ) { isControlsVisible = !isControlsVisible }
     ) {
-        if (fallbackActive) {
-            // ------------------------------------------------------------------
-            // Dự phòng: WebView nhúng YouTube (khi URL stream bị từ chối / lỗi codec).
-            // Điều khiển phát dùng thanh của YouTube, chỉ giữ nút đóng + nhãn.
-            // ------------------------------------------------------------------
-            FallbackEmbedPlayer(
-                videoId = video?.id.orEmpty(),
-                autoPlay = true,
-                onPlayingChanged = onFallbackPlayingChanged,
-                onProgress = onFallbackProgress,
-                onFailed = onFallbackFailed,
-                modifier = Modifier.fillMaxSize()
-            )
-            FallbackPlayerOverlay(
-                title = video?.title.orEmpty(),
-                onClose = onClose,
-                modifier = Modifier.align(Alignment.TopCenter)
-            )
-        } else {
-
         // ------------------------------------------------------------------
         // Surface: gắn player dùng chung. Không release ở đây.
         // ------------------------------------------------------------------
@@ -169,7 +145,7 @@ fun PureVideoPlayerView(
         )
 
         if (playbackFailed) {
-            PlaybackError(onRetry = onRetry, detail = fallbackFailureDetail)
+            PlaybackError(onRetry = onRetry, detail = failureDetail)
         }
 
         // ------------------------------------------------------------------
@@ -482,7 +458,6 @@ fun PureVideoPlayerView(
                 }
             }
         }
-        }
     }
 }
 
@@ -506,7 +481,7 @@ private fun PlaybackError(onRetry: () -> Unit, detail: String?) {
                 fontWeight = FontWeight.Bold
             )
             Text(
-                text = "Đã thử cả trình phát chính và dự phòng. Kiểm tra kết nối mạng rồi bấm thử lại.",
+                text = "Kiểm tra kết nối mạng rồi bấm thử lại.",
                 color = TextSecondary,
                 fontSize = 13.sp
             )
