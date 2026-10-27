@@ -152,7 +152,7 @@ object NewPipeDataSource {
                 ServiceList.YouTube,
                 "https://www.youtube.com/watch?v=$videoId"
             )
-            if (info.name.isBlank() || info.errors.isNotEmpty()) null else info
+            if (info.name.isBlank()) null else info
         } catch (_: Exception) {
             null
         }
@@ -183,10 +183,17 @@ object NewPipeDataSource {
 
         if (candidates.isEmpty()) return null
         val streamType = info.streamType
+        val qualities = info.videoStreams
+            .orEmpty()
+            .map { it.height }
+            .filter { it > 0 }
+            .distinct()
+            .sortedDescending()
         return PlaybackPlan(
             candidates = candidates,
             isLive = streamType == StreamType.LIVE_STREAM ||
-                streamType == StreamType.AUDIO_LIVE_STREAM
+                streamType == StreamType.AUDIO_LIVE_STREAM,
+            qualities = qualities
         )
     }
 
@@ -264,9 +271,9 @@ object NewPipeDataSource {
         val m = (totalSeconds % 3600) / 60
         val s = totalSeconds % 60
         return if (h > 0) {
-            String.format("%d:%02d:%02d", h, m, s)
+            String.format(java.util.Locale.US, "%d:%02d:%02d", h, m, s)
         } else {
-            String.format("%d:%02d", m, s)
+            String.format(java.util.Locale.US, "%d:%02d", m, s)
         }
     }
 
@@ -275,7 +282,11 @@ object NewPipeDataSource {
         if (count <= 0) return ""
         fun compact(value: Long, divisor: Long, suffix: String): String {
             val v = value.toDouble() / divisor
-            val text = if (v >= 100) String.format("%.0f", v) else String.format("%.1f", v)
+            val text = if (v >= 100) {
+                String.format(java.util.Locale.US, "%.0f", v)
+            } else {
+                String.format(java.util.Locale.US, "%.1f", v)
+            }
             return text.replace('.', ',') + " $suffix"
         }
         val compacted = when {

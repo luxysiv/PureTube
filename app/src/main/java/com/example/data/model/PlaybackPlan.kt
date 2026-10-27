@@ -14,10 +14,14 @@ data class PlaybackSource(
  *
  * [candidates] sắp xếp theo thứ tự ưu tiên; trình phát ExoPlayer thử lần lượt
  * (DASH → HLS → progressive), hết ứng viên thì báo lỗi cho người dùng.
+ *
+ * [qualities] là danh sách chiều cao video thật (720, 1080...) để UI cho chọn
+ * chất lượng; rỗng nghĩa là chỉ có "Tự động".
  */
 data class PlaybackPlan(
     val candidates: List<PlaybackSource>,
-    val isLive: Boolean = false
+    val isLive: Boolean = false,
+    val qualities: List<Int> = emptyList()
 )
 
 /**

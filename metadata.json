@@ -1,6 +1,6 @@
 {
   "name": "PureTube",
-  "description": "Xem video YouTube mượt mà, không quảng cáo với chế độ phát nền, hình trong hình (PiP) và quản lý danh sách yêu thích.",
+  "description": "Trình phát YouTube gọn nhẹ, không quảng cáo: phát nền, hình trong hình, thư viện yêu thích và lịch sử lưu trên thiết bị.",
   "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+  "majorCapabilities": []
 }

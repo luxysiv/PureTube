@@ -1,5 +1,6 @@
 package com.example.data.database
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 import com.example.data.model.VideoItem
@@ -20,7 +21,9 @@ data class VideoEntity(
     val isFavorite: Boolean = false,
     val isWatchLater: Boolean = false,
     val lastWatchedTimestamp: Long = 0L,
-    val watchProgressSeconds: Long = 0L
+    val watchProgressSeconds: Long = 0L,
+    @ColumnInfo(defaultValue = "0") val favoriteAddedAt: Long = 0L,
+    @ColumnInfo(defaultValue = "0") val watchLaterAddedAt: Long = 0L
 ) {
     fun toVideoItem(): VideoItem {
         return VideoItem(
@@ -43,7 +46,9 @@ data class VideoEntity(
             isFavorite: Boolean = false,
             isWatchLater: Boolean = false,
             lastWatchedTimestamp: Long = 0L,
-            progress: Long = 0L
+            progress: Long = 0L,
+            favoriteAddedAt: Long = 0L,
+            watchLaterAddedAt: Long = 0L
         ): VideoEntity {
             return VideoEntity(
                 videoId = item.id,
@@ -59,7 +64,9 @@ data class VideoEntity(
                 isFavorite = isFavorite,
                 isWatchLater = isWatchLater,
                 lastWatchedTimestamp = lastWatchedTimestamp,
-                watchProgressSeconds = progress
+                watchProgressSeconds = progress,
+                favoriteAddedAt = favoriteAddedAt,
+                watchLaterAddedAt = watchLaterAddedAt
             )
         }
     }

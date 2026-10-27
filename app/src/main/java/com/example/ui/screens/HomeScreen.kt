@@ -1,5 +1,10 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -17,12 +22,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddLink
+import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
@@ -30,8 +37,6 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -48,6 +53,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -61,12 +67,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import com.example.data.database.VideoEntity
 import com.example.data.model.VideoCategory
 import com.example.data.model.VideoItem
+import com.example.data.model.parseDurationSeconds
 import com.example.ui.components.VideoCard
 import com.example.ui.theme.AccentGold
 import com.example.ui.theme.CrimsonDark
-import com.example.ui.theme.CrimsonGlow
 import com.example.ui.theme.CrimsonPrimary
 import com.example.ui.theme.PureBlack
 import com.example.ui.theme.SurfaceBorder
@@ -75,26 +82,45 @@ import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     trendingVideos: List<VideoItem>,
+    history: List<VideoEntity>,
     selectedCategory: VideoCategory,
     isLoading: Boolean,
     onSelectCategory: (VideoCategory) -> Unit,
     onVideoClick: (VideoItem) -> Unit,
     onSearchClick: () -> Unit,
-    onPasteUrlPlay: (String) -> Unit,
+    onPasteFromClipboard: (String?) -> Unit,
     onToggleFavorite: (VideoItem) -> Unit,
     onToggleWatchLater: (VideoItem) -> Unit,
     onRefresh: () -> Unit,
     isOnline: Boolean = true,
+    favoriteIds: Set<String> = emptySet(),
+    watchLaterIds: Set<String> = emptySet(),
     modifier: Modifier = Modifier
 ) {
-    val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
     var showPasteDialog by remember { mutableStateOf(false) }
     var pastedInput by remember { mutableStateOf("") }
+
+    val historyById = remember(history) { history.associateBy { it.videoId } }
+
+    fun progressFor(video: VideoItem): Float {
+        val entity = historyById[video.id] ?: return 0f
+        val total = parseDurationSeconds(entity.duration)
+        if (total <= 0) return 0f
+        return (entity.watchProgressSeconds.toFloat() / total).coerceIn(0f, 1f)
+    }
+
+    val continueWatching = remember(history) {
+        history.filter { entity ->
+            val total = parseDurationSeconds(entity.duration)
+            total > 0 &&
+                entity.watchProgressSeconds > 10 &&
+                entity.watchProgressSeconds < total * 0.95
+        }.take(12)
+    }
 
     if (showPasteDialog) {
         AlertDialog(
@@ -114,7 +140,7 @@ fun HomeScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        "Dán bất kỳ liên kết YouTube hoặc Shorts nào để xem ngay lập tức:",
+                        "Dán liên kết YouTube hoặc Shorts để xem ngay. Nội dung khác sẽ được tìm kiếm.",
                         color = TextSecondary,
                         fontSize = 13.sp
                     )
@@ -122,7 +148,9 @@ fun HomeScreen(
                     OutlinedTextField(
                         value = pastedInput,
                         onValueChange = { pastedInput = it },
-                        placeholder = { Text("https://www.youtube.com/watch?v=...", color = TextMuted) },
+                        placeholder = {
+                            Text("https://www.youtube.com/watch?v=...", color = TextMuted)
+                        },
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("paste_url_input"),
@@ -136,9 +164,7 @@ fun HomeScreen(
                         trailingIcon = {
                             IconButton(onClick = {
                                 val clip = clipboardManager.getText()?.text
-                                if (!clip.isNullOrBlank()) {
-                                    pastedInput = clip
-                                }
+                                if (!clip.isNullOrBlank()) pastedInput = clip
                             }) {
                                 Icon(
                                     imageVector = Icons.Default.ContentPaste,
@@ -154,7 +180,7 @@ fun HomeScreen(
                 Button(
                     onClick = {
                         if (pastedInput.isNotBlank()) {
-                            onPasteUrlPlay(pastedInput)
+                            onPasteFromClipboard(pastedInput)
                             showPasteDialog = false
                             pastedInput = ""
                         }
@@ -178,35 +204,31 @@ fun HomeScreen(
             .fillMaxSize()
             .background(PureBlack)
     ) {
-        // App Header
+        // Header: logo + hành động
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+                .padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            // App Logo & Shield Status
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.clickable { onRefresh() }
+                modifier = Modifier
+                    .weight(1f)
+                    .clickable { onRefresh() }
             ) {
                 Box(
                     modifier = Modifier
-                        .size(36.dp)
+                        .size(34.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .background(
-                            Brush.linearGradient(
-                                listOf(CrimsonPrimary, CrimsonDark)
-                            )
-                        ),
+                        .background(Brush.linearGradient(listOf(CrimsonPrimary, CrimsonDark))),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Default.PlayArrow,
                         contentDescription = null,
                         tint = Color.White,
-                        modifier = Modifier.size(24.dp)
+                        modifier = Modifier.size(22.dp)
                     )
                 }
 
@@ -236,47 +258,61 @@ fun HomeScreen(
                 }
             }
 
-            // Top action buttons: Paste Link, Search
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            IconButton(
+                onClick = { showPasteDialog = true },
+                modifier = Modifier.testTag("home_paste_url_btn")
             ) {
-                IconButton(
-                    onClick = { showPasteDialog = true },
-                    modifier = Modifier.testTag("home_paste_url_btn")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.AddLink,
-                        contentDescription = "Dán liên kết",
-                        tint = TextPrimary
-                    )
-                }
+                Icon(
+                    imageVector = Icons.Default.AddLink,
+                    contentDescription = "Dán liên kết",
+                    tint = TextPrimary
+                )
+            }
 
-                IconButton(
-                    onClick = onSearchClick,
-                    modifier = Modifier.testTag("home_search_btn")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Search,
-                        contentDescription = "Tìm kiếm",
-                        tint = TextPrimary
-                    )
-                }
-
-                IconButton(
-                    onClick = onRefresh,
-                    modifier = Modifier.testTag("home_refresh_btn")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Refresh,
-                        contentDescription = "Làm mới",
-                        tint = TextSecondary
-                    )
-                }
+            IconButton(
+                onClick = onRefresh,
+                modifier = Modifier.testTag("home_refresh_btn")
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Refresh,
+                    contentDescription = "Làm mới",
+                    tint = TextSecondary
+                )
             }
         }
 
-        // Category Chips Row (Horizontal Scroll)
+        // Thanh tìm kiếm kiểu YouTube
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 6.dp)
+                .clip(RoundedCornerShape(24.dp))
+                .clickable(onClick = onSearchClick)
+                .testTag("home_search_pill"),
+            color = SurfaceCard,
+            shape = RoundedCornerShape(24.dp)
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Search,
+                    contentDescription = null,
+                    tint = TextMuted,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(
+                    text = "Tìm kiếm trên YouTube",
+                    color = TextMuted,
+                    fontSize = 13.5.sp,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+
+        // Danh mục
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -284,7 +320,7 @@ fun HomeScreen(
                 .padding(horizontal = 14.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            VideoCategory.values().forEach { cat ->
+            VideoCategory.entries.forEach { cat ->
                 val isSelected = cat == selectedCategory
                 FilterChip(
                     selected = isSelected,
@@ -312,9 +348,9 @@ fun HomeScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(4.dp))
+        Spacer(modifier = Modifier.height(2.dp))
 
-        // Báo rõ khi đang dùng dữ liệu dự phòng (ngoại tuyến) thay vì để người dùng hiểu nhầm
+        // Ngoại tuyến
         if (!isOnline && !isLoading) {
             Surface(
                 modifier = Modifier
@@ -327,11 +363,17 @@ fun HomeScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
+                    Icon(
+                        imageVector = Icons.Default.CloudOff,
+                        contentDescription = null,
+                        tint = AccentGold,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "Ngoại tuyến • đang dùng danh sách video dự phòng",
+                        text = "Ngoại tuyến • đang dùng danh sách dự phòng",
                         color = AccentGold,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -349,50 +391,234 @@ fun HomeScreen(
             }
         }
 
-        // Main Video Feed
-        if (isLoading) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-                contentAlignment = Alignment.Center
-            ) {
-                CircularProgressIndicator(color = CrimsonPrimary)
-            }
-        } else {
-            val featuredVideo = trendingVideos.firstOrNull()
+        when {
+            isLoading && trendingVideos.isEmpty() -> SkeletonFeed()
+            trendingVideos.isEmpty() -> EmptyFeed(onRetry = onRefresh)
 
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                // Featured Hero Banner
-                if (featuredVideo != null && selectedCategory == VideoCategory.ALL) {
-                    item {
-                        FeaturedHeroCard(
-                            video = featuredVideo,
-                            onClick = { onVideoClick(featuredVideo) }
+            else -> {
+                val featuredVideo = trendingVideos.firstOrNull()
+
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    // Tiếp tục xem
+                    if (selectedCategory == VideoCategory.ALL && continueWatching.isNotEmpty()) {
+                        item {
+                            Column {
+                                Text(
+                                    text = "Tiếp tục xem",
+                                    color = TextPrimary,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Spacer(modifier = Modifier.height(8.dp))
+                                LazyRow(
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    items(continueWatching, key = { it.videoId }) { entity ->
+                                        ContinueWatchingCard(
+                                            entity = entity,
+                                            onClick = { onVideoClick(entity.toVideoItem()) }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Nổi bật
+                    if (featuredVideo != null && selectedCategory == VideoCategory.ALL) {
+                        item {
+                            FeaturedHeroCard(
+                                video = featuredVideo,
+                                progressFraction = progressFor(featuredVideo),
+                                onClick = { onVideoClick(featuredVideo) }
+                            )
+                        }
+                    }
+
+                    val feedList = if (
+                        selectedCategory == VideoCategory.ALL && featuredVideo != null
+                    ) {
+                        trendingVideos.drop(1)
+                    } else {
+                        trendingVideos
+                    }
+
+                    items(feedList, key = { it.id }) { video ->
+                        VideoCard(
+                            video = video,
+                            onClick = { onVideoClick(video) },
+                            onToggleFavorite = { onToggleFavorite(video) },
+                            onToggleWatchLater = { onToggleWatchLater(video) },
+                            isFavorite = favoriteIds.contains(video.id),
+                            isWatchLater = watchLaterIds.contains(video.id),
+                            progressFraction = progressFor(video)
                         )
                     }
-                }
 
-                // Video items
-                val feedList = if (selectedCategory == VideoCategory.ALL) trendingVideos.drop(1) else trendingVideos
-                items(feedList, key = { it.id }) { video ->
-                    VideoCard(
-                        video = video,
-                        onClick = { onVideoClick(video) },
-                        onToggleFavorite = { onToggleFavorite(video) },
-                        onToggleWatchLater = { onToggleWatchLater(video) }
-                    )
+                    item {
+                        Spacer(modifier = Modifier.height(80.dp))
+                    }
                 }
+            }
+        }
+    }
+}
 
-                item {
-                    Spacer(modifier = Modifier.height(80.dp))
-                }
+@Composable
+private fun ContinueWatchingCard(
+    entity: VideoEntity,
+    onClick: () -> Unit
+) {
+    val context = LocalContext.current
+    val total = parseDurationSeconds(entity.duration)
+    val fraction = if (total > 0) {
+        (entity.watchProgressSeconds.toFloat() / total).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+
+    Column(
+        modifier = Modifier
+            .width(180.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(16f / 9f)
+                .clip(RoundedCornerShape(10.dp))
+                .background(Color.Black)
+        ) {
+            AsyncImage(
+                model = ImageRequest.Builder(context)
+                    .data(entity.thumbnailUrl)
+                    .crossfade(true)
+                    .build(),
+                contentDescription = entity.title,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop
+            )
+
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .height(3.dp)
+                    .background(Color(0x66FFFFFF))
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(fraction)
+                        .height(3.dp)
+                        .background(CrimsonPrimary)
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(5.dp))
+
+        Text(
+            text = entity.title,
+            color = TextPrimary,
+            fontSize = 12.5.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            lineHeight = 16.sp
+        )
+    }
+}
+
+@Composable
+private fun EmptyFeed(onRetry: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(32.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(
+                imageVector = Icons.Default.CloudOff,
+                contentDescription = null,
+                tint = TextMuted,
+                modifier = Modifier.size(44.dp)
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                text = "Không tải được video",
+                color = TextPrimary,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = "Kiểm tra kết nối mạng rồi thử lại.",
+                color = TextSecondary,
+                fontSize = 12.5.sp
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+            Button(
+                onClick = onRetry,
+                colors = ButtonDefaults.buttonColors(containerColor = CrimsonPrimary)
+            ) {
+                Text("Thử lại", fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SkeletonFeed() {
+    val transition = rememberInfiniteTransition(label = "skeleton")
+    val alpha by transition.animateFloat(
+        initialValue = 0.25f,
+        targetValue = 0.7f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(800),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "skeleton_alpha"
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        repeat(4) {
+            Column(modifier = Modifier.alpha(alpha)) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(16f / 9f)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(SurfaceCard)
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(0.9f)
+                        .height(14.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(SurfaceCard)
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(0.5f)
+                        .height(11.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(SurfaceCard)
+                )
             }
         }
     }
@@ -402,9 +628,11 @@ fun HomeScreen(
 fun FeaturedHeroCard(
     video: VideoItem,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    progressFraction: Float = 0f
 ) {
     val context = LocalContext.current
+
     Surface(
         modifier = modifier
             .fillMaxWidth()
@@ -430,7 +658,6 @@ fun FeaturedHeroCard(
                 contentScale = ContentScale.Crop
             )
 
-            // Gradient scrim
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -441,7 +668,6 @@ fun FeaturedHeroCard(
                     )
             )
 
-            // Top-left "Nổi bật" pill
             Row(
                 modifier = Modifier
                     .align(Alignment.TopStart)
@@ -465,7 +691,23 @@ fun FeaturedHeroCard(
                 )
             }
 
-            // Bottom Info & Quick Play button
+            if (progressFraction > 0f) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .fillMaxWidth()
+                        .height(3.dp)
+                        .background(Color(0x66FFFFFF))
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(progressFraction.coerceIn(0f, 1f))
+                            .height(3.dp)
+                            .background(CrimsonPrimary)
+                    )
+                }
+            }
+
             Row(
                 modifier = Modifier
                     .fillMaxWidth()

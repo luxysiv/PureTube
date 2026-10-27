@@ -17,15 +17,24 @@ import kotlinx.coroutines.withContext
  *  1. NewPipe Extractor — trích xuất trực tiếp từ YouTube (search, metadata, URL stream).
  *  2. YouTube online qua InnerTube API + parse trang youtube.com ([YouTubeWebDataSource]).
  *  3. Danh sách dự phòng [CURATED_VIDEOS] — CHỈ dùng khi thiết bị không có mạng.
- *
- * [lastSourceOnline] cho biết lần tải gần nhất là online hay đang dùng dữ liệu dự phòng.
  */
+/** Kết quả tải feed kèm nguồn dữ liệu, thay cho cờ global dễ bị race. */
+data class FeedResult(
+    val videos: List<VideoItem>,
+    val isOnline: Boolean
+)
+
+/** Kết quả tìm kiếm: phân biệt "không có kết quả" với "lỗi mạng". */
+data class SearchResult(
+    val videos: List<VideoItem>,
+    val isOnline: Boolean,
+    val failed: Boolean
+)
+
 object YouTubeDataRepository {
 
-    /** true = vừa tải dữ liệu từ YouTube online; false = đang dùng danh sách dự phòng (ngoại tuyến). */
-    @Volatile
-    var lastSourceOnline: Boolean = false
-        private set
+    private const val FEED_CACHE_TTL_MS = 5 * 60 * 1000L
+    private val feedCache = mutableMapOf<VideoCategory, Pair<Long, List<VideoItem>>>()
 
     /**
      * Danh sách dự phòng CHỈ dùng khi không có mạng (video đều là ID thật, kiểm tra qua oEmbed).
@@ -181,12 +190,14 @@ object YouTubeDataRepository {
             return trimmed
         }
 
+        val host = "(?:https?://)?(?:www\\.|m\\.|music\\.)?(?:youtube\\.com|youtube-nocookie\\.com)"
         val patterns = listOf(
-            "(?:https?://)?(?:www\\.|m\\.)?youtube\\.com/watch\\?v=([a-zA-Z0-9_-]{11})",
+            "$host/watch\\?(?:[^#]*&)?v=([a-zA-Z0-9_-]{11})",
             "(?:https?://)?youtu\\.be/([a-zA-Z0-9_-]{11})",
-            "(?:https?://)?(?:www\\.|m\\.)?youtube\\.com/embed/([a-zA-Z0-9_-]{11})",
-            "(?:https?://)?(?:www\\.|m\\.)?youtube\\.com/shorts/([a-zA-Z0-9_-]{11})",
-            "(?:https?://)?(?:www\\.|m\\.)?youtube\\.com/v/([a-zA-Z0-9_-]{11})"
+            "$host/embed/([a-zA-Z0-9_-]{11})",
+            "$host/shorts/([a-zA-Z0-9_-]{11})",
+            "$host/live/([a-zA-Z0-9_-]{11})",
+            "$host/v/([a-zA-Z0-9_-]{11})"
         )
 
         for (patternStr in patterns) {
@@ -204,54 +215,82 @@ object YouTubeDataRepository {
     }
 
     /**
-     * Feed của màn hình Trang chủ — luôn lấy từ YouTube online.
+     * Feed của màn hình Trang chủ — luôn lấy từ YouTube online, có cache 5 phút.
      * "Tất cả" = trộn kết quả của several truy vấn phổ biến (YouTube đã gỡ trang Trending).
      */
-    suspend fun getTrendingVideos(category: VideoCategory = VideoCategory.ALL): List<VideoItem> =
-        withContext(Dispatchers.IO) {
-            lastSourceOnline = false
-
-            val online = if (category == VideoCategory.ALL) {
-                fetchHomeFeed()
-            } else {
-                searchOnline(category.query)
-            }
-
-            if (online.isNotEmpty()) {
-                lastSourceOnline = true
-                return@withContext online
-            }
-
-            // Ngoại tuyến: dùng danh sách dự phòng
-            curatedFor(category)
+    suspend fun loadTrendingVideos(
+        category: VideoCategory = VideoCategory.ALL,
+        forceRefresh: Boolean = false
+    ): FeedResult = withContext(Dispatchers.IO) {
+        if (!forceRefresh) {
+            cachedFeed(category)?.let { return@withContext FeedResult(it, true) }
         }
 
-    /** Tìm kiếm video — luôn thử YouTube online trước. */
-    suspend fun searchVideos(query: String): List<VideoItem> = withContext(Dispatchers.IO) {
-        lastSourceOnline = false
-        val trimmed = query.trim()
-        if (trimmed.isEmpty()) return@withContext emptyList()
-
-        // Người dùng dán link hoặc dán thẳng ID video
-        val directId = extractVideoId(trimmed)
-        if (directId != null) {
-            val resolved = resolveVideo(directId)
-            return@withContext listOf(resolved)
+        val online = if (category == VideoCategory.ALL) {
+            fetchHomeFeed()
+        } else {
+            searchOnline(category.query)
         }
 
-        // NewPipe Extractor trước, InnerTube (parse trang) làm dự phòng
-        val online = searchOnline(trimmed)
         if (online.isNotEmpty()) {
-            lastSourceOnline = true
-            return@withContext online
+            putFeedCache(category, online)
+            FeedResult(online, isOnline = true)
+        } else {
+            // Ngoại tuyến / YouTube lỗi: dùng danh sách dự phòng
+            FeedResult(curatedFor(category), isOnline = false)
+        }
+    }
+
+    suspend fun getTrendingVideos(category: VideoCategory = VideoCategory.ALL): List<VideoItem> =
+        loadTrendingVideos(category).videos
+
+    /** Tìm kiếm video — trả kèm trạng thái mạng để UI phân biệt rỗng và lỗi. */
+    suspend fun searchVideosWithStatus(query: String): SearchResult =
+        withContext(Dispatchers.IO) {
+            val trimmed = query.trim()
+            if (trimmed.isEmpty()) {
+                return@withContext SearchResult(emptyList(), isOnline = true, failed = false)
+            }
+
+            // Người dùng dán link hoặc dán thẳng ID video
+            val directId = extractVideoId(trimmed)
+            if (directId != null) {
+                val resolved = resolveVideo(directId)
+                return@withContext SearchResult(listOf(resolved), isOnline = true, failed = false)
+            }
+
+            // NewPipe Extractor trước, InnerTube (parse trang) làm dự phòng
+            val online = searchOnline(trimmed)
+            if (online.isNotEmpty()) {
+                return@withContext SearchResult(online, isOnline = true, failed = false)
+            }
+
+            // Ngoại tuyến: tìm trong danh sách dự phòng
+            val fallback = CURATED_VIDEOS.filter {
+                it.title.contains(trimmed, ignoreCase = true) ||
+                    it.channelTitle.contains(trimmed, ignoreCase = true) ||
+                    it.category.contains(trimmed, ignoreCase = true) ||
+                    it.description.contains(trimmed, ignoreCase = true)
+            }
+            SearchResult(fallback, isOnline = false, failed = fallback.isEmpty())
         }
 
-        // Ngoại tuyến: tìm trong danh sách dự phòng
-        CURATED_VIDEOS.filter {
-            it.title.contains(trimmed, ignoreCase = true) ||
-                it.channelTitle.contains(trimmed, ignoreCase = true) ||
-                it.category.contains(trimmed, ignoreCase = true) ||
-                it.description.contains(trimmed, ignoreCase = true)
+    suspend fun searchVideos(query: String): List<VideoItem> =
+        searchVideosWithStatus(query).videos
+
+    private fun cachedFeed(category: VideoCategory): List<VideoItem>? =
+        synchronized(feedCache) {
+            val cached = feedCache[category] ?: return@synchronized null
+            val age = System.currentTimeMillis() - cached.first
+            if (age in 0..FEED_CACHE_TTL_MS) cached.second else {
+                feedCache.remove(category)
+                null
+            }
+        }
+
+    private fun putFeedCache(category: VideoCategory, videos: List<VideoItem>) {
+        synchronized(feedCache) {
+            feedCache[category] = System.currentTimeMillis() to videos
         }
     }
 
@@ -313,11 +352,12 @@ object YouTubeDataRepository {
 
     private fun curatedFor(category: VideoCategory): List<VideoItem> {
         if (category == VideoCategory.ALL) return CURATED_VIDEOS
-        val matched = CURATED_VIDEOS.filter {
+        // Không trả cả danh sách khi category không khớp: tránh hiển thị video
+        // không liên quan dưới nhãn "ngoại tuyến".
+        return CURATED_VIDEOS.filter {
             it.category.equals(category.displayName, ignoreCase = true) ||
                 it.title.contains(category.query, ignoreCase = true)
         }
-        return matched.ifEmpty { CURATED_VIDEOS }
     }
 
     private fun placeholderVideo(videoId: String) = VideoItem(

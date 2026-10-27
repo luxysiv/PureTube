@@ -35,6 +35,13 @@ class SearchHistoryStore(context: Context) {
         return updated
     }
 
+    /** Xoá một từ khoá khỏi lịch sử (nút X trên từng dòng). */
+    fun remove(query: String): List<String> {
+        val updated = load().filterNot { it.equals(query.trim(), ignoreCase = true) }
+        save(updated)
+        return updated
+    }
+
     fun clear() {
         prefs.edit().remove(KEY_HISTORY).apply()
     }

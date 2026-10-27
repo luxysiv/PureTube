@@ -2,7 +2,6 @@ package com.example.ui.player
 
 import android.content.Intent
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -15,8 +14,10 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -48,13 +49,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.media3.common.Player
 import com.example.data.model.PlaybackPlan
 import com.example.data.model.VideoItem
+import com.example.player.PlaybackPosition
 import com.example.player.PurePlayerState
 import com.example.ui.components.VideoCard
 import com.example.ui.theme.AccentGold
@@ -65,25 +67,35 @@ import com.example.ui.theme.SurfaceBorder
 import com.example.ui.theme.SurfaceCard
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
+import kotlinx.coroutines.flow.StateFlow
 
+/**
+ * Trang xem video: trình phát + thông tin + video liên quan.
+ *
+ * Toàn bộ trạng thái phát nằm trong ViewModel; Composable này chỉ nhận player
+ * dùng chung và [positionFlow] đã tách riêng.
+ */
 @Composable
 fun PlayerDetailSheet(
+    player: Player,
     playerState: PurePlayerState,
+    positionFlow: StateFlow<PlaybackPosition>,
     relatedVideos: List<VideoItem>,
     playbackPlan: PlaybackPlan?,
     playbackFailed: Boolean,
+    favoriteIds: Set<String>,
+    watchLaterIds: Set<String>,
     onTogglePlayPause: () -> Unit,
     onSeekTo: (Float) -> Unit,
     onForward10: () -> Unit,
     onRewind10: () -> Unit,
     onSetPlaybackSpeed: (Float) -> Unit,
+    onSetQuality: (Int?) -> Unit,
     onToggleFullscreen: () -> Unit,
     onMinimize: () -> Unit,
-    onClose: () -> Unit,
     onEnterPiP: () -> Unit,
+    onNext: () -> Unit,
     onRetry: () -> Unit,
-    onTimeUpdate: (Float, Float) -> Unit,
-    onPlayerStateChange: (Int) -> Unit,
     onToggleFavorite: (VideoItem) -> Unit,
     onToggleWatchLater: (VideoItem) -> Unit,
     onToggleBackgroundPlay: () -> Unit,
@@ -97,7 +109,7 @@ fun PlayerDetailSheet(
     var isDescExpanded by remember { mutableStateOf(false) }
     var showSleepTimerDialog by remember { mutableStateOf(false) }
 
-    // Intercept back to collapse/minimize player instead of exiting app
+    // Nút back: thoát toàn màn hình trước, rồi thu nhỏ trình phát.
     BackHandler {
         if (playerState.isFullscreen) {
             onToggleFullscreen()
@@ -121,8 +133,10 @@ fun PlayerDetailSheet(
         modifier = modifier
             .fillMaxSize()
             .background(PureBlack)
+            .then(
+                if (playerState.isFullscreen) Modifier else Modifier.statusBarsPadding()
+            )
     ) {
-        // Player container: fills screen if fullscreen, otherwise 16:9
         Box(
             modifier = if (playerState.isFullscreen) {
                 Modifier.fillMaxSize().background(Color.Black)
@@ -131,38 +145,41 @@ fun PlayerDetailSheet(
             }
         ) {
             PureVideoPlayerView(
+                player = player,
                 playerState = playerState,
-                playbackPlan = playbackPlan,
+                positionFlow = positionFlow,
+                isLive = playbackPlan?.isLive == true,
                 playbackFailed = playbackFailed,
                 onTogglePlayPause = onTogglePlayPause,
                 onSeekTo = onSeekTo,
                 onForward10 = onForward10,
                 onRewind10 = onRewind10,
                 onSetPlaybackSpeed = onSetPlaybackSpeed,
+                onSetQuality = onSetQuality,
                 onToggleFullscreen = onToggleFullscreen,
                 onClose = {
+                    // Nút X trên HUD: thoát toàn màn hình hoặc thu nhỏ (giữ phát),
+                    // đóng hẳn trình phát bằng nút X ở mini player.
                     if (playerState.isFullscreen) onToggleFullscreen() else onMinimize()
                 },
                 onEnterPiP = onEnterPiP,
+                onNext = onNext,
                 onRetry = onRetry,
-                onTimeUpdate = onTimeUpdate,
-                onPlayerStateChange = onPlayerStateChange,
                 modifier = Modifier.fillMaxSize()
             )
         }
 
-        // Only show details and related videos when NOT fullscreen
         if (!playerState.isFullscreen) {
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
+                    .navigationBarsPadding()
                     .padding(horizontal = 14.dp)
             ) {
                 item {
                     Spacer(modifier = Modifier.height(12.dp))
 
-                    // Title
                     Text(
                         text = video.title,
                         color = TextPrimary,
@@ -173,7 +190,6 @@ fun PlayerDetailSheet(
 
                     Spacer(modifier = Modifier.height(6.dp))
 
-                    // Meta: Lượt xem + ngày đăng
                     Text(
                         text = listOf(video.viewCount, video.publishedTime)
                             .filter { it.isNotBlank() }
@@ -186,7 +202,7 @@ fun PlayerDetailSheet(
 
                     Spacer(modifier = Modifier.height(12.dp))
 
-                    // Kênh (gọn, không nút Đăng ký — YouTube đặt nút trong hàng hành động)
+                    // Kênh
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
@@ -221,7 +237,7 @@ fun PlayerDetailSheet(
 
                     Spacer(modifier = Modifier.height(10.dp))
 
-                    // Hàng hành động gọn: cuộn ngang, không bọc trong card/banner
+                    // Hàng hành động (cuộn ngang)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -230,14 +246,22 @@ fun PlayerDetailSheet(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         PlayerActionChip(
-                            icon = if (playerState.isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                            icon = if (playerState.isFavorite) {
+                                Icons.Default.Favorite
+                            } else {
+                                Icons.Default.FavoriteBorder
+                            },
                             label = if (playerState.isFavorite) "Đã thích" else "Thích",
                             tint = if (playerState.isFavorite) CrimsonPrimary else TextPrimary,
                             onClick = { onToggleFavorite(video) }
                         )
 
                         PlayerActionChip(
-                            icon = if (playerState.isWatchLater) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
+                            icon = if (playerState.isWatchLater) {
+                                Icons.Default.Bookmark
+                            } else {
+                                Icons.Default.BookmarkBorder
+                            },
                             label = if (playerState.isWatchLater) "Đã lưu" else "Xem sau",
                             tint = if (playerState.isWatchLater) EmeraldShield else TextPrimary,
                             onClick = { onToggleWatchLater(video) }
@@ -245,14 +269,22 @@ fun PlayerDetailSheet(
 
                         PlayerActionChip(
                             icon = Icons.Default.Headphones,
-                            label = if (playerState.isBackgroundPlayEnabled) "Phát nền: Bật" else "Phát nền",
+                            label = if (playerState.isBackgroundPlayEnabled) {
+                                "Phát nền: Bật"
+                            } else {
+                                "Phát nền"
+                            },
                             tint = if (playerState.isBackgroundPlayEnabled) AccentGold else TextPrimary,
                             onClick = onToggleBackgroundPlay
                         )
 
                         PlayerActionChip(
                             icon = Icons.Default.Timer,
-                            label = if (playerState.sleepTimerMinutes > 0) "${playerState.sleepTimerMinutes}p" else "Hẹn giờ",
+                            label = if (playerState.sleepTimerMinutes > 0) {
+                                "${playerState.sleepTimerMinutes}p"
+                            } else {
+                                "Hẹn giờ"
+                            },
                             tint = if (playerState.sleepTimerMinutes > 0) CrimsonPrimary else TextPrimary,
                             onClick = { showSleepTimerDialog = true }
                         )
@@ -264,18 +296,22 @@ fun PlayerDetailSheet(
                             onClick = {
                                 val sendIntent = Intent().apply {
                                     action = Intent.ACTION_SEND
-                                    putExtra(Intent.EXTRA_TEXT, "${video.title}\n${video.shareUrl}")
+                                    putExtra(
+                                        Intent.EXTRA_TEXT,
+                                        "${video.title}\n${video.shareUrl}"
+                                    )
                                     type = "text/plain"
                                 }
-                                val shareIntent = Intent.createChooser(sendIntent, "Chia sẻ video")
-                                context.startActivity(shareIntent)
+                                context.startActivity(
+                                    Intent.createChooser(sendIntent, "Chia sẻ video")
+                                )
                             }
                         )
                     }
 
                     Spacer(modifier = Modifier.height(12.dp))
 
-                    // Mô tả gọn (không đóng khung) — bấm để mở rộng/thu gọn
+                    // Mô tả gọn, bấm để mở rộng
                     Text(
                         text = "Mô tả",
                         color = TextSecondary,
@@ -287,7 +323,11 @@ fun PlayerDetailSheet(
                     Spacer(modifier = Modifier.height(4.dp))
 
                     Text(
-                        text = if (video.description.isNotBlank()) video.description else "Không có mô tả chi tiết cho video này.",
+                        text = if (video.description.isNotBlank()) {
+                            video.description
+                        } else {
+                            "Không có mô tả chi tiết cho video này."
+                        },
                         color = TextSecondary,
                         fontSize = 12.sp,
                         maxLines = if (isDescExpanded) 20 else 2,
@@ -298,30 +338,25 @@ fun PlayerDetailSheet(
 
                     Spacer(modifier = Modifier.height(18.dp))
 
-                    // Related videos section header
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = "Video tiếp theo",
-                            color = TextPrimary,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
+                    Text(
+                        text = "Video tiếp theo",
+                        color = TextPrimary,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold
+                    )
 
                     Spacer(modifier = Modifier.height(10.dp))
                 }
 
-                // Related videos cards
-                items(relatedVideos.filter { it.id != video.id }) { relVideo ->
+                items(relatedVideos.filter { it.id != video.id }, key = { it.id }) { relVideo ->
                     VideoCard(
                         video = relVideo,
                         onClick = { onSelectRelatedVideo(relVideo) },
                         onToggleFavorite = { onToggleFavorite(relVideo) },
                         onToggleWatchLater = { onToggleWatchLater(relVideo) },
+                        isFavorite = favoriteIds.contains(relVideo.id),
+                        isWatchLater = watchLaterIds.contains(relVideo.id),
+                        compact = true,
                         modifier = Modifier.padding(bottom = 12.dp)
                     )
                 }
@@ -395,7 +430,13 @@ fun SleepTimerDialog(
                     fontSize = 13.sp
                 )
                 Spacer(modifier = Modifier.height(6.dp))
-                listOf(0 to "Tắt hẹn giờ", 15 to "15 phút", 30 to "30 phút", 45 to "45 phút", 60 to "60 phút").forEach { (min, title) ->
+                listOf(
+                    0 to "Tắt hẹn giờ",
+                    15 to "15 phút",
+                    30 to "30 phút",
+                    45 to "45 phút",
+                    60 to "60 phút"
+                ).forEach { (min, title) ->
                     val isSelected = currentMinutes == min
                     Surface(
                         modifier = Modifier

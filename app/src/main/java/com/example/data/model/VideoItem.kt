@@ -16,6 +16,17 @@ data class VideoItem(
         get() = "https://www.youtube.com/watch?v=$id"
 }
 
+/** "01:02:03" / "4:05" -> tổng giây; 0 nếu không parse được (live, --:--...). */
+fun parseDurationSeconds(duration: String): Int {
+    val parts = duration.trim().split(":").mapNotNull { it.toIntOrNull() }
+    return when (parts.size) {
+        3 -> parts[0] * 3600 + parts[1] * 60 + parts[2]
+        2 -> parts[0] * 60 + parts[1]
+        1 -> parts[0]
+        else -> 0
+    }
+}
+
 enum class VideoCategory(val displayName: String, val query: String) {
     ALL("Tất cả", "trending"),
     MUSIC("Âm nhạc", "vietnamese music lofi pop"),

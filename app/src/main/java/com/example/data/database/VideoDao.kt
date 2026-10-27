@@ -9,14 +9,20 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface VideoDao {
 
-    @Query("SELECT * FROM saved_videos WHERE isFavorite = 1 ORDER BY videoId DESC")
+    @Query("SELECT * FROM saved_videos WHERE isFavorite = 1 ORDER BY favoriteAddedAt DESC, videoId DESC")
     fun getFavorites(): Flow<List<VideoEntity>>
 
     @Query("SELECT * FROM saved_videos WHERE lastWatchedTimestamp > 0 ORDER BY lastWatchedTimestamp DESC LIMIT 100")
     fun getHistory(): Flow<List<VideoEntity>>
 
-    @Query("SELECT * FROM saved_videos WHERE isWatchLater = 1 ORDER BY videoId DESC")
+    @Query("SELECT * FROM saved_videos WHERE isWatchLater = 1 ORDER BY watchLaterAddedAt DESC, videoId DESC")
     fun getWatchLater(): Flow<List<VideoEntity>>
+
+    @Query("SELECT videoId FROM saved_videos WHERE isFavorite = 1")
+    fun getFavoriteIds(): Flow<List<String>>
+
+    @Query("SELECT videoId FROM saved_videos WHERE isWatchLater = 1")
+    fun getWatchLaterIds(): Flow<List<String>>
 
     @Query("SELECT * FROM saved_videos WHERE videoId = :videoId LIMIT 1")
     suspend fun getVideoById(videoId: String): VideoEntity?
@@ -38,6 +44,9 @@ interface VideoDao {
 
     @Query("UPDATE saved_videos SET lastWatchedTimestamp = 0, watchProgressSeconds = 0")
     suspend fun clearHistory()
+
+    @Query("UPDATE saved_videos SET watchProgressSeconds = 0, lastWatchedTimestamp = 0 WHERE videoId = :videoId")
+    suspend fun clearProgress(videoId: String)
 
     @Query("DELETE FROM saved_videos WHERE videoId = :videoId")
     suspend fun delete(videoId: String)

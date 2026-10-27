@@ -3,21 +3,32 @@ package com.example.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.media3.common.Player
 import com.example.data.database.AppDatabase
 import com.example.data.database.VideoEntity
+import com.example.data.local.AppSettings
 import com.example.data.local.SearchHistoryStore
+import com.example.data.local.SettingsStore
 import com.example.data.model.PlaybackPlan
 import com.example.data.model.VideoCategory
 import com.example.data.model.VideoItem
+import com.example.data.model.parseDurationSeconds
+import com.example.data.repository.FeedResult
+import com.example.data.repository.SearchResult
 import com.example.data.repository.YouTubeDataRepository
+import com.example.player.PlaybackEngineProvider
+import com.example.player.PlaybackPosition
+import com.example.player.PlaybackService
 import com.example.player.PurePlayerState
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 enum class AppTab {
@@ -29,11 +40,17 @@ enum class AppTab {
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
 
+    private val appContext = application.applicationContext
     private val database = AppDatabase.getDatabase(application)
     private val videoDao = database.videoDao()
 
-    // Lịch sử tìm kiếm thật, lưu bền trên thiết bị
     private val searchHistoryStore = SearchHistoryStore(application)
+    private val settingsStore = SettingsStore(application)
+    private var settings: AppSettings = settingsStore.load()
+
+    // ExoPlayer sống ngoài UI, dùng chung với PlaybackService
+    private val playbackEngine = PlaybackEngineProvider.get(application)
+    val player: Player get() = playbackEngine.player
 
     // Navigation & Tabs
     private val _currentTab = MutableStateFlow(AppTab.HOME)
@@ -67,6 +84,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _isShowingResults = MutableStateFlow(false)
     val isShowingResults: StateFlow<Boolean> = _isShowingResults.asStateFlow()
 
+    /** true = lần tìm gần nhất lỗi mạng (khác với "không có kết quả"). */
+    private val _searchError = MutableStateFlow(false)
+    val searchError: StateFlow<Boolean> = _searchError.asStateFlow()
+
     /** Gợi ý tìm kiếm THẬT từ YouTube autocomplete (giống danh sách chữ của youtube.com). */
     private val _searchSuggestions = MutableStateFlow<List<String>>(emptyList())
     val searchSuggestions: StateFlow<List<String>> = _searchSuggestions.asStateFlow()
@@ -79,20 +100,39 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _popularSearches = MutableStateFlow<List<String>>(emptyList())
     val popularSearches: StateFlow<List<String>> = _popularSearches.asStateFlow()
 
+    /** Snackbar/toast ngắn cho lỗi link, clipboard... */
+    private val _message = MutableStateFlow<String?>(null)
+    val message: StateFlow<String?> = _message.asStateFlow()
+
     // Library data from Room
     val favorites = videoDao.getFavorites()
     val history = videoDao.getHistory()
     val watchLater = videoDao.getWatchLater()
+    val favoriteIds = videoDao.getFavoriteIds().map { it.toSet() }
+    val watchLaterIds = videoDao.getWatchLaterIds().map { it.toSet() }
 
     // Player State
-    private val _playerState = MutableStateFlow(PurePlayerState())
+    private val _playerState = MutableStateFlow(
+        PurePlayerState(
+            isBackgroundPlayEnabled = settings.backgroundPlay,
+            isAutoNextEnabled = settings.autoNext,
+            isAutoPiPEnabled = settings.autoPiP,
+            isResumeEnabled = settings.resumePlayback,
+            playbackSpeed = settings.playbackSpeed,
+            selectedQuality = qualityLabel(settings.qualityHeight)
+        )
+    )
     val playerState: StateFlow<PurePlayerState> = _playerState.asStateFlow()
+
+    /** Tiến độ phát tách riêng để root không recompose mỗi 500 ms. */
+    private val _position = MutableStateFlow(PlaybackPosition())
+    val position: StateFlow<PlaybackPosition> = _position.asStateFlow()
 
     // Kế hoạch phát từ NewPipe Extractor (URL stream DASH/HLS/progressive cho ExoPlayer)
     private val _playbackPlan = MutableStateFlow<PlaybackPlan?>(null)
     val playbackPlan: StateFlow<PlaybackPlan?> = _playbackPlan.asStateFlow()
 
-    /** true = không trích được URL stream -> hiển thị màn hình lỗi có nút thử lại. */
+    /** true = không trích/phát được video -> hiển thị màn hình lỗi có nút thử lại. */
     private val _playbackFailed = MutableStateFlow(false)
     val playbackFailed: StateFlow<Boolean> = _playbackFailed.asStateFlow()
 
@@ -105,6 +145,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     // Sleep timer job
     private var sleepTimerJob: Job? = null
+
+    // Ticker cập nhật vị trí phát + lưu tiến độ
+    private var tickerJob: Job? = null
 
     // true khi hẹn giờ tắt vừa dừng phát -> chặn auto-next cho tới khi người dùng phát lại
     private var stoppedBySleepTimer = false
@@ -121,7 +164,43 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // Đánh dấu lượt tìm kiếm mới nhất để bỏ qua kết quả của lượt đã huỷ
     private var searchRequestId = 0
 
+    // Đánh dấu lượt tải feed mới nhất (đổi category nhanh không bị ghi đè)
+    private var feedRequestId = 0
+
     init {
+        playbackEngine.onEnded = { playNextVideo() }
+        playbackEngine.onIsPlayingChanged = { isPlaying ->
+            _playerState.update { it.copy(isPlaying = isPlaying) }
+            if (isPlaying) PlaybackService.start(appContext)
+        }
+
+        playbackEngine.onBufferingChanged = { buffering ->
+            _playerState.update { it.copy(isBuffering = buffering) }
+        }
+
+        viewModelScope.launch {
+            playbackEngine.failed.collect { failed ->
+                if (failed) {
+                    _playbackFailed.value = true
+                    _playerState.update { it.copy(isPlaying = false, isBuffering = false) }
+                }
+            }
+        }
+
+        // Activity bị tạo lại (xoay màn hình, mở lại app) trong khi player vẫn đang
+        // chạy ở tiến trình: khôi phục video + trạng thái để mini player hiện đúng.
+        playbackEngine.nowPlaying?.let { video ->
+            _playerState.update {
+                it.copy(
+                    currentVideo = video,
+                    isPlaying = playbackEngine.player.isPlaying,
+                    playbackSpeed = settings.playbackSpeed,
+                    selectedQuality = qualityLabel(settings.qualityHeight)
+                )
+            }
+            if (playbackEngine.player.isPlaying) startTicker()
+        }
+
         loadTrendingFeed(VideoCategory.ALL)
     }
 
@@ -132,6 +211,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun selectCategory(category: VideoCategory) {
         _selectedCategory.value = category
         loadTrendingFeed(category)
+    }
+
+    fun refreshFeed() {
+        loadTrendingFeed(_selectedCategory.value, forceRefresh = true)
     }
 
     /**
@@ -146,21 +229,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             .take(8)
             .toList()
 
-    fun loadTrendingFeed(category: VideoCategory = _selectedCategory.value) {
+    fun loadTrendingFeed(
+        category: VideoCategory = _selectedCategory.value,
+        forceRefresh: Boolean = false
+    ) {
+        val requestId = ++feedRequestId
         viewModelScope.launch {
             _isLoadingFeed.value = true
-            try {
-                val videos = YouTubeDataRepository.getTrendingVideos(category)
-                _trendingVideos.value = videos
-                _popularSearches.value = buildPopularSearches(videos)
-                _isFeedOnline.value = YouTubeDataRepository.lastSourceOnline
-            } catch (_: Exception) {
-                _trendingVideos.value = YouTubeDataRepository.CURATED_VIDEOS
-                _popularSearches.value = buildPopularSearches(YouTubeDataRepository.CURATED_VIDEOS)
-                _isFeedOnline.value = false
-            } finally {
-                _isLoadingFeed.value = false
+            val result = runCatching {
+                YouTubeDataRepository.loadTrendingVideos(category, forceRefresh)
+            }.getOrElse {
+                FeedResult(YouTubeDataRepository.CURATED_VIDEOS, isOnline = false)
             }
+
+            if (requestId != feedRequestId) return@launch
+            _trendingVideos.value = result.videos
+            _popularSearches.value = buildPopularSearches(result.videos)
+            _isFeedOnline.value = result.isOnline
+            _isLoadingFeed.value = false
         }
     }
 
@@ -169,6 +255,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         searchJob?.cancel()
         suggestionJob?.cancel()
         searchRequestId++
+        _searchError.value = false
 
         if (query.isBlank()) {
             _searchResults.value = emptyList()
@@ -220,6 +307,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _searchSuggestions.value = emptyList()
         _searchQuery.value = trimmed
         _isShowingResults.value = true
+        _searchError.value = false
 
         val requestId = ++searchRequestId
         searchJob = viewModelScope.launch {
@@ -227,15 +315,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             // Lưu từ khóa vào lịch sử tìm kiếm thật trên thiết bị
             _recentSearches.value = searchHistoryStore.add(trimmed)
 
-            try {
-                val results = YouTubeDataRepository.searchVideos(trimmed)
-                if (requestId == searchRequestId) _searchResults.value = results
-            } catch (_: Exception) {
-                // Không có kết quả online và không có dữ liệu dự phòng khớp -> để trống
-                // thay vì hiển thị video không liên quan.
-                if (requestId == searchRequestId) _searchResults.value = emptyList()
-            } finally {
-                if (requestId == searchRequestId) _isSearching.value = false
+            val result = runCatching {
+                YouTubeDataRepository.searchVideosWithStatus(trimmed)
+            }.getOrElse {
+                SearchResult(emptyList(), isOnline = false, failed = true)
+            }
+
+            if (requestId == searchRequestId) {
+                _searchResults.value = result.videos
+                _searchError.value = result.failed
+                _isSearching.value = false
             }
         }
     }
@@ -244,6 +333,33 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun clearSearchHistory() {
         searchHistoryStore.clear()
         _recentSearches.value = emptyList()
+    }
+
+    /** Xoá một từ khoá khỏi lịch sử tìm kiếm. */
+    fun removeSearchHistory(query: String) {
+        _recentSearches.value = searchHistoryStore.remove(query)
+    }
+
+    /**
+     * Dán từ clipboard: link YouTube -> phát ngay; text khác -> tìm kiếm.
+     * Không còn im lặng khi clipboard trống / link sai.
+     */
+    fun pasteFromClipboard(text: String?) {
+        val value = text?.trim().orEmpty()
+        if (value.isEmpty()) {
+            _message.value = "Bộ nhớ tạm đang trống"
+            return
+        }
+        if (YouTubeDataRepository.extractVideoId(value) != null) {
+            playFromUrl(value)
+        } else {
+            _searchQuery.value = value
+            performSearch(value)
+        }
+    }
+
+    fun consumeMessage() {
+        _message.value = null
     }
 
     fun playVideo(video: VideoItem) {
@@ -256,97 +372,175 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _relatedVideos.value = emptyList()
         }
 
-        viewModelScope.launch {
+        _playerState.update {
+            it.copy(
+                currentVideo = video,
+                isPlaying = true,
+                isBuffering = true,
+                isFavorite = false,
+                isWatchLater = false
+            )
+        }
+        _position.value = PlaybackPosition()
+        startTicker()
+
+        playbackResolveJob = viewModelScope.launch {
             val existing = videoDao.getVideoById(video.id)
-            val isFav = existing?.isFavorite ?: false
-            val isWl = existing?.isWatchLater ?: false
+            val durationSeconds = parseDurationSeconds(video.duration).toLong()
+            val savedProgress = existing?.watchProgressSeconds ?: 0L
+            // Nếu đã xem gần hết thì bắt đầu lại từ đầu thay vì phát 2 giây cuối
+            val resumeSeconds = if (
+                settings.resumePlayback &&
+                savedProgress > 5L &&
+                (durationSeconds <= 0L || savedProgress < durationSeconds - 5L)
+            ) {
+                savedProgress
+            } else {
+                0L
+            }
 
             _playerState.update {
                 it.copy(
-                    currentVideo = video,
-                    isPlaying = true,
-                    currentTimeSeconds = 0f,
-                    isFavorite = isFav,
-                    isWatchLater = isWl
+                    isFavorite = existing?.isFavorite ?: false,
+                    isWatchLater = existing?.isWatchLater ?: false
                 )
             }
+            _position.value = PlaybackPosition(currentSeconds = resumeSeconds.toFloat())
 
-            // Save to history in Room
-            val entity = VideoEntity.fromVideoItem(
-                item = video,
-                isFavorite = isFav,
-                isWatchLater = isWl,
-                lastWatchedTimestamp = System.currentTimeMillis(),
-                progress = 0L
+            // Lưu vào lịch sử, GIỮ tiến độ cũ thay vì ghi đè 0
+            videoDao.insertOrUpdate(
+                VideoEntity.fromVideoItem(
+                    item = video,
+                    isFavorite = existing?.isFavorite ?: false,
+                    isWatchLater = existing?.isWatchLater ?: false,
+                    lastWatchedTimestamp = System.currentTimeMillis(),
+                    progress = resumeSeconds,
+                    favoriteAddedAt = existing?.favoriteAddedAt ?: 0L,
+                    watchLaterAddedAt = existing?.watchLaterAddedAt ?: 0L
+                )
             )
-            videoDao.insertOrUpdate(entity)
-        }
 
-        // Trích URL stream (DASH/HLS/progressive) + danh sách video liên quan thật
-        playbackResolveJob = viewModelScope.launch {
+            // Trích URL stream (DASH/HLS/progressive) + danh sách video liên quan thật
             val data = YouTubeDataRepository.getPlaybackData(video)
             if (_playerState.value.currentVideo?.id != video.id) return@launch
-            if (data == null || data.plan == null) {
+
+            if (data?.plan == null) {
                 _playbackFailed.value = true
+                _playerState.update { it.copy(isPlaying = false, isBuffering = false) }
                 _relatedVideos.value = data?.related.orEmpty()
-            } else {
-                _playbackPlan.value = data.plan
-                _relatedVideos.value = data.related
+                return@launch
             }
+
+            _playbackPlan.value = data.plan
+            _relatedVideos.value = data.related
+            _playerState.update {
+                it.copy(availableQualities = data.plan.qualities.sortedDescending())
+            }
+
+            playbackEngine.setSpeed(settings.playbackSpeed)
+            playbackEngine.setQualityHeight(settings.qualityHeight.takeIf { it > 0 })
+            playbackEngine.load(
+                video = video,
+                plan = data.plan,
+                startPositionMs = resumeSeconds * 1000L,
+                autoPlay = true
+            )
         }
     }
 
     fun playFromUrl(urlOrId: String) {
-        val videoId = YouTubeDataRepository.extractVideoId(urlOrId) ?: return
+        val videoId = YouTubeDataRepository.extractVideoId(urlOrId)
+        if (videoId == null) {
+            _message.value = "Link YouTube không hợp lệ"
+            return
+        }
         viewModelScope.launch {
-            // Lấy title/kênh/thumbnail THẬT từ YouTube thay vì hiển thị ID chung chung
             val item = YouTubeDataRepository.resolveVideo(videoId)
             playVideo(item)
         }
     }
 
+    fun retryPlayback() {
+        _playerState.value.currentVideo?.let { playVideo(it) }
+    }
+
     fun closePlayer() {
         playbackResolveJob?.cancel()
+        tickerJob?.cancel()
+
+        // Lưu vị trí hiện tại trước khi dừng để lần sau "Tiếp tục xem" đúng chỗ.
+        val video = _playerState.value.currentVideo
+        val progressMs = playbackEngine.currentPositionMs()
+        if (video != null && progressMs > 0L) {
+            viewModelScope.launch {
+                videoDao.updateWatchHistory(
+                    video.id,
+                    System.currentTimeMillis(),
+                    progressMs / 1000L
+                )
+            }
+        }
+
+        playbackEngine.stop()
+        PlaybackService.stop(appContext)
         _playbackPlan.value = null
         _playbackFailed.value = false
         _relatedVideos.value = emptyList()
+        _position.value = PlaybackPosition()
         _playerState.update {
-            it.copy(currentVideo = null, isPlaying = false, isFullscreen = false)
+            it.copy(
+                currentVideo = null,
+                isPlaying = false,
+                isFullscreen = false,
+                isBuffering = false
+            )
         }
     }
 
     fun togglePlayPause() {
         stoppedBySleepTimer = false
-        _playerState.update {
-            it.copy(isPlaying = !it.isPlaying)
+        val targetPlaying = !_playerState.value.isPlaying
+        if (_playerState.value.currentVideo != null) {
+            if (targetPlaying) {
+                playbackEngine.play()
+                PlaybackService.start(appContext)
+            } else {
+                playbackEngine.pause()
+            }
         }
+        _playerState.update { it.copy(isPlaying = targetPlaying) }
     }
 
     fun seekTo(seconds: Float) {
-        _playerState.update {
-            it.copy(currentTimeSeconds = seconds.coerceIn(0f, it.durationSeconds))
-        }
+        val duration = _position.value.durationSeconds
+        val target = if (duration > 0f) seconds.coerceIn(0f, duration) else seconds.coerceAtLeast(0f)
+        playbackEngine.seekTo((target * 1000f).toLong())
+        _position.value = _position.value.copy(currentSeconds = target)
     }
 
     fun forward10Seconds() {
-        val cur = _playerState.value.currentTimeSeconds
-        val max = _playerState.value.durationSeconds
-        val target = if (max > 0) (cur + 10f).coerceAtMost(max) else cur + 10f
-        seekTo(target)
+        seekTo(_position.value.currentSeconds + 10f)
     }
 
     fun rewind10Seconds() {
-        val cur = _playerState.value.currentTimeSeconds
-        val target = (cur - 10f).coerceAtLeast(0f)
-        seekTo(target)
+        seekTo(_position.value.currentSeconds - 10f)
     }
 
     fun setPlaybackSpeed(speed: Float) {
+        settings = settings.copy(playbackSpeed = speed)
+        settingsStore.save(settings)
+        playbackEngine.setSpeed(speed)
         _playerState.update { it.copy(playbackSpeed = speed) }
     }
 
-    fun setQuality(quality: String) {
-        _playerState.update { it.copy(selectedQuality = quality) }
+    fun setQuality(height: Int?) {
+        val normalized = height?.takeIf { it > 0 }
+        settings = settings.copy(qualityHeight = normalized ?: 0)
+        settingsStore.save(settings)
+        playbackEngine.setQualityHeight(normalized)
+        _playerState.update {
+            it.copy(selectedQuality = qualityLabel(normalized ?: 0))
+        }
     }
 
     fun toggleFullscreen() {
@@ -357,60 +551,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _playerState.update { it.copy(isFullscreen = fullscreen) }
     }
 
-    fun toggleControls() {
-        _playerState.update { it.copy(isControlsVisible = !it.isControlsVisible) }
-    }
-
-    fun onTimeUpdate(currentTime: Float, duration: Float) {
-        _playerState.update {
-            it.copy(
-                currentTimeSeconds = currentTime,
-                durationSeconds = if (duration > 0) duration else it.durationSeconds
-            )
-        }
-
-        val video = _playerState.value.currentVideo
-        val now = System.currentTimeMillis()
-        if (video != null && currentTime > 5 && now - lastHistorySaveAt > 5000) {
-            lastHistorySaveAt = now
-            viewModelScope.launch {
-                videoDao.updateWatchHistory(video.id, now, currentTime.toLong())
-            }
-        }
-    }
-
-    fun onPlayerStateChange(stateCode: Int) {
-        // YT state: 1 = PLAYING, 2 = PAUSED, 3 = BUFFERING, 4 = ENDED
-        when (stateCode) {
-            1 -> _playerState.update { it.copy(isPlaying = true, isBuffering = false) }
-            2 -> _playerState.update { it.copy(isPlaying = false, isBuffering = false) }
-            3 -> _playerState.update { it.copy(isBuffering = true) }
-            4 -> playNextVideo()
-        }
-    }
-
-    /**
-     * Phát video kế tiếp trong danh sách liên quan (chỉ khi bật "Tự phát tiếp"
-     * và danh sách liên quan đã tải xong, nếu không thì dừng ở màn hình chờ).
-     */
-    fun playNextVideo() {
-        if (!_playerState.value.isAutoNextEnabled) return
-        // Hẹn giờ tắt vừa dừng phát -> không tự phát tiếp để tôn trọng ý người dùng.
-        if (stoppedBySleepTimer) return
-        val next = _relatedVideos.value
-            .firstOrNull { it.id != _playerState.value.currentVideo?.id }
-            ?: return
-        playVideo(next)
-    }
-
     fun toggleFavorite(video: VideoItem) {
         viewModelScope.launch {
             val existing = videoDao.getVideoById(video.id)
-            val newFavState = !(existing?.isFavorite ?: false)
-            val entity = (existing ?: VideoEntity.fromVideoItem(video)).copy(isFavorite = newFavState)
+            val base = existing ?: VideoEntity.fromVideoItem(video)
+            val newState = !base.isFavorite
+            val entity = base.copy(
+                isFavorite = newState,
+                favoriteAddedAt = if (newState) System.currentTimeMillis() else 0L
+            )
             videoDao.insertOrUpdate(entity)
             if (_playerState.value.currentVideo?.id == video.id) {
-                _playerState.update { it.copy(isFavorite = newFavState) }
+                _playerState.update { it.copy(isFavorite = newState) }
             }
         }
     }
@@ -418,24 +570,67 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun toggleWatchLater(video: VideoItem) {
         viewModelScope.launch {
             val existing = videoDao.getVideoById(video.id)
-            val newWlState = !(existing?.isWatchLater ?: false)
-            val entity = (existing ?: VideoEntity.fromVideoItem(video)).copy(isWatchLater = newWlState)
+            val base = existing ?: VideoEntity.fromVideoItem(video)
+            val newState = !base.isWatchLater
+            val entity = base.copy(
+                isWatchLater = newState,
+                watchLaterAddedAt = if (newState) System.currentTimeMillis() else 0L
+            )
             videoDao.insertOrUpdate(entity)
             if (_playerState.value.currentVideo?.id == video.id) {
-                _playerState.update { it.copy(isWatchLater = newWlState) }
+                _playerState.update { it.copy(isWatchLater = newState) }
             }
         }
     }
 
-    fun toggleBackgroundPlay() {
-        _playerState.update {
-            it.copy(isBackgroundPlayEnabled = !it.isBackgroundPlayEnabled)
+    fun removeFromFavorites(videoId: String) {
+        viewModelScope.launch {
+            val existing = videoDao.getVideoById(videoId) ?: return@launch
+            videoDao.insertOrUpdate(existing.copy(isFavorite = false, favoriteAddedAt = 0L))
         }
     }
 
+    fun removeFromWatchLater(videoId: String) {
+        viewModelScope.launch {
+            val existing = videoDao.getVideoById(videoId) ?: return@launch
+            videoDao.insertOrUpdate(existing.copy(isWatchLater = false, watchLaterAddedAt = 0L))
+        }
+    }
+
+    fun toggleBackgroundPlay() {
+        settings = settings.copy(backgroundPlay = !settings.backgroundPlay)
+        settingsStore.save(settings)
+        _playerState.update { it.copy(isBackgroundPlayEnabled = settings.backgroundPlay) }
+    }
+
     fun toggleAutoNext() {
-        _playerState.update {
-            it.copy(isAutoNextEnabled = !it.isAutoNextEnabled)
+        settings = settings.copy(autoNext = !settings.autoNext)
+        settingsStore.save(settings)
+        _playerState.update { it.copy(isAutoNextEnabled = settings.autoNext) }
+    }
+
+    fun toggleAutoPiP() {
+        settings = settings.copy(autoPiP = !settings.autoPiP)
+        settingsStore.save(settings)
+        _playerState.update { it.copy(isAutoPiPEnabled = settings.autoPiP) }
+    }
+
+    fun toggleResumePlayback() {
+        settings = settings.copy(resumePlayback = !settings.resumePlayback)
+        settingsStore.save(settings)
+        _playerState.update { it.copy(isResumeEnabled = settings.resumePlayback) }
+    }
+
+    fun shouldAutoEnterPiP(): Boolean = settings.autoPiP
+
+    /**
+     * Gọi khi Activity vào background (không phải PiP): nếu người dùng TẮT phát nền
+     * thì dừng phát; nếu BẬT thì để service tiếp tục.
+     */
+    fun onAppBackgrounded() {
+        if (!settings.backgroundPlay && _playerState.value.isPlaying) {
+            playbackEngine.pause()
+            _playerState.update { it.copy(isPlaying = false) }
         }
     }
 
@@ -449,11 +644,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             sleepTimerJob = viewModelScope.launch {
                 delay(minutes * 60 * 1000L)
                 stoppedBySleepTimer = true
+                playbackEngine.pause()
                 _playerState.update {
                     it.copy(isPlaying = false, sleepTimerMinutes = 0)
                 }
             }
         }
+    }
+
+    fun playNextVideo(force: Boolean = false) {
+        if (!force && !_playerState.value.isAutoNextEnabled) return
+        // Hẹn giờ tắt vừa dừng phát -> không tự phát tiếp để tôn trọng ý người dùng.
+        if (stoppedBySleepTimer && !force) return
+        val currentId = _playerState.value.currentVideo?.id
+        val next = _relatedVideos.value.firstOrNull { it.id != currentId }
+            ?: _trendingVideos.value.firstOrNull { it.id != currentId }
+            ?: return
+        playVideo(next)
     }
 
     fun clearWatchHistory() {
@@ -462,15 +669,62 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun removeFromFavorites(videoId: String) {
+    /** Xoá một video khỏi lịch sử xem (giữ nguyên trạng thái Yêu thích / Xem sau). */
+    fun removeFromHistory(videoId: String) {
         viewModelScope.launch {
-            videoDao.setFavorite(videoId, false)
+            videoDao.clearProgress(videoId)
         }
     }
 
-    fun removeFromWatchLater(videoId: String) {
-        viewModelScope.launch {
-            videoDao.setWatchLater(videoId, false)
+    private fun startTicker() {
+        tickerJob?.cancel()
+        tickerJob = viewModelScope.launch {
+            while (isActive) {
+                val durationMs = playbackEngine.durationMs()
+                val positionMs = playbackEngine.currentPositionMs()
+                val bufferedFraction = if (durationMs > 0L) {
+                    (playbackEngine.bufferedPositionMs().toFloat() / durationMs).coerceIn(0f, 1f)
+                } else {
+                    0f
+                }
+
+                _position.value = PlaybackPosition(
+                    currentSeconds = positionMs / 1000f,
+                    durationSeconds = if (durationMs > 0L) {
+                        durationMs / 1000f
+                    } else {
+                        _position.value.durationSeconds
+                    },
+                    bufferedFraction = bufferedFraction
+                )
+
+                val video = _playerState.value.currentVideo
+                val now = System.currentTimeMillis()
+                if (video != null && positionMs > 5_000L && now - lastHistorySaveAt > 5_000L) {
+                    lastHistorySaveAt = now
+                    videoDao.updateWatchHistory(video.id, now, positionMs / 1000L)
+                }
+
+                delay(500)
+            }
         }
+    }
+
+    private fun qualityLabel(height: Int): String =
+        if (height > 0) "${height}p" else "Tự động"
+
+    override fun onCleared() {
+        // Player sống ở cấp process (có thể đang phát trong service), nên gỡ callback
+        // trỏ về ViewModel này để tránh giữ Activity/ViewModel sau khi bị huỷ.
+        playbackEngine.onEnded = null
+        playbackEngine.onIsPlayingChanged = null
+        playbackEngine.onBufferingChanged = null
+
+        tickerJob?.cancel()
+        playbackResolveJob?.cancel()
+        searchJob?.cancel()
+        suggestionJob?.cancel()
+        sleepTimerJob?.cancel()
+        super.onCleared()
     }
 }

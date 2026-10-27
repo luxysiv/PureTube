@@ -1,12 +1,18 @@
 package com.example.data.repository
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
 import org.json.JSONArray
+import java.io.IOException
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
 
 /**
  * Gợi ý tìm kiếm THẬT từ YouTube (endpoint autocomplete mà youtube.com sử dụng),
@@ -23,17 +29,28 @@ object SearchSuggestionDataSource {
     private const val USER_AGENT =
         "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
 
+    private const val CACHE_TTL_MS = 5 * 60 * 1000L
+
     private val httpClient = OkHttpClient.Builder()
         .connectTimeout(8, TimeUnit.SECONDS)
         .readTimeout(8, TimeUnit.SECONDS)
         .retryOnConnectionFailure(true)
         .build()
 
+    /** Cache nhỏ để không gọi lại endpoint khi người dùng xóa/gõ lại cùng từ khóa. */
+    private val cache = mutableMapOf<String, Pair<Long, List<String>>>()
+
     /** Gợi ý cho [query], tối đa [limit] chuỗi, đã loại trùng. */
     suspend fun suggestions(query: String, limit: Int = 10): List<String> =
         withContext(Dispatchers.IO) {
             val trimmed = query.trim()
             if (trimmed.isEmpty()) return@withContext emptyList()
+
+            val key = "${trimmed.lowercase()}|${limit.coerceIn(1, 20)}"
+            synchronized(cache) {
+                cache[key]?.takeIf { System.currentTimeMillis() - it.first <= CACHE_TTL_MS }
+                    ?.let { return@withContext it.second }
+            }
 
             try {
                 val url = SUGGEST_URL + URLEncoder.encode(trimmed, "UTF-8")
@@ -44,9 +61,7 @@ object SearchSuggestionDataSource {
                     .get()
                     .build()
 
-                val body = httpClient.newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) null else response.body?.string()
-                } ?: return@withContext emptyList()
+                val body = execute(request) ?: return@withContext emptyList()
 
                 // Định dạng: ["từ khóa", ["gợi ý 1", "gợi ý 2", ...], ...]
                 val array = JSONArray(body).optJSONArray(1) ?: return@withContext emptyList()
@@ -58,9 +73,41 @@ object SearchSuggestionDataSource {
                     result.add(suggestion)
                     if (result.size >= limit) break
                 }
+
+                synchronized(cache) {
+                    cache[key] = System.currentTimeMillis() to result
+                    // Giới hạn cache tránh phình bộ nhớ
+                    if (cache.size > 64) {
+                        val oldest = cache.minByOrNull { it.value.first }?.key
+                        if (oldest != null) cache.remove(oldest)
+                    }
+                }
                 result
             } catch (_: Exception) {
                 emptyList()
             }
+        }
+
+    /**
+     * Gọi OkHttp bằng enqueue để coroutine bị cancel (người dùng gõ tiếp) thì
+     * request cũng bị cancel, không chiếm thread/IO.
+     */
+    private suspend fun execute(request: Request): String? =
+        suspendCancellableCoroutine { continuation ->
+            val call = httpClient.newCall(request)
+            continuation.invokeOnCancellation { call.cancel() }
+
+            call.enqueue(object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    if (continuation.isActive) continuation.resume(null)
+                }
+
+                override fun onResponse(call: Call, response: Response) {
+                    val body = response.use {
+                        if (it.isSuccessful) it.body?.string() else null
+                    }
+                    if (continuation.isActive) continuation.resume(body)
+                }
+            })
         }
 }

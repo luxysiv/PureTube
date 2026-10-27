@@ -1,0 +1,55 @@
+package com.example.data.local
+
+import android.content.Context
+
+/** Toàn bộ tuỳ chọn người dùng, lưu bền trên thiết bị. */
+data class AppSettings(
+    val backgroundPlay: Boolean = false,
+    val autoNext: Boolean = true,
+    val autoPiP: Boolean = true,
+    val playbackSpeed: Float = 1.0f,
+    val qualityHeight: Int = 0,
+    val resumePlayback: Boolean = true
+)
+
+/**
+ * Lưu tuỳ chọn bằng SharedPreferences (đồng bộ với [SearchHistoryStore]).
+ *
+ * Trước đây các toggle chỉ nằm trong `PurePlayerState` nên bị reset mỗi lần
+ * kill app; lớp này giữ chúng qua các phiên.
+ */
+class SettingsStore(context: Context) {
+
+    private val prefs = context.applicationContext
+        .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    fun load(): AppSettings = AppSettings(
+        backgroundPlay = prefs.getBoolean(KEY_BACKGROUND_PLAY, false),
+        autoNext = prefs.getBoolean(KEY_AUTO_NEXT, true),
+        autoPiP = prefs.getBoolean(KEY_AUTO_PIP, true),
+        playbackSpeed = prefs.getFloat(KEY_SPEED, 1.0f),
+        qualityHeight = prefs.getInt(KEY_QUALITY, 0),
+        resumePlayback = prefs.getBoolean(KEY_RESUME, true)
+    )
+
+    fun save(settings: AppSettings) {
+        prefs.edit()
+            .putBoolean(KEY_BACKGROUND_PLAY, settings.backgroundPlay)
+            .putBoolean(KEY_AUTO_NEXT, settings.autoNext)
+            .putBoolean(KEY_AUTO_PIP, settings.autoPiP)
+            .putFloat(KEY_SPEED, settings.playbackSpeed)
+            .putInt(KEY_QUALITY, settings.qualityHeight)
+            .putBoolean(KEY_RESUME, settings.resumePlayback)
+            .apply()
+    }
+
+    private companion object {
+        const val PREFS_NAME = "puretube_settings"
+        const val KEY_BACKGROUND_PLAY = "background_play"
+        const val KEY_AUTO_NEXT = "auto_next"
+        const val KEY_AUTO_PIP = "auto_pip"
+        const val KEY_SPEED = "playback_speed"
+        const val KEY_QUALITY = "quality_height"
+        const val KEY_RESUME = "resume_playback"
+    }
+}
