@@ -44,10 +44,14 @@ class PlaybackService : MediaSessionService() {
         mediaSession
 
     override fun onTaskRemoved(rootIntent: Intent?) {
-        val player = mediaSession?.player
-        if (player == null || !player.isPlaying) {
-            stopSelf()
+        // Vuốt app khỏi đa nhiệm = thoát hẳn: dừng phát và bỏ notification,
+        // không để audio tiếp tục chạy ngầm.
+        mediaSession?.player?.let { player ->
+            player.pause()
+            player.stop()
+            player.clearMediaItems()
         }
+        stopSelf()
     }
 
     override fun onDestroy() {

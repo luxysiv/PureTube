@@ -20,6 +20,8 @@ import com.example.player.PlaybackEngineProvider
 import com.example.player.PlaybackPosition
 import com.example.player.PlaybackService
 import com.example.player.PurePlayerState
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -484,8 +486,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val video = _playerState.value.currentVideo
         val progressMs = playbackEngine.currentPositionMs()
         if (video != null && progressMs > 0L) {
-            viewModelScope.launch {
-                videoDao.updateWatchHistory(
+            // Scope tách rời vì closePlayer còn được gọi khi thoát hẳn app: lúc đó
+            // viewModelScope bị huỷ ngay nên coroutine bên trong không kịp ghi DB.
+            val dao = videoDao
+            CoroutineScope(Dispatchers.IO).launch {
+                dao.updateWatchHistory(
                     video.id,
                     System.currentTimeMillis(),
                     progressMs / 1000L
@@ -508,6 +513,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 isBuffering = false
             )
         }
+    }
+
+    /**
+     * Gọi khi người dùng thoát HẲN app (Back ở màn hình gốc hoặc vuốt khỏi đa nhiệm).
+     *
+     * Khác [onAppBackgrounded] (chỉ nhấn Home): dừng ExoPlayer, tắt service và xoá
+     * video đang xem, để lần mở sau không tự phát tiếp.
+     */
+    fun stopPlaybackOnExit() {
+        closePlayer()
     }
 
     fun togglePlayPause() {

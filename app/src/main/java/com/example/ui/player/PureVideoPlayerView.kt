@@ -7,7 +7,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +25,8 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Forward10
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
+import androidx.compose.material.icons.filled.KeyboardDoubleArrowLeft
+import androidx.compose.material.icons.filled.KeyboardDoubleArrowRight
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.PlayArrow
@@ -45,11 +47,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -108,6 +112,22 @@ fun PureVideoPlayerView(
     var isSeeking by remember { mutableStateOf(false) }
     var seekFraction by remember { mutableStateOf(0f) }
 
+    // Phản hồi double-tap kiểu YouTube (tua 10 giây / play-pause)
+    var tapFlash by remember { mutableStateOf(TapFlash.Rewind) }
+    var tapFlashId by remember { mutableStateOf(0) }
+    var tapFlashVisible by remember { mutableStateOf(false) }
+    LaunchedEffect(tapFlashId) {
+        if (tapFlashId > 0) {
+            tapFlashVisible = true
+            delay(700)
+            tapFlashVisible = false
+        }
+    }
+
+    val currentOnRewind10 by rememberUpdatedState(onRewind10)
+    val currentOnForward10 by rememberUpdatedState(onForward10)
+    val currentOnTogglePlayPause by rememberUpdatedState(onTogglePlayPause)
+
     // Tự ẩn HUD sau 4 giây khi đang phát (giống YouTube).
     LaunchedEffect(isControlsVisible, playerState.isPlaying) {
         if (isControlsVisible && playerState.isPlaying) {
@@ -120,10 +140,35 @@ fun PureVideoPlayerView(
         modifier = modifier
             .fillMaxSize()
             .background(Color.Black)
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null
-            ) { isControlsVisible = !isControlsVisible }
+            .pointerInput(isLive, playbackFailed) {
+                detectTapGestures(
+                    onTap = { isControlsVisible = !isControlsVisible },
+                    onDoubleTap = { offset ->
+                        if (!playbackFailed) {
+                            val third = size.width / 3f
+                            when {
+                                offset.x < third && !isLive -> {
+                                    currentOnRewind10()
+                                    tapFlash = TapFlash.Rewind
+                                    tapFlashId++
+                                }
+
+                                offset.x > third * 2 && !isLive -> {
+                                    currentOnForward10()
+                                    tapFlash = TapFlash.Forward
+                                    tapFlashId++
+                                }
+
+                                offset.x in third..(third * 2) -> {
+                                    currentOnTogglePlayPause()
+                                    tapFlash = TapFlash.Toggle
+                                    tapFlashId++
+                                }
+                            }
+                        }
+                    }
+                )
+            }
     ) {
         // ------------------------------------------------------------------
         // Surface: gắn player dùng chung. Không release ở đây.
@@ -143,6 +188,36 @@ fun PureVideoPlayerView(
             onRelease = { playerView -> playerView.player = null },
             modifier = Modifier.fillMaxSize()
         )
+
+        // Phản hồi khi double-tap: ‹‹‹ 10 giây / ››› 10 giây / play-pause
+        AnimatedVisibility(
+            visible = tapFlashVisible,
+            enter = fadeIn(),
+            exit = fadeOut()
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.22f))
+            ) {
+                when (tapFlash) {
+                    TapFlash.Rewind -> SeekFlash(
+                        forward = false,
+                        modifier = Modifier.align(Alignment.CenterStart)
+                    )
+
+                    TapFlash.Forward -> SeekFlash(
+                        forward = true,
+                        modifier = Modifier.align(Alignment.CenterEnd)
+                    )
+
+                    TapFlash.Toggle -> PlayPauseFlash(
+                        playing = playerState.isPlaying,
+                        modifier = Modifier.align(Alignment.Center)
+                    )
+                }
+            }
+        }
 
         if (playbackFailed) {
             PlaybackError(onRetry = onRetry, detail = failureDetail)
@@ -272,26 +347,8 @@ fun PureVideoPlayerView(
                     )
                 }
 
-                // Nút play lớn giữa màn hình khi tạm dừng
-                if (!playerState.isPlaying && !playerState.isBuffering && !playbackFailed) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.Center)
-                            .size(64.dp)
-                            .clip(CircleShape)
-                            .background(Color(0x99000000))
-                            .clickable { onTogglePlayPause() }
-                            .testTag("player_center_play_btn"),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.PlayArrow,
-                            contentDescription = "Phát",
-                            tint = Color.White,
-                            modifier = Modifier.size(40.dp)
-                        )
-                    }
-                }
+                // Nút play lớn giữa màn hình đã bỏ: double-tap giữa để play/pause
+                // giống YouTube, tránh trùng với nút play ở thanh điều khiển dưới.
 
                 // Cụm điều khiển dưới
                 Column(
@@ -505,3 +562,56 @@ private fun PlaybackError(onRetry: () -> Unit, detail: String?) {
 
 private fun formatSpeed(speed: Float): String =
     if (speed == speed.toInt().toFloat()) speed.toInt().toString() else speed.toString()
+
+/** Loại phản hồi hiển thị sau khi double-tap vào vùng video. */
+private enum class TapFlash { Rewind, Forward, Toggle }
+
+/** Ba mũi tên + "10 giây", giống hiệu ứng tua của YouTube. */
+@Composable
+private fun SeekFlash(forward: Boolean, modifier: Modifier = Modifier) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = modifier.padding(horizontal = 26.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            repeat(3) { index ->
+                Icon(
+                    imageVector = if (forward) {
+                        Icons.Default.KeyboardDoubleArrowRight
+                    } else {
+                        Icons.Default.KeyboardDoubleArrowLeft
+                    },
+                    contentDescription = null,
+                    tint = Color.White.copy(alpha = 0.4f + 0.2f * (index + 1)),
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+        }
+        Text(
+            text = "10 giây",
+            color = Color.White,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium
+        )
+    }
+}
+
+/** Biểu tượng play/pause thoáng qua khi double-tap giữa màn hình. */
+@Composable
+private fun PlayPauseFlash(playing: Boolean, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .size(76.dp)
+            .clip(CircleShape)
+            .background(Color(0x66000000)),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = if (playing) Icons.Default.Pause else Icons.Default.PlayArrow,
+            contentDescription = null,
+            tint = Color.White,
+            modifier = Modifier.size(42.dp)
+        )
+    }
+}

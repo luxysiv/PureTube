@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.util.Rational
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -103,6 +104,16 @@ class MainActivity : ComponentActivity() {
                 val playbackFailed by viewModel.playbackFailed.collectAsStateWithLifecycle()
                 val playbackFailureDetail by viewModel.playbackFailureDetail
                     .collectAsStateWithLifecycle()
+
+                // Giữ màn hình sáng khi đang xem video trong trình phát mở rộng/PiP.
+                LaunchedEffect(
+                    playerState.isPlaying,
+                    isPlayerExpanded,
+                    isInPiP,
+                    playerState.isFullscreen
+                ) {
+                    applyKeepScreenOn()
+                }
                 val relatedVideos by viewModel.relatedVideos.collectAsStateWithLifecycle()
                 val trendingVideos by viewModel.trendingVideos.collectAsStateWithLifecycle()
                 val selectedCategory by viewModel.selectedCategory.collectAsStateWithLifecycle()
@@ -480,8 +491,39 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
+        // App không còn hiển thị: nhả cờ giữ sáng (sẽ bật lại ở onStart).
+        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (!isInPictureInPictureMode && !pipRequested) {
             viewModel.onAppBackgrounded()
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        applyKeepScreenOn()
+    }
+
+    /**
+     * Giữ màn hình sáng khi đang phát video trong trình phát mở rộng hoặc PiP
+     * (giống YouTube), tránh màn hình tự tắt giữa chừng.
+     */
+    private fun applyKeepScreenOn() {
+        val state = viewModel.playerState.value
+        val keepOn = state.isPlaying && (isPlayerExpanded || isInPiP || state.isFullscreen)
+        if (keepOn) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
+
+    override fun onDestroy() {
+        // Thoát hẳn app (Back ở màn hình gốc / vuốt khỏi đa nhiệm) -> dừng video.
+        // Nhấn Home không đi qua đây nên vẫn tôn trọng cài đặt "Phát trong nền".
+        if (isFinishing && !isChangingConfigurations) {
+            viewModel.stopPlaybackOnExit()
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+        super.onDestroy()
     }
 }
