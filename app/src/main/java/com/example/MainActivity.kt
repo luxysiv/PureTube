@@ -89,7 +89,10 @@ class MainActivity : ComponentActivity() {
                 val searchQuery by viewModel.searchQuery.collectAsState()
                 val searchResults by viewModel.searchResults.collectAsState()
                 val isSearching by viewModel.isSearching.collectAsState()
+                val isShowingResults by viewModel.isShowingResults.collectAsState()
+                val searchSuggestions by viewModel.searchSuggestions.collectAsState()
                 val recentSearches by viewModel.recentSearches.collectAsState()
+                val popularSearches by viewModel.popularSearches.collectAsState()
                 val favorites by viewModel.favorites.collectAsState(initial = emptyList())
                 val history by viewModel.history.collectAsState(initial = emptyList())
                 val watchLater by viewModel.watchLater.collectAsState(initial = emptyList())
@@ -240,9 +243,13 @@ class MainActivity : ComponentActivity() {
                                             searchQuery = searchQuery,
                                             searchResults = searchResults,
                                             isSearching = isSearching,
+                                            isShowingResults = isShowingResults,
+                                            suggestions = searchSuggestions,
                                             recentSearches = recentSearches,
+                                            popularSearches = popularSearches,
                                             onQueryChange = viewModel::onSearchQueryChange,
                                             onSearchSubmit = viewModel::performSearch,
+                                            onClearRecentSearches = viewModel::clearSearchHistory,
                                             onVideoClick = { video ->
                                                 viewModel.playVideo(video)
                                                 isPlayerExpanded = true

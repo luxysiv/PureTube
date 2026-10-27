@@ -15,10 +15,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.ContentPaste
@@ -33,14 +34,19 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.VideoItem
@@ -59,9 +65,13 @@ fun SearchScreen(
     searchQuery: String,
     searchResults: List<VideoItem>,
     isSearching: Boolean,
+    isShowingResults: Boolean,
+    suggestions: List<String>,
     recentSearches: List<String>,
+    popularSearches: List<String>,
     onQueryChange: (String) -> Unit,
     onSearchSubmit: (String) -> Unit,
+    onClearRecentSearches: () -> Unit,
     onVideoClick: (VideoItem) -> Unit,
     onPasteUrlPlay: (String) -> Unit,
     onToggleFavorite: (VideoItem) -> Unit,
@@ -69,10 +79,13 @@ fun SearchScreen(
     modifier: Modifier = Modifier
 ) {
     val clipboardManager = LocalClipboardManager.current
-    val popularSuggestions = listOf(
-        "Sơn Tùng M-TP", "Lofi chill học bài", "Linkin Park Numb", "Ed Sheeran Perfect",
-        "Đen Vâu", "Minecraft VN", "Review công nghệ", "Podcast hay"
-    )
+    val focusManager = LocalFocusManager.current
+
+    // Gửi tìm kiếm + ẩn bàn phím (giống hành vi tìm kiếm của YouTube)
+    val submitSearch: (String) -> Unit = { query ->
+        focusManager.clearFocus()
+        onSearchSubmit(query)
+    }
 
     Column(
         modifier = modifier
@@ -94,12 +107,19 @@ fun SearchScreen(
                     .testTag("search_text_field"),
                 placeholder = { Text("Tìm video hoặc dán link YouTube...", color = TextMuted, fontSize = 14.sp) },
                 singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { submitSearch(searchQuery) }),
                 leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Default.Search,
-                        contentDescription = "Tìm kiếm",
-                        tint = CrimsonPrimary
-                    )
+                    IconButton(
+                        onClick = { if (searchQuery.isNotBlank()) submitSearch(searchQuery) },
+                        enabled = searchQuery.isNotBlank()
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Search,
+                            contentDescription = "Tìm kiếm",
+                            tint = CrimsonPrimary
+                        )
+                    }
                 },
                 trailingIcon = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -116,7 +136,7 @@ fun SearchScreen(
                                 val clip = clipboardManager.getText()?.text
                                 if (!clip.isNullOrBlank()) {
                                     onQueryChange(clip)
-                                    onSearchSubmit(clip)
+                                    submitSearch(clip)
                                 }
                             }) {
                                 Icon(
@@ -140,245 +160,299 @@ fun SearchScreen(
             )
         }
 
-        if (isSearching) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-                contentAlignment = Alignment.Center
-            ) {
-                CircularProgressIndicator(color = CrimsonPrimary)
+        when {
+            isSearching -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator(color = CrimsonPrimary)
+                }
             }
-        } else if (searchQuery.isBlank()) {
-            // Idle State: Recent Searches & Suggestions & Quick Paste Card
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .padding(horizontal = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                item {
-                    // Quick Paste Card
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .clickable {
-                                val clip = clipboardManager.getText()?.text
-                                if (!clip.isNullOrBlank()) {
-                                    onPasteUrlPlay(clip)
-                                }
-                            }
-                            .testTag("search_quick_paste_card"),
-                        color = SurfaceCard,
-                        shape = RoundedCornerShape(16.dp),
-                        tonalElevation = 2.dp
-                    ) {
-                        Row(
+
+            searchQuery.isBlank() -> {
+                // Idle State: Quick Paste + Recent Searches + Suggestions (dữ liệu thật)
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .padding(horizontal = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    item {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        // Quick Paste Card
+                        Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                                .clip(RoundedCornerShape(16.dp))
+                                .clickable {
+                                    val clip = clipboardManager.getText()?.text
+                                    if (!clip.isNullOrBlank()) {
+                                        onPasteUrlPlay(clip)
+                                    }
+                                }
+                                .testTag("search_quick_paste_card"),
+                            color = SurfaceCard,
+                            shape = RoundedCornerShape(16.dp),
+                            tonalElevation = 2.dp
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(44.dp)
-                                    .clip(CircleShape)
-                                    .background(CrimsonPrimary),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.PlayArrow,
-                                    contentDescription = null,
-                                    tint = Color.White
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Dán nhanh link từ bộ nhớ tạm",
-                                    color = TextPrimary,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 14.sp
-                                )
-                                Text(
-                                    text = "Phát ngay bằng luồng trực tiếp",
-                                    color = EmeraldShield,
-                                    fontSize = 12.sp
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // Recent searches
-                if (recentSearches.isNotEmpty()) {
-                    item {
-                        Column {
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(14.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.History,
-                                    contentDescription = null,
-                                    tint = TextSecondary,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = "Tìm kiếm gần đây",
-                                    color = TextSecondary,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(10.dp))
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                items(recentSearches) { search ->
-                                    Surface(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(20.dp))
-                                            .clickable {
-                                                onQueryChange(search)
-                                                onSearchSubmit(search)
-                                            },
-                                        color = SurfaceCard,
-                                        shape = RoundedCornerShape(20.dp)
-                                    ) {
-                                        Text(
-                                            text = search,
-                                            color = TextPrimary,
-                                            fontSize = 12.sp,
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Popular suggestions
-                item {
-                    Column {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.TrendingUp,
-                                contentDescription = null,
-                                tint = CrimsonPrimary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "Gợi ý thịnh hành",
-                                color = TextSecondary,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            popularSuggestions.forEach { suggestion ->
-                                Surface(
+                                Box(
                                     modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(10.dp))
-                                    .clickable {
-                                        onQueryChange(suggestion)
-                                        onSearchSubmit(suggestion)
-                                    },
-                                    color = SurfaceCard,
-                                    shape = RoundedCornerShape(10.dp)
+                                        .size(44.dp)
+                                        .clip(CircleShape)
+                                        .background(CrimsonPrimary),
+                                    contentAlignment = Alignment.Center
                                 ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(12.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Search,
-                                            contentDescription = null,
-                                            tint = TextMuted,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(10.dp))
-                                        Text(
-                                            text = suggestion,
-                                            color = TextPrimary,
-                                            fontSize = 13.sp
-                                        )
-                                    }
+                                    Icon(
+                                        imageVector = Icons.Default.PlayArrow,
+                                        contentDescription = null,
+                                        tint = Color.White
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Dán nhanh link từ bộ nhớ tạm",
+                                        color = TextPrimary,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 14.sp
+                                    )
+                                    Text(
+                                        text = "Phát ngay bằng luồng trực tiếp",
+                                        color = EmeraldShield,
+                                        fontSize = 12.sp
+                                    )
                                 }
                             }
                         }
                     }
-                }
 
-                item {
-                    Spacer(modifier = Modifier.height(80.dp))
+                    // Recent searches thật của người dùng
+                    if (recentSearches.isNotEmpty()) {
+                        item {
+                            SectionHeader(
+                                icon = Icons.Default.History,
+                                title = "Tìm kiếm gần đây",
+                                tint = TextSecondary
+                            ) {
+                                TextButton(onClick = onClearRecentSearches) {
+                                    Text(
+                                        text = "Xoá",
+                                        color = TextSecondary,
+                                        fontSize = 12.sp
+                                    )
+                                }
+                            }
+                        }
+                        items(recentSearches) { search ->
+                            SuggestionRow(
+                                text = search,
+                                icon = Icons.Default.History,
+                                onClick = {
+                                    onQueryChange(search)
+                                    submitSearch(search)
+                                }
+                            )
+                        }
+                    }
+
+                    // Gợi ý thịnh hành: lấy từ kênh thật của feed đang hiển thị
+                    if (popularSearches.isNotEmpty()) {
+                        item {
+                            SectionHeader(
+                                icon = Icons.Default.TrendingUp,
+                                title = "Gợi ý thịnh hành",
+                                tint = CrimsonPrimary
+                            )
+                        }
+                        items(popularSearches) { suggestion ->
+                            SuggestionRow(
+                                text = suggestion,
+                                icon = Icons.Default.Search,
+                                onClick = {
+                                    onQueryChange(suggestion)
+                                    submitSearch(suggestion)
+                                }
+                            )
+                        }
+                    }
+
+                    item {
+                        Spacer(modifier = Modifier.height(80.dp))
+                    }
                 }
             }
-        } else {
-            // Search Results List
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                item {
-                    Text(
-                        text = "Kết quả tìm kiếm cho: \"$searchQuery\"",
-                        color = TextSecondary,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium
-                    )
-                }
 
-                if (searchResults.isEmpty()) {
-                    item {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 24.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Text(
-                                text = "Không tìm thấy video nào",
-                                color = TextPrimary,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = "Thử từ khóa khác hoặc kiểm tra kết nối mạng",
-                                color = TextMuted,
-                                fontSize = 13.sp
+            !isShowingResults -> {
+                // Gợi ý tìm kiếm dạng CHỮ giống YouTube (autocomplete thật)
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                ) {
+                    if (suggestions.isEmpty()) {
+                        item {
+                            SuggestionRow(
+                                text = "Tìm \"$searchQuery\"",
+                                icon = Icons.Default.Search,
+                                onClick = { submitSearch(searchQuery) }
                             )
                         }
+                    } else {
+                        items(suggestions) { suggestion ->
+                            SuggestionRow(
+                                text = suggestion,
+                                icon = Icons.Default.Search,
+                                onClick = { submitSearch(suggestion) }
+                            )
+                            DividerLine()
+                        }
+                    }
+
+                    item {
+                        Spacer(modifier = Modifier.height(80.dp))
                     }
                 }
+            }
 
-                items(searchResults, key = { it.id }) { video ->
-                    VideoCard(
-                        video = video,
-                        onClick = { onVideoClick(video) },
-                        onToggleFavorite = { onToggleFavorite(video) },
-                        onToggleWatchLater = { onToggleWatchLater(video) }
-                    )
-                }
+            else -> {
+                // Search Results List
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    item {
+                        Text(
+                            text = "Kết quả tìm kiếm cho: \"$searchQuery\"",
+                            color = TextSecondary,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
 
-                item {
-                    Spacer(modifier = Modifier.height(80.dp))
+                    if (searchResults.isEmpty()) {
+                        item {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 24.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(
+                                    text = "Không tìm thấy video nào",
+                                    color = TextPrimary,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text(
+                                    text = "Thử từ khóa khác hoặc kiểm tra kết nối mạng",
+                                    color = TextMuted,
+                                    fontSize = 13.sp
+                                )
+                            }
+                        }
+                    }
+
+                    items(searchResults, key = { it.id }) { video ->
+                        VideoCard(
+                            video = video,
+                            onClick = { onVideoClick(video) },
+                            onToggleFavorite = { onToggleFavorite(video) },
+                            onToggleWatchLater = { onToggleWatchLater(video) }
+                        )
+                    }
+
+                    item {
+                        Spacer(modifier = Modifier.height(80.dp))
+                    }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun SectionHeader(
+    icon: ImageVector,
+    title: String,
+    tint: Color,
+    trailing: (@Composable () -> Unit)? = null
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 10.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(16.dp)
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = title,
+            color = TextSecondary,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.weight(1f)
+        )
+        trailing?.invoke()
+    }
+}
+
+/** Một dòng gợi ý dạng chữ, đúng kiểu danh sách gợi ý của YouTube. */
+@Composable
+private fun SuggestionRow(
+    text: String,
+    icon: ImageVector,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 6.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = TextSecondary,
+            modifier = Modifier.size(18.dp)
+        )
+        Spacer(modifier = Modifier.width(14.dp))
+        Text(
+            text = text,
+            color = TextPrimary,
+            fontSize = 14.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+@Composable
+private fun DividerLine() {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(1.dp)
+            .background(SurfaceBorder.copy(alpha = 0.4f))
+    )
 }

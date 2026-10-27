@@ -255,6 +255,10 @@ object YouTubeDataRepository {
         }
     }
 
+    /** Gợi ý tìm kiếm THẬT (YouTube autocomplete) — danh sách chữ như khi gõ trên youtube.com. */
+    suspend fun getSearchSuggestions(query: String, limit: Int = 10): List<String> =
+        SearchSuggestionDataSource.suggestions(query, limit)
+
     /**
      * Lấy metadata THẬT của video theo ID/link (dùng khi người dùng dán liên kết),
      * không còn hiển thị "Video YouTube (id)" chung chung nữa.

@@ -1,0 +1,52 @@
+package com.example.data.local
+
+import android.content.Context
+import org.json.JSONArray
+
+/**
+ * Lịch sử tìm kiếm THẬT của người dùng, lưu bền trên thiết bị (SharedPreferences).
+ *
+ * Trước đây danh sách "tìm kiếm gần đây" bị set cứng trong ViewModel nên không
+ * phản ánh việc sử dụng thực tế; lớp này thay bằng dữ liệu do chính người dùng tạo ra.
+ */
+class SearchHistoryStore(context: Context) {
+
+    private val prefs = context.applicationContext
+        .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    fun load(): List<String> {
+        val raw = prefs.getString(KEY_HISTORY, null) ?: return emptyList()
+        return try {
+            val array = JSONArray(raw)
+            (0 until array.length()).mapNotNull { index ->
+                array.optString(index).trim().takeIf { it.isNotEmpty() }
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    fun add(query: String, limit: Int = 10): List<String> {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return load()
+        val updated = (listOf(trimmed) + load().filterNot { it.equals(trimmed, ignoreCase = true) })
+            .take(limit)
+        save(updated)
+        return updated
+    }
+
+    fun clear() {
+        prefs.edit().remove(KEY_HISTORY).apply()
+    }
+
+    private fun save(items: List<String>) {
+        val array = JSONArray()
+        items.forEach { array.put(it) }
+        prefs.edit().putString(KEY_HISTORY, array.toString()).apply()
+    }
+
+    private companion object {
+        const val PREFS_NAME = "puretube_search"
+        const val KEY_HISTORY = "recent_searches"
+    }
+}
