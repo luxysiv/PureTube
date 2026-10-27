@@ -9,7 +9,8 @@ data class AppSettings(
     val autoPiP: Boolean = true,
     val playbackSpeed: Float = 1.0f,
     val qualityHeight: Int = 0,
-    val resumePlayback: Boolean = true
+    val resumePlayback: Boolean = true,
+    val skipSponsors: Boolean = true
 )
 
 /**
@@ -29,7 +30,8 @@ class SettingsStore(context: Context) {
         autoPiP = prefs.getBoolean(KEY_AUTO_PIP, true),
         playbackSpeed = prefs.getFloat(KEY_SPEED, 1.0f),
         qualityHeight = prefs.getInt(KEY_QUALITY, 0),
-        resumePlayback = prefs.getBoolean(KEY_RESUME, true)
+        resumePlayback = prefs.getBoolean(KEY_RESUME, true),
+        skipSponsors = prefs.getBoolean(KEY_SKIP_SPONSORS, true)
     )
 
     fun save(settings: AppSettings) {
@@ -40,6 +42,7 @@ class SettingsStore(context: Context) {
             .putFloat(KEY_SPEED, settings.playbackSpeed)
             .putInt(KEY_QUALITY, settings.qualityHeight)
             .putBoolean(KEY_RESUME, settings.resumePlayback)
+            .putBoolean(KEY_SKIP_SPONSORS, settings.skipSponsors)
             .apply()
     }
 
@@ -51,5 +54,6 @@ class SettingsStore(context: Context) {
         const val KEY_SPEED = "playback_speed"
         const val KEY_QUALITY = "quality_height"
         const val KEY_RESUME = "resume_playback"
+        const val KEY_SKIP_SPONSORS = "skip_sponsors"
     }
 }

@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteSweep
@@ -79,6 +80,7 @@ fun SettingsScreen(
     isAutoNextEnabled: Boolean,
     isAutoPiPEnabled: Boolean,
     isResumeEnabled: Boolean,
+    isSponsorBlockEnabled: Boolean,
     sleepTimerMinutes: Int,
     playbackSpeed: Float,
     qualityLabel: String,
@@ -87,6 +89,7 @@ fun SettingsScreen(
     onToggleAutoNext: () -> Unit,
     onToggleAutoPiP: () -> Unit,
     onToggleResume: () -> Unit,
+    onToggleSponsorBlock: () -> Unit,
     onSetSleepTimer: (Int) -> Unit,
     onSetPlaybackSpeed: (Float) -> Unit,
     onSetQuality: (Int?) -> Unit,
@@ -314,6 +317,15 @@ fun SettingsScreen(
             checked = isResumeEnabled,
             onCheckedChange = { onToggleResume() },
             testTag = "setting_resume_switch"
+        )
+
+        SettingToggleItem(
+            icon = Icons.Default.Block,
+            title = "Bỏ qua đoạn tài trợ",
+            description = "Tự tua qua quảng cáo/tài trợ nhờ dữ liệu cộng đồng SponsorBlock",
+            checked = isSponsorBlockEnabled,
+            onCheckedChange = { onToggleSponsorBlock() },
+            testTag = "setting_sponsor_block_switch"
         )
 
         SettingClickableItem(

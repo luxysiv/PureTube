@@ -15,6 +15,8 @@ import com.example.data.model.VideoItem
 import com.example.data.model.parseDurationSeconds
 import com.example.data.repository.FeedResult
 import com.example.data.repository.SearchResult
+import com.example.data.repository.SponsorBlockDataSource
+import com.example.data.repository.SponsorSegment
 import com.example.data.repository.YouTubeDataRepository
 import com.example.player.PlaybackEngineProvider
 import com.example.player.PlaybackPosition
@@ -39,6 +41,9 @@ enum class AppTab {
     LIBRARY,
     SETTINGS
 }
+
+/** Chỉ tua qua đoạn tài trợ khi vừa đi vào đầu đoạn (tránh cướp thao tác seek tay). */
+private const val SPONSOR_ENTER_TOLERANCE_MS = 2_000L
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -120,6 +125,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             isAutoNextEnabled = settings.autoNext,
             isAutoPiPEnabled = settings.autoPiP,
             isResumeEnabled = settings.resumePlayback,
+            isSponsorBlockEnabled = settings.skipSponsors,
             playbackSpeed = settings.playbackSpeed,
             selectedQuality = qualityLabel(settings.qualityHeight)
         )
@@ -175,6 +181,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     // Các video đã phát trong phiên (để phím "bài trước" của tai nghe quay lại)
     private val playStack = ArrayDeque<VideoItem>()
+
+    // SponsorBlock: đoạn tài trợ của video hiện tại + những đoạn đã tua qua.
+    private var sponsorSegments: List<SponsorSegment> = emptyList()
+    private val skippedSponsorSegments = mutableSetOf<String>()
 
     init {
         playbackEngine.onEnded = { playNextVideo() }
@@ -414,6 +424,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _position.value = PlaybackPosition()
         startTicker()
 
+        // SponsorBlock: bỏ dữ liệu của video cũ và tải đoạn tài trợ của video mới.
+        sponsorSegments = emptyList()
+        skippedSponsorSegments.clear()
+        loadSponsorSegments(video.id)
+
         playbackResolveJob = viewModelScope.launch {
             val existing = videoDao.getVideoById(video.id)
             val durationSeconds = parseDurationSeconds(video.duration).toLong()
@@ -522,6 +537,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _playbackFailureDetail.value = null
         _relatedVideos.value = emptyList()
         playStack.clear()
+        sponsorSegments = emptyList()
+        skippedSponsorSegments.clear()
         _position.value = PlaybackPosition()
         _playerState.update {
             it.copy(
@@ -667,6 +684,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _playerState.update { it.copy(isResumeEnabled = settings.resumePlayback) }
     }
 
+    /** Bật/tắt tự tua qua đoạn tài trợ (SponsorBlock). */
+    fun toggleSponsorBlock() {
+        settings = settings.copy(skipSponsors = !settings.skipSponsors)
+        settingsStore.save(settings)
+        _playerState.update { it.copy(isSponsorBlockEnabled = settings.skipSponsors) }
+
+        if (settings.skipSponsors) {
+            skippedSponsorSegments.clear()
+            _playerState.value.currentVideo?.let { loadSponsorSegments(it.id) }
+        }
+    }
+
     fun shouldAutoEnterPiP(): Boolean = settings.autoPiP
 
     /**
@@ -743,6 +772,43 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /**
+     * Tự tua qua đoạn tài trợ khi vừa đi vào đầu đoạn.
+     *
+     * Chỉ xử lý khi vị trí còn trong ~2 giây đầu của đoạn để không cướp thao tác
+     * tua tay của người dùng (seek vào giữa đoạn thì tôn trọng vị trí đó).
+     */
+    private fun skipSponsorIfNeeded(positionMs: Long) {
+        if (!settings.skipSponsors ||
+            sponsorSegments.isEmpty() ||
+            !_playerState.value.isPlaying
+        ) {
+            return
+        }
+
+        val segment = sponsorSegments.firstOrNull { segment ->
+            positionMs >= segment.startMs &&
+                positionMs < segment.endMs &&
+                positionMs - segment.startMs < SPONSOR_ENTER_TOLERANCE_MS &&
+                segment.uuid !in skippedSponsorSegments
+        } ?: return
+
+        skippedSponsorSegments += segment.uuid
+        playbackEngine.seekTo(segment.endMs)
+        _position.value = _position.value.copy(currentSeconds = segment.endMs / 1000f)
+    }
+
+    /** Tải các đoạn tài trợ của [videoId] (bỏ qua nếu người dùng đã tắt). */
+    private fun loadSponsorSegments(videoId: String) {
+        if (!settings.skipSponsors) return
+        viewModelScope.launch {
+            val segments = SponsorBlockDataSource.segments(videoId)
+            if (_playerState.value.currentVideo?.id == videoId) {
+                sponsorSegments = segments
+            }
+        }
+    }
+
     private fun startTicker() {
         tickerJob?.cancel()
         tickerJob = viewModelScope.launch {
@@ -766,6 +832,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 )
 
                 val video = _playerState.value.currentVideo
+                skipSponsorIfNeeded(positionMs)
                 val now = System.currentTimeMillis()
                 if (video != null && positionMs > 5_000L && now - lastHistorySaveAt > 5_000L) {
                     lastHistorySaveAt = now

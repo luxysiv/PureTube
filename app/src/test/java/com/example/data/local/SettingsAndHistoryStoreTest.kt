@@ -41,7 +41,8 @@ class SettingsAndHistoryStoreTest {
             autoPiP = false,
             playbackSpeed = 1.5f,
             qualityHeight = 720,
-            resumePlayback = false
+            resumePlayback = false,
+            skipSponsors = false
         )
 
         store.save(settings)
@@ -59,6 +60,7 @@ class SettingsAndHistoryStoreTest {
         assertEquals(1.0f, loaded.playbackSpeed)
         assertEquals(0, loaded.qualityHeight)
         assertTrue(loaded.resumePlayback)
+        assertTrue(loaded.skipSponsors)
     }
 
     @Test

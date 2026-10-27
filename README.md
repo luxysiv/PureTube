@@ -11,13 +11,14 @@ PureTube lấy dữ liệu công khai từ YouTube thông qua [NewPipe Extractor
 - Dán liên kết YouTube / Shorts / youtu.be để phát ngay, hoặc mở link YouTube trực tiếp bằng PureTube (deep link).
 - Trình phát DASH/HLS/MP4 với tự động chuyển nguồn khi một nguồn lỗi.
 - Chọn chất lượng tối đa (Tự động, 1080p, 720p, 480p, 360p...), tốc độ phát 0.5x–2x.
-- Tua 10 giây, kéo thanh tua, xem trực tiếp (live) có nhãn riêng.
+- Tua 10 giây bằng double-tap trái/phải (kiểu YouTube), double-tap giữa để phát/tạm dừng; kéo thanh tua, xem trực tiếp (live) có nhãn riêng.
+- Tự bỏ qua đoạn tài trợ/quảng cáo trong video bằng dữ liệu cộng đồng SponsorBlock (có thể tắt trong Cài đặt).
 - Tự phát video liên quan khi hết video (có thể tắt trong Cài đặt).
 - Tiếp tục xem từ vị trí đã dừng, thanh tiến độ hiển thị trên thẻ video và trong Thư viện.
 
 ### Phát nền & PiP
 - Player dùng chung ở cấp tiến trình: thu nhỏ trình phát vẫn tiếp tục phát audio.
-- `MediaSessionService` + notification điều khiển (phát/tạm dừng, tua) trên lock screen và tai nghe Bluetooth.
+- `MediaSessionService` + notification điều khiển (phát/tạm dừng, chuyển bài) trên lock screen và tai nghe Bluetooth.
 - Tự chuyển PiP khi rời ứng dụng (có thể tắt), hoặc bấm nút PiP trong trình phát.
 - Toàn màn hình ngang, ẩn thanh hệ thống, thoát bằng nút Back hoặc nút thu nhỏ.
 - Hẹn giờ tắt (sleep timer) 15–60 phút.
@@ -27,7 +28,7 @@ PureTube lấy dữ liệu công khai từ YouTube thông qua [NewPipe Extractor
 - Lịch sử xem kèm tiến độ, nhóm theo Hôm nay / Hôm qua / ngày cụ thể.
 - Tìm kiếm trong Thư viện, xoá từng video khỏi lịch sử hoặc xoá toàn bộ.
 - Lịch sử tìm kiếm lưu trên thiết bị, xoá từng từ khoá.
-- Mọi cài đặt (phát nền, tự phát tiếp, PiP, tốc độ, chất lượng, resume) được lưu qua các phiên.
+- Mọi cài đặt (phát nền, tự phát tiếp, PiP, tốc độ, chất lượng, resume, SponsorBlock) được lưu qua các phiên.
 
 ## Yêu cầu
 

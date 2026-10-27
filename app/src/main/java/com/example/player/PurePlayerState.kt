@@ -18,6 +18,7 @@ data class PurePlayerState(
     val isAutoNextEnabled: Boolean = true,
     val isAutoPiPEnabled: Boolean = true,
     val isResumeEnabled: Boolean = true,
+    val isSponsorBlockEnabled: Boolean = true,
     val sleepTimerMinutes: Int = 0,
     val isFavorite: Boolean = false,
     val isWatchLater: Boolean = false,
