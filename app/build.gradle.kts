@@ -59,10 +59,27 @@ android {
     compose = true
     buildConfig = true
   }
-  testOptions { unitTests { isIncludeAndroidResources = true } }
+  testOptions {
+    unitTests {
+      isIncludeAndroidResources = true
+      all { test ->
+        test.testLogging {
+          showStandardStreams = true
+        }
+      }
+    }
+  }
   dependenciesInfo {
     includeInApk = false
     includeInBundle = true
+  }
+}
+
+// GitHub Actions chạy unit test trước khi đóng gói APK. Việc này cũng giúp
+// phát hiện sớm lỗi ở tầng trích xuất/parse dù workflow chưa có bước riêng.
+if (System.getenv("CI") == "true") {
+  tasks.matching { it.name == "assembleDebug" }.configureEach {
+    dependsOn("testDebugUnitTest")
   }
 }
 
