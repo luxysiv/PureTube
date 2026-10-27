@@ -160,29 +160,38 @@ object NewPipeDataSource {
 
     /**
      * Chuyển [StreamInfo] thành kế hoạch phát cho ExoPlayer.
-     * Thứ tự ưu tiên: DASH (adaptive) → HLS (thường là live) → progressive MP4 (giảm dần).
+     *
+     * Video thường: progressive MP4 trước (một luồng ghép sẵn, tương thích nhất),
+     * rồi HLS, cuối cùng DASH. Live: DASH → HLS → progressive vì live thường chỉ
+     * có manifest.
      */
     fun buildPlaybackPlan(info: StreamInfo): PlaybackPlan? {
-        val candidates = ArrayList<PlaybackSource>()
-
-        info.dashMpdUrl?.takeIf { it.isNotBlank() }?.let {
-            candidates.add(PlaybackSource(it, MIME_DASH))
-        }
-        info.hlsUrl?.takeIf { it.isNotBlank() }?.let {
-            candidates.add(PlaybackSource(it, MIME_HLS))
-        }
-        info.videoStreams
+        val progressive = info.videoStreams
             .orEmpty()
             .filter { !it.isVideoOnly && it.content.isNotBlank() }
             .sortedByDescending { it.height }
-            .forEach { stream ->
+            .map { stream ->
                 // MediaFormat.mimeType: "video/mp4" / "video/3gpp" / "video/webm"...
-                val mime = stream.format?.mimeType ?: MIME_MP4
-                candidates.add(PlaybackSource(stream.content, mime))
+                PlaybackSource(stream.content, stream.format?.mimeType ?: MIME_MP4)
             }
 
+        val dash = info.dashMpdUrl?.takeIf { it.isNotBlank() }?.let {
+            PlaybackSource(it, MIME_DASH)
+        }
+        val hls = info.hlsUrl?.takeIf { it.isNotBlank() }?.let {
+            PlaybackSource(it, MIME_HLS)
+        }
+
+        val isLive = info.streamType == StreamType.LIVE_STREAM ||
+            info.streamType == StreamType.AUDIO_LIVE_STREAM
+
+        val candidates = if (isLive) {
+            listOfNotNull(dash, hls) + progressive
+        } else {
+            progressive + listOfNotNull(hls, dash)
+        }
+
         if (candidates.isEmpty()) return null
-        val streamType = info.streamType
         val qualities = info.videoStreams
             .orEmpty()
             .map { it.height }
@@ -191,8 +200,7 @@ object NewPipeDataSource {
             .sortedDescending()
         return PlaybackPlan(
             candidates = candidates,
-            isLive = streamType == StreamType.LIVE_STREAM ||
-                streamType == StreamType.AUDIO_LIVE_STREAM,
+            isLive = isLive,
             qualities = qualities
         )
     }

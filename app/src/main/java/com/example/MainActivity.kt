@@ -101,6 +101,9 @@ class MainActivity : ComponentActivity() {
                 val playerState by viewModel.playerState.collectAsStateWithLifecycle()
                 val playbackPlan by viewModel.playbackPlan.collectAsStateWithLifecycle()
                 val playbackFailed by viewModel.playbackFailed.collectAsStateWithLifecycle()
+                val fallbackActive by viewModel.useFallbackPlayer.collectAsStateWithLifecycle()
+                val fallbackFailureDetail by viewModel.playbackFailureDetail
+                    .collectAsStateWithLifecycle()
                 val relatedVideos by viewModel.relatedVideos.collectAsStateWithLifecycle()
                 val trendingVideos by viewModel.trendingVideos.collectAsStateWithLifecycle()
                 val selectedCategory by viewModel.selectedCategory.collectAsStateWithLifecycle()
@@ -348,6 +351,11 @@ class MainActivity : ComponentActivity() {
                             relatedVideos = relatedVideos,
                             playbackPlan = playbackPlan,
                             playbackFailed = playbackFailed,
+                            fallbackActive = fallbackActive,
+                            fallbackFailureDetail = fallbackFailureDetail,
+                            onFallbackPlayingChanged = viewModel::onFallbackPlayingChanged,
+                            onFallbackProgress = viewModel::onFallbackProgress,
+                            onFallbackFailed = viewModel::onFallbackFailed,
                             favoriteIds = favoriteIds,
                             watchLaterIds = watchLaterIds,
                             onTogglePlayPause = viewModel::togglePlayPause,

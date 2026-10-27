@@ -136,6 +136,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _playbackFailed = MutableStateFlow(false)
     val playbackFailed: StateFlow<Boolean> = _playbackFailed.asStateFlow()
 
+    /**
+     * true = đang phát bằng WebView dự phòng.
+     *
+     * ExoPlayer là lựa chọn chính (mượt, có MediaSession, không quảng cáo). Nếu
+     * YouTube/CDN từ chối URL stream trên thiết bị này, app tự chuyển sang
+     * [com.example.ui.player.FallbackEmbedPlayer] để video vẫn xem được.
+     */
+    private val _useFallbackPlayer = MutableStateFlow(false)
+    val useFallbackPlayer: StateFlow<Boolean> = _useFallbackPlayer.asStateFlow()
+
+    /** Chi tiết lỗi phát gần nhất (mã lỗi ExoPlayer hoặc bước trích xuất). */
+    private val _playbackFailureDetail = MutableStateFlow<String?>(null)
+    val playbackFailureDetail: StateFlow<String?> = _playbackFailureDetail.asStateFlow()
+
     /** Danh sách video liên quan THẬT của video đang phát (từ NewPipe Extractor). */
     private val _relatedVideos = MutableStateFlow<List<VideoItem>>(emptyList())
     val relatedVideos: StateFlow<List<VideoItem>> = _relatedVideos.asStateFlow()
@@ -181,9 +195,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             playbackEngine.failed.collect { failed ->
                 if (failed) {
-                    _playbackFailed.value = true
-                    _playerState.update { it.copy(isPlaying = false, isBuffering = false) }
+                    // ExoPlayer đã thử hết link phát -> dùng WebView để vẫn xem được
+                    // video, thay vì dừng ở màn hình lỗi.
+                    enterFallbackPlayback()
                 }
+            }
+        }
+
+        viewModelScope.launch {
+            playbackEngine.failureDetail.collect { detail ->
+                if (!detail.isNullOrBlank()) _playbackFailureDetail.value = detail
             }
         }
 
@@ -368,6 +389,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         stoppedBySleepTimer = false
         _playbackPlan.value = null
         _playbackFailed.value = false
+        _useFallbackPlayer.value = false
+        _playbackFailureDetail.value = null
         if (_playerState.value.currentVideo?.id != video.id) {
             _relatedVideos.value = emptyList()
         }
@@ -425,9 +448,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (_playerState.value.currentVideo?.id != video.id) return@launch
 
             if (data?.plan == null) {
-                _playbackFailed.value = true
-                _playerState.update { it.copy(isPlaying = false, isBuffering = false) }
                 _relatedVideos.value = data?.related.orEmpty()
+                _playbackFailureDetail.value = "Không trích xuất được link phát (NewPipe)"
+                // Không có link phát vẫn xem được bằng WebView dự phòng.
+                enterFallbackPlayback()
                 return@launch
             }
 
@@ -464,6 +488,51 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _playerState.value.currentVideo?.let { playVideo(it) }
     }
 
+    /**
+     * Chuyển sang trình phát WebView dự phòng.
+     *
+     * Dừng ExoPlayer (nếu đang dở) và tắt ticker để tiến độ không bị ghi đè bằng 0
+     * trong lúc WebView tự báo tiến độ của nó.
+     */
+    private fun enterFallbackPlayback() {
+        playbackEngine.pause()
+        tickerJob?.cancel()
+        tickerJob = null
+        _playbackPlan.value = null
+        _playbackFailed.value = false
+        _useFallbackPlayer.value = true
+        _playerState.update { it.copy(isPlaying = false, isBuffering = false) }
+    }
+
+    /** WebView dự phòng báo trạng thái phát/tạm dừng. */
+    fun onFallbackPlayingChanged(playing: Boolean) {
+        _playerState.update { it.copy(isPlaying = playing, isBuffering = false) }
+    }
+
+    /** WebView dự phòng báo tiến độ (giây) — dùng cho thanh tiến độ + lịch sử xem. */
+    fun onFallbackProgress(currentSeconds: Float, durationSeconds: Float) {
+        _position.value = PlaybackPosition(
+            currentSeconds = currentSeconds.coerceAtLeast(0f),
+            durationSeconds = durationSeconds.coerceAtLeast(0f)
+        )
+
+        val video = _playerState.value.currentVideo ?: return
+        val now = System.currentTimeMillis()
+        if (currentSeconds > 5f && now - lastHistorySaveAt > 5_000L) {
+            lastHistorySaveAt = now
+            viewModelScope.launch {
+                videoDao.updateWatchHistory(video.id, now, currentSeconds.toLong())
+            }
+        }
+    }
+
+    /** WebView dự phòng cũng thất bại -> mới hiện màn hình lỗi. */
+    fun onFallbackFailed() {
+        _useFallbackPlayer.value = false
+        _playbackFailed.value = true
+        _playerState.update { it.copy(isPlaying = false, isBuffering = false) }
+    }
+
     fun closePlayer() {
         playbackResolveJob?.cancel()
         tickerJob?.cancel()
@@ -485,6 +554,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         PlaybackService.stop(appContext)
         _playbackPlan.value = null
         _playbackFailed.value = false
+        _useFallbackPlayer.value = false
+        _playbackFailureDetail.value = null
         _relatedVideos.value = emptyList()
         _position.value = PlaybackPosition()
         _playerState.update {

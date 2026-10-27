@@ -1,7 +1,10 @@
+@file:OptIn(androidx.media3.common.util.UnstableApi::class)
+
 package com.example.player
 
 import android.content.Context
 import android.net.Uri
+import android.util.Log
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -10,7 +13,9 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionParameters
+import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import com.example.data.model.PlaybackPlan
 import com.example.data.model.PlaybackSource
 import com.example.data.model.VideoItem
@@ -28,12 +33,28 @@ import kotlinx.coroutines.flow.asStateFlow
  *  - chuyển tab / xoay màn hình không làm gián đoạn phát;
  *  - `PlaybackService` có thể bọc cùng player để hiện notification và phát nền.
  *
- * Engine cũng tự thử ứng viên stream kế tiếp (DASH → HLS → progressive) khi lỗi,
- * và báo [failed] khi hết ứng viên để UI hiện nút "Thử lại".
+ * Engine cũng tự thử ứng viên stream kế tiếp (progressive → HLS → DASH với video
+ * thường, live thì ngược lại) khi lỗi, và báo [failed] khi hết ứng viên để UI
+ * chuyển sang trình phát dự phòng hoặc hiện nút "Thử lại".
  */
 class PlaybackEngine(context: Context) {
 
+    /**
+     * Nguồn HTTP cho stream YouTube.
+     *
+     * - Gửi User-Agent giống trình duyệt: một số CDN của YouTube trả 403 với UA
+     *   mặc định của ExoPlayer trên một số thiết bị/nhà mạng.
+     * - Cho phép chuyển hướng chéo giao thức (https -> http) vì googlevideo có
+     *   lúc chuyển hướng như vậy.
+     */
+    private val httpDataSourceFactory = DefaultHttpDataSource.Factory()
+        .setUserAgent(USER_AGENT)
+        .setAllowCrossProtocolRedirects(true)
+        .setConnectTimeoutMs(15_000)
+        .setReadTimeoutMs(20_000)
+
     val player: ExoPlayer = ExoPlayer.Builder(context.applicationContext)
+        .setMediaSourceFactory(DefaultMediaSourceFactory(httpDataSourceFactory))
         .setAudioAttributes(
             AudioAttributes.Builder()
                 .setUsage(C.USAGE_MEDIA)
@@ -57,6 +78,13 @@ class PlaybackEngine(context: Context) {
 
     private val _failed = MutableStateFlow(false)
     val failed: StateFlow<Boolean> = _failed.asStateFlow()
+
+    /**
+     * Mô tả ngắn gọn lỗi phát gần nhất (mã lỗi + nguyên nhân + loại stream).
+     * Hiện trên màn hình lỗi để người dùng báo lại chính xác nguyên nhân.
+     */
+    private val _failureDetail = MutableStateFlow<String?>(null)
+    val failureDetail: StateFlow<String?> = _failureDetail.asStateFlow()
 
     /** Gọi khi video kết thúc (để ViewModel quyết định tự phát tiếp). */
     var onEnded: (() -> Unit)? = null
@@ -84,6 +112,7 @@ class PlaybackEngine(context: Context) {
         }
 
         override fun onPlayerError(error: PlaybackException) {
+            Log.e(TAG, "Không phát được ${candidates.getOrNull(candidateIndex)?.mimeType}", error)
             // Ứng viên hiện tại lỗi -> thử ứng viên kế tiếp, giữ vị trí đang xem.
             if (candidateIndex + 1 < candidates.size) {
                 candidateIndex += 1
@@ -95,8 +124,22 @@ class PlaybackEngine(context: Context) {
                 loadCandidate(autoPlay = true, startPositionMs = resumeMs)
             } else {
                 player.pause()
+                _failureDetail.value = describe(error)
                 _failed.value = true
             }
+        }
+    }
+
+    /** "ERROR_CODE_IO_BAD_HTTP_STATUS • HTTP 403 • application/x-mpegURL" */
+    private fun describe(error: PlaybackException): String {
+        val mime = candidates.getOrNull(candidateIndex)?.mimeType
+        val cause = generateSequence(error.cause) { it.cause }
+            .mapNotNull { it.message?.takeIf { message -> message.isNotBlank() } }
+            .firstOrNull()
+        return buildString {
+            append(error.errorCodeName)
+            cause?.let { append(" • ").append(it.take(120)) }
+            mime?.let { append(" • ").append(it) }
         }
     }
 
@@ -118,8 +161,10 @@ class PlaybackEngine(context: Context) {
         candidateIndex = 0
         this.startPositionMs = startPositionMs
         _failed.value = false
+        _failureDetail.value = null
 
         if (candidates.isEmpty()) {
+            _failureDetail.value = "Danh sách link phát rỗng"
             _failed.value = true
             return
         }
@@ -203,6 +248,7 @@ class PlaybackEngine(context: Context) {
         startPositionMs = 0L
         currentVideo = null
         _failed.value = false
+        _failureDetail.value = null
     }
 
     fun release() {
@@ -215,6 +261,15 @@ class PlaybackEngine(context: Context) {
     fun durationMs(): Long = player.duration.takeIf { it > 0L } ?: 0L
 
     fun bufferedPositionMs(): Long = player.bufferedPosition.coerceAtLeast(0L)
+
+    private companion object {
+        const val TAG = "PlaybackEngine"
+
+        /** UA trình duyệt: tránh việc CDN YouTube trả 403 với UA mặc định của ExoPlayer. */
+        const val USER_AGENT =
+            "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) " +
+                "Chrome/124.0.0.0 Mobile Safari/537.36"
+    }
 }
 
 /**

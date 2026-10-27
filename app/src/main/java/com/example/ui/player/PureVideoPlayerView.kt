@@ -95,6 +95,11 @@ fun PureVideoPlayerView(
     onEnterPiP: () -> Unit,
     onNext: () -> Unit,
     onRetry: () -> Unit,
+    fallbackActive: Boolean,
+    fallbackFailureDetail: String?,
+    onFallbackPlayingChanged: (Boolean) -> Unit,
+    onFallbackProgress: (Float, Float) -> Unit,
+    onFallbackFailed: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val video = playerState.currentVideo
@@ -124,6 +129,26 @@ fun PureVideoPlayerView(
                 indication = null
             ) { isControlsVisible = !isControlsVisible }
     ) {
+        if (fallbackActive) {
+            // ------------------------------------------------------------------
+            // Dự phòng: WebView nhúng YouTube (khi URL stream bị từ chối / lỗi codec).
+            // Điều khiển phát dùng thanh của YouTube, chỉ giữ nút đóng + nhãn.
+            // ------------------------------------------------------------------
+            FallbackEmbedPlayer(
+                videoId = video?.id.orEmpty(),
+                autoPlay = true,
+                onPlayingChanged = onFallbackPlayingChanged,
+                onProgress = onFallbackProgress,
+                onFailed = onFallbackFailed,
+                modifier = Modifier.fillMaxSize()
+            )
+            FallbackPlayerOverlay(
+                title = video?.title.orEmpty(),
+                onClose = onClose,
+                modifier = Modifier.align(Alignment.TopCenter)
+            )
+        } else {
+
         // ------------------------------------------------------------------
         // Surface: gắn player dùng chung. Không release ở đây.
         // ------------------------------------------------------------------
@@ -144,7 +169,7 @@ fun PureVideoPlayerView(
         )
 
         if (playbackFailed) {
-            PlaybackError(onRetry = onRetry)
+            PlaybackError(onRetry = onRetry, detail = fallbackFailureDetail)
         }
 
         // ------------------------------------------------------------------
@@ -457,11 +482,12 @@ fun PureVideoPlayerView(
                 }
             }
         }
+        }
     }
 }
 
 @Composable
-private fun PlaybackError(onRetry: () -> Unit) {
+private fun PlaybackError(onRetry: () -> Unit, detail: String?) {
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -480,10 +506,18 @@ private fun PlaybackError(onRetry: () -> Unit) {
                 fontWeight = FontWeight.Bold
             )
             Text(
-                text = "Kiểm tra kết nối mạng rồi bấm thử lại",
+                text = "Đã thử cả trình phát chính và dự phòng. Kiểm tra kết nối mạng rồi bấm thử lại.",
                 color = TextSecondary,
                 fontSize = 13.sp
             )
+            if (!detail.isNullOrBlank()) {
+                Text(
+                    text = "Chi tiết: $detail",
+                    color = TextSecondary,
+                    fontSize = 10.sp,
+                    modifier = Modifier.padding(top = 2.dp)
+                )
+            }
             Button(
                 onClick = onRetry,
                 colors = ButtonDefaults.buttonColors(containerColor = CrimsonPrimary)
