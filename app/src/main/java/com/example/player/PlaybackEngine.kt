@@ -91,7 +91,7 @@ class PlaybackEngine(context: Context) {
                     startPositionMs,
                     player.currentPosition.coerceAtLeast(0L)
                 )
-                this.startPositionMs = resumeMs
+                this@PlaybackEngine.startPositionMs = resumeMs
                 loadCandidate(autoPlay = true, startPositionMs = resumeMs)
             } else {
                 player.pause()

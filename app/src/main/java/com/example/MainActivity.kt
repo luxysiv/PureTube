@@ -22,6 +22,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -373,7 +374,7 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun NavItem(
+    private fun RowScope.NavItem(
         selected: Boolean,
         filledIcon: ImageVector,
         outlinedIcon: ImageVector,
