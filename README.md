@@ -34,7 +34,7 @@ PureTube lấy dữ liệu công khai từ YouTube thông qua [NewPipe Extractor
 - Toàn bộ giao diện được thiết kế lại theo bố cục ứng dụng YouTube: thanh logo và hành động trên cùng, dải chip danh mục, feed thumbnail tràn viền, thẻ video kèm avatar kênh, mini player phẳng với vạch tiến độ đỏ.
 - Bảng màu cố định giống YouTube — nền trắng/đen, chữ đen/trắng, điểm nhấn đỏ `#FF0000`, liên kết xanh (`#065FD4` ở nền sáng, `#3EA6FF` ở nền tối). Không dùng Material You động để giao diện luôn đồng nhất.
 - Tự theo chế độ Sáng/Tối của hệ thống, không có công tắc giao diện riêng.
-- Thanh điều hướng dưới gồm **Trang chủ · Shorts · + · Đăng ký · Bạn**; tab Shorts cuộn dọc kiểu YouTube Shorts, tab Đăng ký dùng video đã lưu làm nguồn feed.
+- Thanh điều hướng dưới gồm **Trang chủ · + · Đăng ký · Bạn**; tab Đăng ký dùng video đã lưu làm nguồn feed.
 - Trang tìm kiếm toàn màn hình với ô tìm bo tròn, mic, gợi ý, lịch sử và bộ lọc sắp xếp.
 - Trang "Bạn" có hồ sơ, chip bộ sưu tập (Lịch sử / Đã thích / Xem sau) và danh sách nhóm theo ngày; Cài đặt mở từ biểu tượng bánh răng.
 - Ba lớp kích thước cửa sổ:
@@ -128,7 +128,7 @@ MainActivity (Compose UI, PiP, immersive)
 ## Giới hạn đã biết
 
 - Chưa hỗ trợ Cast, tải video ngoại tuyến và trang kênh đầy đủ.
-- Tab Shorts hiện duyệt video dạng cuộn dọc từ feed (chưa phát riêng nguồn Shorts); tab Đăng ký dùng video đã lưu làm nguồn feed vì ứng dụng không có tài khoản YouTube.
+- Tab Đăng ký dùng video đã lưu làm nguồn feed vì ứng dụng không có tài khoản YouTube.
 - Playlist/queue đầy đủ và phân trang feed chưa có; feed được trộn từ một số truy vấn.
 - Việc trích xuất phụ thuộc vào NewPipe Extractor; khi YouTube thay đổi giao thức, một số video có thể cần bản cập nhật extractor.
 

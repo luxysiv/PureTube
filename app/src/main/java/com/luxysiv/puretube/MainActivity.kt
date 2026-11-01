@@ -20,7 +20,6 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -44,7 +43,6 @@ import com.luxysiv.puretube.ui.screens.HomeScreen
 import com.luxysiv.puretube.ui.screens.LibraryScreen
 import com.luxysiv.puretube.ui.screens.SearchScreen
 import com.luxysiv.puretube.ui.screens.SettingsScreen
-import com.luxysiv.puretube.ui.screens.ShortsScreen
 import com.luxysiv.puretube.ui.screens.SubscriptionsScreen
 import com.luxysiv.puretube.ui.theme.MyApplicationTheme
 
@@ -165,16 +163,10 @@ class MainActivity : ComponentActivity() {
                             onNext = { viewModel.playNextVideo(force = true) },
                             onClosePlayer = viewModel::closePlayer
                         ) { innerPadding ->
-                            // Shorts vẽ nền đen tràn viền (kể cả vùng status bar) giống YouTube.
-                            val contentPadding = if (currentTab == AppTab.SHORTS) {
-                                PaddingValues(bottom = innerPadding.calculateBottomPadding())
-                            } else {
-                                innerPadding
-                            }
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .padding(contentPadding)
+                                    .padding(innerPadding)
                             ) {
                                 when (currentTab) {
                                     AppTab.HOME -> HomeScreen(
@@ -192,21 +184,9 @@ class MainActivity : ComponentActivity() {
                                         },
                                         onSearchClick = { viewModel.selectTab(AppTab.SEARCH) },
                                         onYouClick = { viewModel.selectTab(AppTab.LIBRARY) },
-                                        onOpenShorts = { viewModel.selectTab(AppTab.SHORTS) },
                                         onToggleFavorite = viewModel::toggleFavorite,
                                         onToggleWatchLater = viewModel::toggleWatchLater,
                                         onRefresh = { viewModel.refreshFeed() }
-                                    )
-
-                                    AppTab.SHORTS -> ShortsScreen(
-                                        videos = trendingVideos,
-                                        favoriteIds = favoriteIds,
-                                        onVideoClick = { video ->
-                                            viewModel.playVideo(video)
-                                            isPlayerExpanded = true
-                                        },
-                                        onToggleFavorite = viewModel::toggleFavorite,
-                                        onSearchClick = { viewModel.selectTab(AppTab.SEARCH) }
                                     )
 
                                     AppTab.SUBSCRIPTIONS -> SubscriptionsScreen(

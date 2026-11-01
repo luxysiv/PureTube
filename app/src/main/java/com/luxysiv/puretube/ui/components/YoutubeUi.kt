@@ -22,11 +22,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -118,37 +115,6 @@ fun ChannelAvatar(
             fontWeight = FontWeight.Medium,
             fontSize = (size.value * 0.42f).sp
         )
-    }
-}
-
-/** Biểu tượng Shorts: hình chữ nhật bo tròn kèm tam giác phát. */
-@Composable
-fun ShortsGlyph(
-    modifier: Modifier = Modifier,
-    size: Dp = 24.dp,
-    filled: Boolean = false
-) {
-    val color = LocalContentColor.current
-    Canvas(modifier = modifier.size(size)) {
-        val w = this.size.width
-        val h = this.size.height
-        val stroke = this.size.minDimension * 0.075f
-        val inset = stroke
-        val corner = this.size.minDimension * 0.3f
-        drawRoundRect(
-            color = color,
-            topLeft = Offset(inset, inset),
-            size = Size(w - inset * 2, h - inset * 2),
-            cornerRadius = CornerRadius(corner, corner),
-            style = Stroke(width = stroke)
-        )
-        val path = Path().apply {
-            moveTo(w * 0.44f, h * 0.34f)
-            lineTo(w * 0.44f, h * 0.66f)
-            lineTo(w * 0.68f, h * 0.5f)
-            close()
-        }
-        drawPath(path = path, color = color)
     }
 }
 

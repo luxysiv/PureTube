@@ -39,7 +39,6 @@ import kotlinx.coroutines.launch
 
 enum class AppTab {
     HOME,
-    SHORTS,
     SUBSCRIPTIONS,
     LIBRARY,
     SEARCH,

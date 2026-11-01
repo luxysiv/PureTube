@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -47,18 +46,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
-import coil.request.ImageRequest
 import com.luxysiv.puretube.data.database.VideoEntity
 import com.luxysiv.puretube.data.model.VideoCategory
 import com.luxysiv.puretube.data.model.VideoItem
@@ -69,7 +62,6 @@ import com.luxysiv.puretube.ui.adaptive.rememberWindowWidthDp
 import com.luxysiv.puretube.ui.adaptive.videoGridColumnsForWidth
 import com.luxysiv.puretube.ui.components.BrandMark
 import com.luxysiv.puretube.ui.components.ChannelAvatar
-import com.luxysiv.puretube.ui.components.ShortsGlyph
 import com.luxysiv.puretube.ui.components.VideoCard
 import com.luxysiv.puretube.ui.components.YouTubeChip
 import com.luxysiv.puretube.ui.components.YouTubeIconButton
@@ -95,7 +87,6 @@ fun HomeScreen(
     favoriteIds: Set<String> = emptySet(),
     watchLaterIds: Set<String> = emptySet(),
     onYouClick: () -> Unit = {},
-    onOpenShorts: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
@@ -123,10 +114,6 @@ fun HomeScreen(
             onSearchClick = onSearchClick,
             onYouClick = onYouClick
         )
-
-        val shorts = remember(trendingVideos) {
-            trendingVideos.filter { it.duration.isNotBlank() }.take(8)
-        }
 
         LazyVerticalGrid(
             columns = GridCells.Fixed(columns),
@@ -189,7 +176,7 @@ fun HomeScreen(
                 }
 
                 else -> {
-                    trendingVideos.forEachIndexed { index, video ->
+                    trendingVideos.forEach { video ->
                         item(key = "video_${video.id}") {
                             VideoCard(
                                 video = video,
@@ -200,21 +187,6 @@ fun HomeScreen(
                                 isWatchLater = watchLaterIds.contains(video.id),
                                 progressFraction = progressFor(video)
                             )
-                        }
-
-                        if (index == 1 && selectedCategory == VideoCategory.ALL &&
-                            shorts.size >= 3
-                        ) {
-                            item(
-                                key = "shorts_shelf",
-                                span = { GridItemSpan(maxLineSpan) }
-                            ) {
-                                ShortsShelf(
-                                    videos = shorts,
-                                    onOpenShorts = onOpenShorts,
-                                    onVideoClick = onVideoClick
-                                )
-                            }
                         }
                     }
                 }
@@ -317,105 +289,6 @@ private fun OfflineBanner(onRetry: () -> Unit) {
                 style = MaterialTheme.typography.labelLarge
             )
         }
-    }
-}
-
-@Composable
-private fun ShortsShelf(
-    videos: List<VideoItem>,
-    onOpenShorts: () -> Unit,
-    onVideoClick: (VideoItem) -> Unit
-) {
-    val colors = MaterialTheme.colorScheme
-    Column {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(onClick = onOpenShorts),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier.size(24.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                androidx.compose.runtime.CompositionLocalProvider(
-                    androidx.compose.material3.LocalContentColor provides YouTubeRed
-                ) {
-                    ShortsGlyph(size = 22.dp)
-                }
-            }
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = "Shorts",
-                color = colors.onSurface,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold
-            )
-        }
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            items(count = videos.size, key = { index -> "short_${videos[index].id}" }) { index ->
-                ShortsShelfCard(
-                    video = videos[index],
-                    onClick = { onVideoClick(videos[index]) }
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun ShortsShelfCard(
-    video: VideoItem,
-    onClick: () -> Unit
-) {
-    val context = LocalContext.current
-
-    Box(
-        modifier = Modifier
-            .width(154.dp)
-            .height(240.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-            .clickable(onClick = onClick)
-    ) {
-        AsyncImage(
-            model = ImageRequest.Builder(context)
-                .data(video.thumbnailUrl)
-                .crossfade(true)
-                .build(),
-            contentDescription = video.title,
-            modifier = Modifier.fillMaxSize(),
-            contentScale = ContentScale.Crop
-        )
-
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            Color.Transparent,
-                            Color.Transparent,
-                            Color(0xCC000000)
-                        )
-                    )
-                )
-        )
-
-        Text(
-            text = video.title,
-            color = Color.White,
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Medium,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(10.dp)
-        )
     }
 }
 

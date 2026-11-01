@@ -78,13 +78,6 @@ private val navDestinations = listOf(
         testTag = "nav_home"
     ),
     NavDestination(
-        tab = AppTab.SHORTS,
-        label = "Shorts",
-        filledIcon = null,
-        outlinedIcon = null,
-        testTag = "nav_shorts"
-    ),
-    NavDestination(
         tab = AppTab.SUBSCRIPTIONS,
         label = "Đăng ký",
         filledIcon = null,
@@ -103,7 +96,6 @@ private val navDestinations = listOf(
 @Composable
 private fun NavIcon(tab: AppTab, selected: Boolean) {
     when (tab) {
-        AppTab.SHORTS -> ShortsGlyph(size = 24.dp, filled = selected)
         AppTab.SUBSCRIPTIONS -> {
             Icon(
                 imageVector = if (selected) {
@@ -133,7 +125,7 @@ private fun NavIcon(tab: AppTab, selected: Boolean) {
 
 /**
  * Khung ứng dụng kiểu YouTube:
- * - Điện thoại: thanh điều hướng dưới gồm Trang chủ, Shorts, +, Đăng ký, Bạn.
+ * - Điện thoại: thanh điều hướng dưới gồm Trang chủ, +, Đăng ký, Bạn.
  * - Tablet: rail/drawer bên trái, mini player vẫn nằm dưới cùng.
  */
 @Composable
