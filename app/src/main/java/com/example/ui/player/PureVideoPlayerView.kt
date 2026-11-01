@@ -37,6 +37,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
@@ -64,8 +65,6 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.example.player.PlaybackPosition
 import com.example.player.PurePlayerState
-import com.example.ui.theme.CrimsonPrimary
-import com.example.ui.theme.TextSecondary
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 
@@ -101,6 +100,7 @@ fun PureVideoPlayerView(
     modifier: Modifier = Modifier
 ) {
     val video = playerState.currentVideo
+    val colorScheme = MaterialTheme.colorScheme
     val position by positionFlow.collectAsStateWithLifecycle()
     var isControlsVisible by remember { mutableStateOf(true) }
     var speedMenuExpanded by remember { mutableStateOf(false) }
@@ -366,12 +366,12 @@ fun PureVideoPlayerView(
                                 modifier = Modifier
                                     .size(8.dp)
                                     .clip(CircleShape)
-                                    .background(CrimsonPrimary)
+                                    .background(colorScheme.primary)
                             )
                             Spacer(modifier = Modifier.size(6.dp))
                             Text(
                                 text = "TRỰC TIẾP",
-                                color = CrimsonPrimary,
+                                color = colorScheme.primary,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -390,8 +390,8 @@ fun PureVideoPlayerView(
                                 isSeeking = false
                             },
                             colors = SliderDefaults.colors(
-                                thumbColor = CrimsonPrimary,
-                                activeTrackColor = CrimsonPrimary,
+                                thumbColor = colorScheme.primary,
+                                activeTrackColor = colorScheme.primary,
                                 inactiveTrackColor = Color.White.copy(alpha = 0.3f)
                             ),
                             modifier = Modifier
@@ -489,6 +489,7 @@ fun PureVideoPlayerView(
 
 @Composable
 private fun PlaybackError(onRetry: () -> Unit, detail: String?) {
+    val colorScheme = MaterialTheme.colorScheme
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -508,20 +509,23 @@ private fun PlaybackError(onRetry: () -> Unit, detail: String?) {
             )
             Text(
                 text = "Kiểm tra kết nối mạng rồi bấm thử lại.",
-                color = TextSecondary,
+                color = Color.White.copy(alpha = 0.7f),
                 fontSize = 13.sp
             )
             if (!detail.isNullOrBlank()) {
                 Text(
                     text = "Chi tiết: $detail",
-                    color = TextSecondary,
+                    color = Color.White.copy(alpha = 0.55f),
                     fontSize = 10.sp,
                     modifier = Modifier.padding(top = 2.dp)
                 )
             }
             Button(
                 onClick = onRetry,
-                colors = ButtonDefaults.buttonColors(containerColor = CrimsonPrimary)
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = colorScheme.primary,
+                    contentColor = colorScheme.onPrimary
+                )
             ) {
                 Text("Thử lại", fontWeight = FontWeight.Bold)
             }

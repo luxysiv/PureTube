@@ -4,9 +4,11 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,12 +17,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteSweep
@@ -28,7 +33,6 @@ import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.HighQuality
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PictureInPictureAlt
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Settings
@@ -36,13 +40,12 @@ import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -53,23 +56,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.BuildConfig
+import com.example.ui.adaptive.WindowWidthClass
+import com.example.ui.adaptive.rememberWindowWidthClass
+import com.example.ui.components.BrandLogo
 import com.example.ui.player.SleepTimerDialog
-import com.example.ui.theme.CrimsonPrimary
-import com.example.ui.theme.PureBlack
-import com.example.ui.theme.SurfaceBorder
-import com.example.ui.theme.SurfaceCard
-import com.example.ui.theme.TextMuted
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
 
 private const val GITHUB_URL = "https://github.com/luxysiv/PureTube"
 private const val LICENSE_URL = "https://www.gnu.org/licenses/gpl-3.0.html"
@@ -98,6 +97,10 @@ fun SettingsScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val colorScheme = MaterialTheme.colorScheme
+    val widthClass = rememberWindowWidthClass()
+    val columns = if (widthClass == WindowWidthClass.Expanded) 2 else 1
+    val horizontalPadding = if (widthClass == WindowWidthClass.Compact) 16.dp else 24.dp
 
     var showSleepTimerDialog by remember { mutableStateOf(false) }
     var showQualityDialog by remember { mutableStateOf(false) }
@@ -185,81 +188,88 @@ fun SettingsScreen(
         )
     }
 
-    Column(
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(columns),
         modifier = modifier
             .fillMaxSize()
-            .background(PureBlack)
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+            .background(colorScheme.background),
+        contentPadding = PaddingValues(
+            start = horizontalPadding,
+            end = horizontalPadding,
+            top = if (widthClass == WindowWidthClass.Compact) 12.dp else 20.dp,
+            bottom = 40.dp
+        ),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
+        item(
+            key = "settings_header",
+            span = { GridItemSpan(maxLineSpan) }
         ) {
-            Icon(
-                imageVector = Icons.Default.Settings,
-                contentDescription = null,
-                tint = CrimsonPrimary,
-                modifier = Modifier.size(26.dp)
-            )
-            Spacer(modifier = Modifier.width(10.dp))
-            Text(
-                text = "Cài đặt",
-                color = TextPrimary,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Bold
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(colorScheme.primaryContainer),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Settings,
+                        contentDescription = null,
+                        tint = colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(26.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Column {
+                    Text(
+                        text = "Cài đặt",
+                        color = colorScheme.onSurface,
+                        style = MaterialTheme.typography.headlineMedium
+                    )
+                    Text(
+                        text = "Tùy chỉnh trải nghiệm xem của bạn",
+                        color = colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
         }
 
         // Thông tin ứng dụng
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(containerColor = SurfaceCard)
+        item(
+            key = "settings_app_card",
+            span = { GridItemSpan(maxLineSpan) }
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(
-                        Brush.linearGradient(
-                            listOf(Color(0xFF1A1B24), Color(0xFF181B24))
-                        )
-                    )
-                    .padding(18.dp)
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(28.dp),
+                color = colorScheme.surfaceContainerHigh
             ) {
-                Column {
+                Column(modifier = Modifier.padding(20.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(42.dp)
-                                .clip(CircleShape)
-                                .background(CrimsonPrimary.copy(alpha = 0.2f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.PlayArrow,
-                                contentDescription = null,
-                                tint = CrimsonPrimary,
-                                modifier = Modifier.size(24.dp)
-                            )
-                        }
+                        BrandLogo(size = 46.dp)
                         Spacer(modifier = Modifier.width(12.dp))
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "PureTube",
-                                color = TextPrimary,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 16.sp
+                                color = colorScheme.onSurface,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
                             )
                             Text(
                                 text = "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
-                                color = TextSecondary,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold
+                                color = colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.labelMedium
                             )
                         }
                     }
@@ -268,220 +278,266 @@ fun SettingsScreen(
 
                     Text(
                         text = "Trình phát YouTube gọn nhẹ, không quảng cáo, tôn trọng quyền riêng tư. Toàn bộ dữ liệu xem được lưu trên thiết bị.",
-                        color = TextSecondary,
-                        fontSize = 12.5.sp,
-                        lineHeight = 17.sp
+                        color = colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodyMedium
                     )
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        InfoPill("Không quảng cáo")
+                        InfoPill("Mã nguồn mở")
+                        InfoPill("Dữ liệu cục bộ")
+                    }
                 }
             }
         }
 
-        Text(
-            text = "PHÁT VIDEO",
-            color = TextMuted,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Bold
-        )
-
-        SettingToggleItem(
-            icon = Icons.Default.Headphones,
-            title = "Phát trong nền",
-            description = "Tiếp tục nghe khi chuyển ứng dụng hoặc tắt màn hình",
-            checked = isBackgroundPlayEnabled,
-            onCheckedChange = { onToggleBackgroundPlay() },
-            testTag = "setting_background_play_switch"
-        )
-
-        SettingToggleItem(
-            icon = Icons.Default.SkipNext,
-            title = "Tự phát video kế tiếp",
-            description = "Khi video kết thúc, tự động phát video liên quan đầu tiên",
-            checked = isAutoNextEnabled,
-            onCheckedChange = { onToggleAutoNext() },
-            testTag = "setting_auto_next_switch"
-        )
-
-        SettingToggleItem(
-            icon = Icons.Default.PictureInPictureAlt,
-            title = "Tự chuyển hình trong hình",
-            description = "Thu nhỏ vào cửa sổ nổi khi bạn rời ứng dụng lúc đang phát",
-            checked = isAutoPiPEnabled,
-            onCheckedChange = { onToggleAutoPiP() },
-            testTag = "setting_auto_pip_switch"
-        )
-
-        SettingToggleItem(
-            icon = Icons.Default.Restore,
-            title = "Tiếp tục xem từ vị trí đã dừng",
-            description = "Tự tua đến chỗ đang xem dở khi mở lại video",
-            checked = isResumeEnabled,
-            onCheckedChange = { onToggleResume() },
-            testTag = "setting_resume_switch"
-        )
-
-        SettingToggleItem(
-            icon = Icons.Default.Block,
-            title = "Bỏ qua đoạn tài trợ",
-            description = "Tự tua qua quảng cáo/tài trợ nhờ dữ liệu cộng đồng SponsorBlock (chỉ video có người đánh dấu)",
-            checked = isSponsorBlockEnabled,
-            onCheckedChange = { onToggleSponsorBlock() },
-            testTag = "setting_sponsor_block_switch"
-        )
-
-        SettingClickableItem(
-            icon = Icons.Default.HighQuality,
-            title = "Chất lượng video",
-            description = "Giới hạn độ phân giải tối đa của trình phát",
-            valueText = qualityLabel,
-            onClick = { showQualityDialog = true }
-        )
-
-        SettingClickableItem(
-            icon = Icons.Default.PlayCircle,
-            title = "Tốc độ phát",
-            description = "Tăng/giảm tốc độ phát video",
-            valueText = "${formatSpeed(playbackSpeed)}x",
-            onClick = { showSpeedDialog = true }
-        )
-
-        SettingClickableItem(
-            icon = Icons.Default.Timer,
-            title = "Hẹn giờ tắt",
-            description = if (sleepTimerMinutes > 0) {
-                "Đang hẹn giờ: $sleepTimerMinutes phút"
-            } else {
-                "Tự dừng phát sau một khoảng thời gian"
-            },
-            valueText = if (sleepTimerMinutes > 0) "${sleepTimerMinutes}p" else "Tắt",
-            onClick = { showSleepTimerDialog = true }
-        )
-
-        Text(
-            text = "DỮ LIỆU & LỊCH SỬ",
-            color = TextMuted,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Bold
-        )
-
-        SettingClickableItem(
-            icon = Icons.Default.Delete,
-            title = "Xóa lịch sử xem",
-            description = "Dọn dẹp video đã xem và tiến độ trên thiết bị",
-            valueText = "Xóa",
-            onClick = { showClearHistoryDialog = true }
-        )
-
-        SettingClickableItem(
-            icon = Icons.Default.DeleteSweep,
-            title = "Xóa lịch sử tìm kiếm",
-            description = "Xóa các từ khóa đã tìm gần đây",
-            valueText = "Xóa",
-            onClick = { showClearSearchDialog = true }
-        )
-
-        Text(
-            text = "VỀ PURETUBE",
-            color = TextMuted,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Bold
-        )
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = SurfaceCard)
+        item(
+            key = "settings_section_playback",
+            span = { GridItemSpan(maxLineSpan) }
         ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Default.Info,
-                        contentDescription = null,
-                        tint = CrimsonPrimary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
+            SettingsSectionTitle("PHÁT VIDEO")
+        }
+
+        item(key = "setting_background") {
+            SettingToggleItem(
+                icon = Icons.Default.Headphones,
+                title = "Phát trong nền",
+                description = "Tiếp tục nghe khi chuyển ứng dụng hoặc tắt màn hình",
+                checked = isBackgroundPlayEnabled,
+                onCheckedChange = { onToggleBackgroundPlay() },
+                testTag = "setting_background_play_switch"
+            )
+        }
+
+        item(key = "setting_auto_next") {
+            SettingToggleItem(
+                icon = Icons.Default.SkipNext,
+                title = "Tự phát video kế tiếp",
+                description = "Khi video kết thúc, tự động phát video liên quan đầu tiên",
+                checked = isAutoNextEnabled,
+                onCheckedChange = { onToggleAutoNext() },
+                testTag = "setting_auto_next_switch"
+            )
+        }
+
+        item(key = "setting_pip") {
+            SettingToggleItem(
+                icon = Icons.Default.PictureInPictureAlt,
+                title = "Tự chuyển hình trong hình",
+                description = "Thu nhỏ vào cửa sổ nổi khi bạn rời ứng dụng lúc đang phát",
+                checked = isAutoPiPEnabled,
+                onCheckedChange = { onToggleAutoPiP() },
+                testTag = "setting_auto_pip_switch"
+            )
+        }
+
+        item(key = "setting_resume") {
+            SettingToggleItem(
+                icon = Icons.Default.Restore,
+                title = "Tiếp tục xem từ vị trí đã dừng",
+                description = "Tự tua đến chỗ đang xem dở khi mở lại video",
+                checked = isResumeEnabled,
+                onCheckedChange = { onToggleResume() },
+                testTag = "setting_resume_switch"
+            )
+        }
+
+        item(key = "setting_sponsorblock") {
+            SettingToggleItem(
+                icon = Icons.Default.Block,
+                title = "Bỏ qua đoạn tài trợ",
+                description = "Tự tua qua quảng cáo/tài trợ nhờ dữ liệu cộng đồng SponsorBlock (chỉ video có người đánh dấu)",
+                checked = isSponsorBlockEnabled,
+                onCheckedChange = { onToggleSponsorBlock() },
+                testTag = "setting_sponsor_block_switch"
+            )
+        }
+
+        item(key = "setting_quality") {
+            SettingClickableItem(
+                icon = Icons.Default.HighQuality,
+                title = "Chất lượng video",
+                description = "Giới hạn độ phân giải tối đa của trình phát",
+                valueText = qualityLabel,
+                onClick = { showQualityDialog = true }
+            )
+        }
+
+        item(key = "setting_speed") {
+            SettingClickableItem(
+                icon = Icons.Default.PlayCircle,
+                title = "Tốc độ phát",
+                description = "Tăng/giảm tốc độ phát video",
+                valueText = "${formatSpeed(playbackSpeed)}x",
+                onClick = { showSpeedDialog = true }
+            )
+        }
+
+        item(key = "setting_sleep_timer") {
+            SettingClickableItem(
+                icon = Icons.Default.Timer,
+                title = "Hẹn giờ tắt",
+                description = if (sleepTimerMinutes > 0) {
+                    "Đang hẹn giờ: $sleepTimerMinutes phút"
+                } else {
+                    "Tự dừng phát sau một khoảng thời gian"
+                },
+                valueText = if (sleepTimerMinutes > 0) "${sleepTimerMinutes}p" else "Tắt",
+                onClick = { showSleepTimerDialog = true }
+            )
+        }
+
+        item(
+            key = "settings_section_data",
+            span = { GridItemSpan(maxLineSpan) }
+        ) {
+            SettingsSectionTitle("DỮ LIỆU & LỊCH SỬ")
+        }
+
+        item(key = "setting_clear_history") {
+            SettingClickableItem(
+                icon = Icons.Default.Delete,
+                title = "Xóa lịch sử xem",
+                description = "Dọn dẹp video đã xem và tiến độ trên thiết bị",
+                valueText = "Xóa",
+                onClick = { showClearHistoryDialog = true }
+            )
+        }
+
+        item(key = "setting_clear_search") {
+            SettingClickableItem(
+                icon = Icons.Default.DeleteSweep,
+                title = "Xóa lịch sử tìm kiếm",
+                description = "Xóa các từ khóa đã tìm gần đây",
+                valueText = "Xóa",
+                onClick = { showClearSearchDialog = true }
+            )
+        }
+
+        item(
+            key = "settings_section_about",
+            span = { GridItemSpan(maxLineSpan) }
+        ) {
+            SettingsSectionTitle("VỀ PURETUBE")
+        }
+
+        item(
+            key = "settings_about_card",
+            span = { GridItemSpan(maxLineSpan) }
+        ) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp),
+                color = colorScheme.surfaceContainerLow
+            ) {
+                Column(modifier = Modifier.padding(20.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Default.Info,
+                            contentDescription = null,
+                            tint = colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "PureTube Android v${BuildConfig.VERSION_NAME}",
+                            color = colorScheme.onSurface,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
                     Text(
-                        text = "PureTube Android v${BuildConfig.VERSION_NAME}",
-                        color = TextPrimary,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 15.sp
+                        text = "Phát video bằng luồng trực tiếp từ YouTube qua NewPipe Extractor. Dự án mã nguồn mở theo giấy phép GPL-3.0.",
+                        color = colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodyMedium
                     )
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = "Phát video bằng luồng trực tiếp từ YouTube qua NewPipe Extractor. Dự án mã nguồn mở theo giấy phép GPL-3.0.",
-                    color = TextSecondary,
-                    fontSize = 12.sp,
-                    lineHeight = 17.sp
-                )
 
-                Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(16.dp))
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedActionButton(
-                        icon = Icons.Default.Code,
-                        label = "Mã nguồn",
-                        onClick = { openUrl(GITHUB_URL) },
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedActionButton(
-                        icon = Icons.Default.Info,
-                        label = "Giấy phép GPL-3.0",
-                        onClick = { openUrl(LICENSE_URL) },
-                        modifier = Modifier.weight(1f)
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { openUrl(GITHUB_URL) },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Code,
+                                contentDescription = null,
+                                modifier = Modifier.size(17.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Mã nguồn", maxLines = 1)
+                        }
+                        OutlinedButton(
+                            onClick = { openUrl(LICENSE_URL) },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Info,
+                                contentDescription = null,
+                                modifier = Modifier.size(17.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("GPL-3.0", maxLines = 1)
+                        }
+                    }
                 }
             }
         }
 
-        Text(
-            text = "NewPipe Extractor © Team NewPipe, giấy phép GPL-3.0. PureTube không liên kết với YouTube.",
-            color = TextMuted,
-            fontSize = 10.5.sp,
-            lineHeight = 14.sp
-        )
-
-        Spacer(modifier = Modifier.height(80.dp))
+        item(
+            key = "settings_disclaimer",
+            span = { GridItemSpan(maxLineSpan) }
+        ) {
+            Text(
+                text = "NewPipe Extractor © Team NewPipe, giấy phép GPL-3.0. PureTube không liên kết với YouTube.",
+                color = colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                style = MaterialTheme.typography.labelSmall,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 8.dp)
+            )
+        }
     }
 }
 
 @Composable
-private fun OutlinedActionButton(
-    icon: ImageVector,
-    label: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
+private fun InfoPill(text: String) {
+    val colorScheme = MaterialTheme.colorScheme
     Surface(
-        modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick),
-        color = SurfaceBorder.copy(alpha = 0.4f),
-        shape = RoundedCornerShape(10.dp)
+        color = colorScheme.secondaryContainer,
+        shape = CircleShape
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = TextSecondary,
-                modifier = Modifier.size(16.dp)
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text = label,
-                color = TextPrimary,
-                fontSize = 11.5.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-        }
+        Text(
+            text = text,
+            color = colorScheme.onSecondaryContainer,
+            style = MaterialTheme.typography.labelMedium,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+        )
     }
+}
+
+@Composable
+private fun SettingsSectionTitle(text: String) {
+    Text(
+        text = text,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.labelMedium,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = 1.sp,
+        modifier = Modifier.padding(top = 14.dp, bottom = 2.dp)
+    )
 }
 
 @Composable
@@ -493,40 +549,73 @@ private fun <T> ChoiceDialog(
     onSelect: (T) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val colorScheme = MaterialTheme.colorScheme
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title, color = TextPrimary, fontWeight = FontWeight.Bold) },
+        shape = RoundedCornerShape(28.dp),
+        containerColor = colorScheme.surfaceContainerHigh,
+        title = {
+            Text(
+                text = title,
+                color = colorScheme.onSurface,
+                style = MaterialTheme.typography.titleMedium
+            )
+        },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(subtitle, color = TextSecondary, fontSize = 12.5.sp)
-                Spacer(modifier = Modifier.height(4.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = subtitle,
+                    color = colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall
+                )
+                Spacer(modifier = Modifier.height(6.dp))
                 options.forEach { (label, value) ->
                     val selected = label == selectedLabel
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(RoundedCornerShape(16.dp))
                             .clickable { onSelect(value) },
-                        color = if (selected) CrimsonPrimary else SurfaceCard,
-                        shape = RoundedCornerShape(10.dp)
+                        color = if (selected) {
+                            colorScheme.secondaryContainer
+                        } else {
+                            Color.Transparent
+                        },
+                        shape = RoundedCornerShape(16.dp)
                     ) {
-                        Text(
-                            text = label,
-                            color = if (selected) Color.White else TextPrimary,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                            fontSize = 14.sp,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp)
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(
+                                selected = selected,
+                                onClick = null
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = label,
+                                color = if (selected) {
+                                    colorScheme.onSecondaryContainer
+                                } else {
+                                    colorScheme.onSurface
+                                },
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = if (selected) {
+                                    FontWeight.SemiBold
+                                } else {
+                                    FontWeight.Normal
+                                }
+                            )
+                        }
                     }
                 }
             }
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("Đóng", color = CrimsonPrimary)
+                Text("Đóng", color = colorScheme.primary)
             }
-        },
-        containerColor = SurfaceCard
+        }
     )
 }
 
@@ -538,24 +627,35 @@ private fun ConfirmDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val colorScheme = MaterialTheme.colorScheme
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title, color = TextPrimary, fontWeight = FontWeight.Bold) },
-        text = { Text(message, color = TextSecondary) },
+        shape = RoundedCornerShape(28.dp),
+        containerColor = colorScheme.surfaceContainerHigh,
+        title = {
+            Text(
+                text = title,
+                color = colorScheme.onSurface,
+                style = MaterialTheme.typography.titleMedium
+            )
+        },
+        text = {
+            Text(
+                text = message,
+                color = colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyMedium
+            )
+        },
         confirmButton = {
-            Button(
-                onClick = onConfirm,
-                colors = ButtonDefaults.buttonColors(containerColor = CrimsonPrimary)
-            ) {
+            Button(onClick = onConfirm) {
                 Text(confirmLabel)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Hủy", color = TextSecondary)
+                Text("Hủy", color = colorScheme.onSurfaceVariant)
             }
-        },
-        containerColor = SurfaceCard
+        }
     )
 }
 
@@ -571,63 +671,18 @@ fun SettingToggleItem(
     onCheckedChange: (Boolean) -> Unit,
     testTag: String = ""
 ) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        color = SurfaceCard,
-        shape = RoundedCornerShape(14.dp)
+    SettingRow(
+        icon = icon,
+        title = title,
+        description = description,
+        active = checked,
+        onClick = { onCheckedChange(!checked) }
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(CircleShape)
-                    .background(SurfaceBorder),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = TextPrimary,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-
-            Spacer(modifier = Modifier.width(12.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    color = TextPrimary,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 14.sp
-                )
-                Text(
-                    text = description,
-                    color = TextSecondary,
-                    fontSize = 11.5.sp,
-                    lineHeight = 15.sp
-                )
-            }
-
-            Spacer(modifier = Modifier.width(8.dp))
-
-            Switch(
-                checked = checked,
-                onCheckedChange = onCheckedChange,
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = Color.White,
-                    checkedTrackColor = CrimsonPrimary,
-                    uncheckedThumbColor = TextMuted,
-                    uncheckedTrackColor = SurfaceBorder
-                ),
-                modifier = Modifier.testTag(testTag)
-            )
-        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            modifier = Modifier.testTag(testTag)
+        )
     }
 }
 
@@ -639,13 +694,46 @@ fun SettingClickableItem(
     valueText: String,
     onClick: () -> Unit
 ) {
+    val colorScheme = MaterialTheme.colorScheme
+    SettingRow(
+        icon = icon,
+        title = title,
+        description = description,
+        active = false,
+        onClick = onClick
+    ) {
+        Text(
+            text = valueText,
+            color = colorScheme.primary,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold
+        )
+        Icon(
+            imageVector = Icons.Default.ChevronRight,
+            contentDescription = null,
+            tint = colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp)
+        )
+    }
+}
+
+@Composable
+private fun SettingRow(
+    icon: ImageVector,
+    title: String,
+    description: String,
+    active: Boolean,
+    onClick: () -> Unit,
+    trailing: @Composable () -> Unit
+) {
+    val colorScheme = MaterialTheme.colorScheme
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(22.dp))
             .clickable(onClick = onClick),
-        color = SurfaceCard,
-        shape = RoundedCornerShape(14.dp)
+        color = colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(22.dp)
     ) {
         Row(
             modifier = Modifier
@@ -655,16 +743,26 @@ fun SettingClickableItem(
         ) {
             Box(
                 modifier = Modifier
-                    .size(38.dp)
-                    .clip(CircleShape)
-                    .background(SurfaceBorder),
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(
+                        if (active) {
+                            colorScheme.primaryContainer
+                        } else {
+                            colorScheme.surfaceContainerHighest
+                        }
+                    ),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = TextPrimary,
-                    modifier = Modifier.size(20.dp)
+                    tint = if (active) {
+                        colorScheme.onPrimaryContainer
+                    } else {
+                        colorScheme.onSurfaceVariant
+                    },
+                    modifier = Modifier.size(21.dp)
                 )
             }
 
@@ -673,26 +771,20 @@ fun SettingClickableItem(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
-                    color = TextPrimary,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 14.sp
+                    color = colorScheme.onSurface,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold
                 )
                 Text(
                     text = description,
-                    color = TextSecondary,
-                    fontSize = 11.5.sp,
-                    lineHeight = 15.sp
+                    color = colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall
                 )
             }
 
             Spacer(modifier = Modifier.width(8.dp))
 
-            Text(
-                text = valueText,
-                color = CrimsonPrimary,
-                fontWeight = FontWeight.Bold,
-                fontSize = 12.sp
-            )
+            trailing()
         }
     }
 }

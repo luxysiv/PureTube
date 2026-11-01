@@ -14,8 +14,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -28,9 +30,9 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Tab
@@ -53,19 +55,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.data.database.VideoEntity
 import com.example.data.model.VideoItem
 import com.example.data.model.parseDurationSeconds
+import com.example.ui.adaptive.WindowWidthClass
+import com.example.ui.adaptive.rememberWindowWidthClass
+import com.example.ui.adaptive.rememberWindowWidthDp
+import com.example.ui.adaptive.videoGridColumnsForWidth
 import com.example.ui.components.VideoCard
-import com.example.ui.theme.CrimsonPrimary
-import com.example.ui.theme.PureBlack
-import com.example.ui.theme.SurfaceBorder
-import com.example.ui.theme.SurfaceCard
-import com.example.ui.theme.TextMuted
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
@@ -82,6 +81,13 @@ fun LibraryScreen(
     onRemoveHistory: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colorScheme = MaterialTheme.colorScheme
+    val widthClass = rememberWindowWidthClass()
+    val widthDp = rememberWindowWidthDp()
+    val isCompact = widthClass == WindowWidthClass.Compact
+    val columns = videoGridColumnsForWidth(widthDp)
+    val horizontalPadding = if (isCompact) 16.dp else 24.dp
+
     var selectedTabIndex by rememberSaveable { mutableIntStateOf(0) }
     var showClearHistoryDialog by remember { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -112,79 +118,99 @@ fun LibraryScreen(
 
     // Nhóm theo ngày thêm vào / xem gần nhất, giống YouTube.
     val grouped = remember(filtered, selectedTabIndex) {
-        filtered
-            .groupBy { entity ->
-                val timestamp = when (selectedTabIndex) {
-                    0 -> entity.favoriteAddedAt
-                    1 -> entity.lastWatchedTimestamp
-                    else -> entity.watchLaterAddedAt
-                }
-                dayLabel(timestamp)
+        filtered.groupBy { entity ->
+            val timestamp = when (selectedTabIndex) {
+                0 -> entity.favoriteAddedAt
+                1 -> entity.lastWatchedTimestamp
+                else -> entity.watchLaterAddedAt
             }
+            dayLabel(timestamp)
+        }
     }
 
     if (showClearHistoryDialog) {
         AlertDialog(
             onDismissRequest = { showClearHistoryDialog = false },
+            shape = RoundedCornerShape(28.dp),
+            containerColor = colorScheme.surfaceContainerHigh,
             title = {
                 Text(
-                    "Xóa toàn bộ lịch sử xem?",
-                    color = TextPrimary,
-                    fontWeight = FontWeight.Bold
+                    text = "Xóa toàn bộ lịch sử xem?",
+                    color = colorScheme.onSurface,
+                    style = MaterialTheme.typography.titleMedium
                 )
             },
             text = {
                 Text(
-                    "Lịch sử và tiến độ xem sẽ bị xóa. Video trong Yêu thích / Xem sau vẫn được giữ.",
-                    color = TextSecondary
+                    text = "Lịch sử và tiến độ xem sẽ bị xóa. Video trong Yêu thích / Xem sau vẫn được giữ.",
+                    color = colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodyMedium
                 )
             },
             confirmButton = {
-                Button(
-                    onClick = {
-                        onClearHistory()
-                        showClearHistoryDialog = false
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = CrimsonPrimary)
-                ) {
+                Button(onClick = {
+                    onClearHistory()
+                    showClearHistoryDialog = false
+                }) {
                     Text("Xóa hết")
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showClearHistoryDialog = false }) {
-                    Text("Hủy", color = TextSecondary)
+                    Text("Hủy", color = colorScheme.onSurfaceVariant)
                 }
-            },
-            containerColor = SurfaceCard
+            }
         )
     }
 
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(PureBlack)
+            .background(colorScheme.background)
     ) {
         // Header
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 8.dp),
+                .padding(
+                    start = horizontalPadding,
+                    end = if (isCompact) 8.dp else horizontalPadding,
+                    top = if (isCompact) 12.dp else 20.dp,
+                    bottom = 8.dp
+                ),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
-                imageVector = Icons.Default.VideoLibrary,
-                contentDescription = null,
-                tint = CrimsonPrimary,
-                modifier = Modifier.size(25.dp)
-            )
-            Spacer(modifier = Modifier.width(10.dp))
-            Text(
-                text = "Thư viện",
-                color = TextPrimary,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.weight(1f)
-            )
+            Box(
+                modifier = Modifier
+                    .size(if (isCompact) 40.dp else 48.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(colorScheme.primaryContainer),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.VideoLibrary,
+                    contentDescription = null,
+                    tint = colorScheme.onPrimaryContainer,
+                    modifier = Modifier.size(if (isCompact) 22.dp else 26.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Thư viện",
+                    color = colorScheme.onSurface,
+                    style = if (isCompact) {
+                        MaterialTheme.typography.headlineSmall
+                    } else {
+                        MaterialTheme.typography.headlineMedium
+                    }
+                )
+                Text(
+                    text = "${favorites.size + history.size + watchLater.size} video đã lưu trên thiết bị",
+                    color = colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
 
             if (selectedTabIndex == 1 && history.isNotEmpty()) {
                 IconButton(
@@ -194,98 +220,111 @@ fun LibraryScreen(
                     Icon(
                         imageVector = Icons.Default.DeleteSweep,
                         contentDescription = "Xóa lịch sử",
-                        tint = TextSecondary
+                        tint = colorScheme.onSurfaceVariant
                     )
                 }
             }
         }
 
-        // Tìm trong thư viện
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
+        // Tìm trong thư viện — căn giữa, giới hạn bề rộng trên màn hình lớn.
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 2.dp)
-                .testTag("library_search_field"),
-            placeholder = {
-                Text("Tìm trong thư viện", color = TextMuted, fontSize = 13.sp)
-            },
-            singleLine = true,
-            leadingIcon = {
-                Icon(
-                    imageVector = Icons.Default.Search,
-                    contentDescription = null,
-                    tint = TextMuted,
-                    modifier = Modifier.size(18.dp)
-                )
-            },
-            trailingIcon = {
-                if (query.isNotEmpty()) {
-                    IconButton(onClick = { query = "" }) {
-                        Icon(
-                            imageVector = Icons.Default.Clear,
-                            contentDescription = "Xóa",
-                            tint = TextSecondary,
-                            modifier = Modifier.size(18.dp)
-                        )
+                .padding(horizontal = horizontalPadding, vertical = 4.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                modifier = Modifier
+                    .widthIn(max = 720.dp)
+                    .fillMaxWidth()
+                    .testTag("library_search_field"),
+                placeholder = {
+                    Text(
+                        text = "Tìm trong thư viện",
+                        color = colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                },
+                singleLine = true,
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Default.Search,
+                        contentDescription = null,
+                        tint = colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(19.dp)
+                    )
+                },
+                trailingIcon = {
+                    if (query.isNotEmpty()) {
+                        IconButton(onClick = { query = "" }) {
+                            Icon(
+                                imageVector = Icons.Default.Clear,
+                                contentDescription = "Xóa",
+                                tint = colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
                     }
-                }
-            },
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = CrimsonPrimary,
-                unfocusedBorderColor = SurfaceBorder,
-                focusedTextColor = TextPrimary,
-                unfocusedTextColor = TextPrimary,
-                focusedContainerColor = SurfaceCard,
-                unfocusedContainerColor = SurfaceCard
-            ),
-            shape = RoundedCornerShape(14.dp)
-        )
+                },
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = Color.Transparent,
+                    unfocusedBorderColor = Color.Transparent,
+                    focusedContainerColor = colorScheme.surfaceContainerHigh,
+                    unfocusedContainerColor = colorScheme.surfaceContainerHigh,
+                    cursorColor = colorScheme.primary,
+                    focusedTextColor = colorScheme.onSurface,
+                    unfocusedTextColor = colorScheme.onSurface
+                ),
+                shape = RoundedCornerShape(28.dp)
+            )
+        }
 
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(10.dp))
 
         TabRow(
             selectedTabIndex = selectedTabIndex,
-            containerColor = SurfaceCard,
-            contentColor = CrimsonPrimary,
+            containerColor = Color.Transparent,
+            contentColor = colorScheme.primary,
             indicator = { tabPositions ->
                 TabRowDefaults.SecondaryIndicator(
                     modifier = Modifier.tabIndicatorOffset(tabPositions[selectedTabIndex]),
-                    color = CrimsonPrimary
+                    color = colorScheme.primary
                 )
             }
         ) {
             tabs.forEachIndexed { index, (title, count, icon) ->
+                val selected = selectedTabIndex == index
                 Tab(
-                    selected = selectedTabIndex == index,
+                    selected = selected,
                     onClick = { selectedTabIndex = index },
                     text = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
                                 imageVector = icon,
                                 contentDescription = null,
-                                modifier = Modifier.size(15.dp),
-                                tint = if (selectedTabIndex == index) {
-                                    CrimsonPrimary
+                                modifier = Modifier.size(16.dp),
+                                tint = if (selected) {
+                                    colorScheme.primary
                                 } else {
-                                    TextMuted
+                                    colorScheme.onSurfaceVariant
                                 }
                             )
                             Spacer(modifier = Modifier.width(5.dp))
                             Text(
                                 text = "$title ($count)",
-                                color = if (selectedTabIndex == index) {
-                                    TextPrimary
+                                color = if (selected) {
+                                    colorScheme.onSurface
                                 } else {
-                                    TextSecondary
+                                    colorScheme.onSurfaceVariant
                                 },
-                                fontWeight = if (selectedTabIndex == index) {
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = if (selected) {
                                     FontWeight.Bold
                                 } else {
-                                    FontWeight.Normal
-                                },
-                                fontSize = 12.sp
+                                    FontWeight.Medium
+                                }
                             )
                         }
                     }
@@ -313,27 +352,38 @@ fun LibraryScreen(
             )
 
             else -> {
-                LazyColumn(
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(columns),
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    contentPadding = PaddingValues(
+                        start = horizontalPadding,
+                        end = horizontalPadding,
+                        top = 12.dp,
+                        bottom = 32.dp
+                    ),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     grouped.forEach { (label, entities) ->
-                        item(key = "header_$label") {
+                        item(
+                            key = "header_$label",
+                            span = { GridItemSpan(maxLineSpan) }
+                        ) {
                             Text(
                                 text = label,
-                                color = TextSecondary,
-                                fontSize = 12.sp,
+                                color = colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(top = 6.dp, bottom = 2.dp)
+                                modifier = Modifier.padding(top = 8.dp, bottom = 2.dp)
                             )
                         }
 
-                        items(entities.size, key = { index ->
-                            "video_${entities[index].videoId}"
-                        }) { index ->
+                        items(
+                            count = entities.size,
+                            key = { index -> "video_${entities[index].videoId}" }
+                        ) { index ->
                             val entity = entities[index]
                             val videoItem = entity.toVideoItem()
                             val duration = parseDurationSeconds(entity.duration)
@@ -351,7 +401,7 @@ fun LibraryScreen(
                                 onToggleWatchLater = { onToggleWatchLater(videoItem) },
                                 isFavorite = entity.isFavorite,
                                 isWatchLater = entity.isWatchLater,
-                                compact = true,
+                                compact = isCompact,
                                 onRemove = if (selectedTabIndex == 1) {
                                     { onRemoveHistory(entity.videoId) }
                                 } else {
@@ -362,25 +412,22 @@ fun LibraryScreen(
                         }
                     }
 
-                    // Xóa từng video khỏi lịch sử nằm trong menu của thẻ;
-                    // nút xóa nhanh cho tab Lịch sử:
                     if (selectedTabIndex == 1) {
-                        item {
+                        item(
+                            key = "clear_history_action",
+                            span = { GridItemSpan(maxLineSpan) }
+                        ) {
                             TextButton(
                                 onClick = { showClearHistoryDialog = true },
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text(
-                                    "Xóa toàn bộ lịch sử xem",
-                                    color = CrimsonPrimary,
-                                    fontSize = 12.sp
+                                    text = "Xóa toàn bộ lịch sử xem",
+                                    color = colorScheme.primary,
+                                    style = MaterialTheme.typography.labelMedium
                                 )
                             }
                         }
-                    }
-
-                    item {
-                        Spacer(modifier = Modifier.height(80.dp))
                     }
                 }
             }
@@ -395,6 +442,7 @@ private fun LibraryEmptyState(
     subtitle: String,
     modifier: Modifier = Modifier
 ) {
+    val colorScheme = MaterialTheme.colorScheme
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -404,31 +452,31 @@ private fun LibraryEmptyState(
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Box(
                 modifier = Modifier
-                    .size(70.dp)
+                    .size(80.dp)
                     .clip(CircleShape)
-                    .background(SurfaceCard),
+                    .background(colorScheme.primaryContainer),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = TextMuted,
-                    modifier = Modifier.size(34.dp)
+                    tint = colorScheme.onPrimaryContainer,
+                    modifier = Modifier.size(36.dp)
                 )
             }
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(18.dp))
             Text(
                 text = title,
-                color = TextPrimary,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold
+                color = colorScheme.onSurface,
+                style = MaterialTheme.typography.titleMedium,
+                textAlign = TextAlign.Center
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = subtitle,
-                color = TextSecondary,
-                fontSize = 12.sp,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                color = colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyMedium,
+                textAlign = TextAlign.Center
             )
         }
     }

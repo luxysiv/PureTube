@@ -1,4 +1,4 @@
-name: Build Debug APK
+name: Build APKs
 
 on:
   push:
@@ -7,11 +7,18 @@ on:
     branches: [ "main", "master" ]
   workflow_dispatch: # Cho phép bấm nút "Run workflow" thủ công trên GitHub UI
 
+permissions:
+  contents: read
+
+concurrency:
+  group: build-apks-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
-    name: Build Android Debug APK
+    name: Build debug + release APKs
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
 
     steps:
       - name: Checkout Source Code
@@ -31,7 +38,7 @@ jobs:
           cmdline-tools-version: 11076708   # 12.0 — matches the runner's preinstalled tools
           packages: ''
           accept-android-sdk-licenses: true
-        
+
       # Chấp nhận toàn bộ License của Android SDK & Cài đặt chính xác Platform API 36
       - name: Accept Android SDK Licenses & Install Components
         run: |
@@ -69,11 +76,44 @@ jobs:
             touch .env.example
           fi
 
-      # Tự động tạo debug.keystore nếu repo chưa có (vì file này thường bị .gitignore)
-      - name: Generate Debug Keystore
+      # Giải mã keystore dùng chung cho debug và release từ GitHub Actions secrets.
+      # Nếu repo không có secrets (ví dụ PR từ fork), bước này bỏ qua và build debug
+      # bằng debug.keystore tạm; release sẽ được bỏ qua thay vì fail cả workflow.
+      - name: Decode shared signing keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$STORE_PASSWORD" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "Không có signing secrets — bỏ qua keystore dùng chung."
+            echo "HAS_SIGNING=false" >> "$GITHUB_ENV"
+            exit 0
+          fi
+
+          KEYSTORE_PATH="$RUNNER_TEMP/puretube-upload.jks"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          chmod 600 "$KEYSTORE_PATH"
+
+          keytool -list -keystore "$KEYSTORE_PATH" -storepass "$STORE_PASSWORD" > /dev/null
+
+          {
+            echo "HAS_SIGNING=true"
+            echo "KEYSTORE_PATH=$KEYSTORE_PATH"
+            echo "STORE_PASSWORD=$STORE_PASSWORD"
+            echo "KEY_PASSWORD=$KEY_PASSWORD"
+            echo "KEY_ALIAS=${KEY_ALIAS:-upload}"
+          } >> "$GITHUB_ENV"
+
+          echo "Đã nạp keystore ký dùng chung cho debug + release."
+
+      # Chỉ tạo debug.keystore khi không có signing secrets.
+      - name: Generate fallback debug keystore
+        if: env.HAS_SIGNING != 'true'
         run: |
           if [ ! -f debug.keystore ]; then
-            echo "Generating debug.keystore for APK signing..."
+            echo "Generating fallback debug.keystore..."
             keytool -genkey -v \
               -keystore debug.keystore \
               -storepass android \
@@ -87,14 +127,26 @@ jobs:
             echo "debug.keystore already exists."
           fi
 
-      # Biên dịch và build Debug APK
-      - name: Build Debug APK with Gradle
+      # Build debug; ký bằng keystore chung nếu có, ngược lại bằng debug.keystore.
+      - name: Build Debug APK
         run: ./gradlew assembleDebug --stacktrace --no-daemon
 
-      # Lưu trữ và xuất file APK lên GitHub Artifacts để tải về
-      - name: Upload Debug APK Artifact
+      # Release chỉ build khi có đủ signing secrets.
+      - name: Build Release APK
+        if: env.HAS_SIGNING == 'true'
+        run: ./gradlew assembleRelease --stacktrace --no-daemon
+
+      - name: Upload Debug APK
         uses: actions/upload-artifact@v4
         with:
           name: PureTube-debug-apk
           path: app/build/outputs/apk/debug/*.apk
+          retention-days: 14
+
+      - name: Upload Release APK
+        if: env.HAS_SIGNING == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: PureTube-release-apk
+          path: app/build/outputs/apk/release/*.apk
           retention-days: 14

@@ -22,27 +22,10 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.VideoLibrary
-import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.VideoLibrary
-import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -50,10 +33,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -61,19 +40,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.repository.YouTubeDataRepository
 import com.example.ui.AppTab
 import com.example.ui.MainViewModel
-import com.example.ui.components.MiniPlayerBar
+import com.example.ui.components.PureTubeScaffold
 import com.example.ui.player.PlayerDetailSheet
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.LibraryScreen
 import com.example.ui.screens.SearchScreen
 import com.example.ui.screens.SettingsScreen
-import com.example.ui.theme.CrimsonPrimary
 import com.example.ui.theme.MyApplicationTheme
-import com.example.ui.theme.PureBlack
-import com.example.ui.theme.SurfaceBorder
-import com.example.ui.theme.SurfaceCard
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
 
 class MainActivity : ComponentActivity() {
 
@@ -140,6 +113,7 @@ class MainActivity : ComponentActivity() {
                 )
 
                 val snackbarHostState = remember { SnackbarHostState() }
+                val backgroundColor = MaterialTheme.colorScheme.background
 
                 LaunchedEffect(message) {
                     val text = message ?: return@LaunchedEffect
@@ -166,71 +140,24 @@ class MainActivity : ComponentActivity() {
                     viewModel.selectTab(AppTab.HOME)
                 }
 
-                Box(modifier = Modifier.fillMaxSize().background(PureBlack)) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(backgroundColor)
+                ) {
                     if (!isInPiP) {
-                        Scaffold(
-                            modifier = Modifier.fillMaxSize(),
-                            containerColor = PureBlack,
-                            snackbarHost = { SnackbarHost(snackbarHostState) },
-                            bottomBar = {
-                                if (!playerState.isFullscreen && !isPlayerExpanded) {
-                                    Column(
-                                        modifier = Modifier
-                                            .background(PureBlack)
-                                    ) {
-                                        if (playerState.currentVideo != null) {
-                                            MiniPlayerBar(
-                                                playerState = playerState,
-                                                positionFlow = viewModel.position,
-                                                onExpand = { isPlayerExpanded = true },
-                                                onTogglePlayPause = viewModel::togglePlayPause,
-                                                onSeek = viewModel::seekTo,
-                                                onNext = { viewModel.playNextVideo(force = true) },
-                                                onClose = viewModel::closePlayer
-                                            )
-                                        }
-
-                                        NavigationBar(
-                                            containerColor = SurfaceCard,
-                                            contentColor = TextPrimary,
-                                            tonalElevation = 6.dp
-                                        ) {
-                                            NavItem(
-                                                selected = currentTab == AppTab.HOME,
-                                                filledIcon = Icons.Filled.Home,
-                                                outlinedIcon = Icons.Outlined.Home,
-                                                label = "Trang chủ",
-                                                testTag = "nav_home",
-                                                onClick = { viewModel.selectTab(AppTab.HOME) }
-                                            )
-                                            NavItem(
-                                                selected = currentTab == AppTab.SEARCH,
-                                                filledIcon = Icons.Filled.Search,
-                                                outlinedIcon = Icons.Outlined.Search,
-                                                label = "Tìm kiếm",
-                                                testTag = "nav_search",
-                                                onClick = { viewModel.selectTab(AppTab.SEARCH) }
-                                            )
-                                            NavItem(
-                                                selected = currentTab == AppTab.LIBRARY,
-                                                filledIcon = Icons.Filled.VideoLibrary,
-                                                outlinedIcon = Icons.Outlined.VideoLibrary,
-                                                label = "Thư viện",
-                                                testTag = "nav_library",
-                                                onClick = { viewModel.selectTab(AppTab.LIBRARY) }
-                                            )
-                                            NavItem(
-                                                selected = currentTab == AppTab.SETTINGS,
-                                                filledIcon = Icons.Filled.Settings,
-                                                outlinedIcon = Icons.Outlined.Settings,
-                                                label = "Cài đặt",
-                                                testTag = "nav_settings",
-                                                onClick = { viewModel.selectTab(AppTab.SETTINGS) }
-                                            )
-                                        }
-                                    }
-                                }
-                            }
+                        PureTubeScaffold(
+                            currentTab = currentTab,
+                            playerState = playerState,
+                            positionFlow = viewModel.position,
+                            snackbarHostState = snackbarHostState,
+                            showMiniPlayer = !isPlayerExpanded && !playerState.isFullscreen,
+                            onSelectTab = viewModel::selectTab,
+                            onExpandPlayer = { isPlayerExpanded = true },
+                            onTogglePlayPause = viewModel::togglePlayPause,
+                            onSeek = viewModel::seekTo,
+                            onNext = { viewModel.playNextVideo(force = true) },
+                            onClosePlayer = viewModel::closePlayer
                         ) { innerPadding ->
                             Box(
                                 modifier = Modifier
@@ -259,8 +186,6 @@ class MainActivity : ComponentActivity() {
                                             viewModel.pasteFromClipboard(text)
                                             when {
                                                 isVideoLink -> isPlayerExpanded = true
-                                                // Nội dung không phải link: chuyển sang tab
-                                                // Tìm kiếm để thấy ngay kết quả.
                                                 value.isNotEmpty() ->
                                                     viewModel.selectTab(AppTab.SEARCH)
                                             }
@@ -387,36 +312,6 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-    }
-
-    @Composable
-    private fun RowScope.NavItem(
-        selected: Boolean,
-        filledIcon: ImageVector,
-        outlinedIcon: ImageVector,
-        label: String,
-        testTag: String,
-        onClick: () -> Unit
-    ) {
-        NavigationBarItem(
-            selected = selected,
-            onClick = onClick,
-            icon = {
-                Icon(
-                    imageVector = if (selected) filledIcon else outlinedIcon,
-                    contentDescription = label
-                )
-            },
-            label = { Text(label, fontSize = 11.sp) },
-            colors = NavigationBarItemDefaults.colors(
-                selectedIconColor = CrimsonPrimary,
-                selectedTextColor = CrimsonPrimary,
-                indicatorColor = SurfaceBorder,
-                unselectedIconColor = TextSecondary,
-                unselectedTextColor = TextSecondary
-            ),
-            modifier = Modifier.testTag(testTag)
-        )
     }
 
     private fun requestNotificationPermission() {

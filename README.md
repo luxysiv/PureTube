@@ -30,28 +30,72 @@ PureTube lấy dữ liệu công khai từ YouTube thông qua [NewPipe Extractor
 - Lịch sử tìm kiếm lưu trên thiết bị, xoá từng từ khoá.
 - Mọi cài đặt (phát nền, tự phát tiếp, PiP, tốc độ, chất lượng, resume, SponsorBlock) được lưu qua các phiên.
 
+## Giao diện thích ứng & Material You
+
+- Giao diện Material You dùng màu động (dynamic color) trên Android 12+; máy cũ hơn dùng bảng màu đỏ thương hiệu dự phòng.
+- Tự theo chế độ Sáng/Tối của hệ thống, không có công tắc giao diện riêng.
+- Ba lớp kích thước cửa sổ:
+  - **Compact (< 600dp)**: thanh điều hướng dưới, mini player nằm ngay trên thanh điều hướng.
+  - **Medium (600–839dp)**: navigation rail bên trái, nội dung rộng hơn.
+  - **Expanded (>= 840dp)**: ngăn kéo điều hướng cố định bên trái, phù hợp tablet lớn và chế độ desktop.
+- Lưới video tự chọn 1–4 cột theo bề rộng; thẻ video, header và khoảng cách được tinh chỉnh cho từng lớp.
+- Trang xem video chuyển sang bố cục hai cột (trình phát + thông tin/đề xuất) trên tablet hoặc khi xoay ngang đủ rộng; điện thoại dọc giữ bố cục một cột.
+- Màn hình Cài đặt chia hai cột trên thiết bị Expanded và giữ một cột trên điện thoại.
+- Hỗ trợ đa nhiệm split-screen (`resizeableActivity`) và tự điều chỉnh khi bàn phím ảo mở.
+
 ## Yêu cầu
 
 - Android 7.0 (API 24) trở lên.
 - Kết nối mạng để tải feed, tìm kiếm và phát video.
-- Để build: JDK 21, Android SDK Platform 36, Gradle wrapper đi kèm.
+- Để build: JDK 21, Android SDK Platform 36.1 + Build-Tools 36.1.0, Gradle wrapper đi kèm.
 
 ## Build
 
 ```bash
 # APK debug
 ./gradlew assembleDebug
-# APK release (cần biến môi trường KEYSTORE_PATH, STORE_PASSWORD, KEY_PASSWORD)
+
+# APK release (cần keystore + biến môi trường bên dưới)
+export KEYSTORE_PATH=/duong/dan/puretube-upload.jks
+export STORE_PASSWORD=...
+export KEY_PASSWORD=...
+export KEY_ALIAS=upload
 ./gradlew assembleRelease
 ```
 
-APK debug nằm ở `app/build/outputs/apk/debug/`. GitHub Actions tự build APK debug cho mỗi lần push lên `main` và đính kèm artifact.
+- APK debug: nếu có `KEYSTORE_PATH`, dùng luôn keystore đó; nếu không, dùng `debug.keystore` ở thư mục gốc dự án.
+- APK release: bắt buộc `KEYSTORE_PATH`, `STORE_PASSWORD`, `KEY_PASSWORD`; `KEY_ALIAS` mặc định là `upload`.
+- Kết quả: `app/build/outputs/apk/debug/` và `app/build/outputs/apk/release/`.
 
 Chạy kiểm thử:
 
 ```bash
 ./gradlew testDebugUnitTest
 ```
+
+## Ký APK trên GitHub Actions
+
+Workflow `.github/workflows/build-apk.yml` dùng **cùng một keystore** cho cả debug và release. Thêm các secret sau vào repo (`Settings → Secrets and variables → Actions`):
+
+| Secret | Giá trị |
+| --- | --- |
+| `KEYSTORE_BASE64` | Nội dung file `.jks` mã hoá Base64 |
+| `STORE_PASSWORD` | Mật khẩu keystore |
+| `KEY_PASSWORD` | Mật khẩu của key |
+| `KEY_ALIAS` | Alias của key (thường là `upload`) |
+
+Có thể thêm nhanh bằng GitHub CLI:
+
+```bash
+base64 -w0 puretube-upload.jks | gh secret set KEYSTORE_BASE64 --repo luxysiv/PureTube
+gh secret set STORE_PASSWORD --repo luxysiv/PureTube
+gh secret set KEY_PASSWORD --repo luxysiv/PureTube
+printf 'upload' | gh secret set KEY_ALIAS --repo luxysiv/PureTube
+```
+
+Workflow build và đính kèm `PureTube-debug-apk` và `PureTube-release-apk`. Nếu repo không có đủ signing secrets (ví dụ PR từ fork), workflow chỉ build debug bằng `debug.keystore` tạm và bỏ qua release thay vì làm fail toàn bộ CI.
+
+> Không commit keystore hay mật khẩu vào repo. File `*.jks`, `*.keystore` đã nằm trong `.gitignore`.
 
 ## Kiến trúc
 

@@ -28,6 +28,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -48,18 +49,12 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.example.data.model.VideoItem
-import com.example.ui.theme.CrimsonPrimary
-import com.example.ui.theme.EmeraldShield
-import com.example.ui.theme.SurfaceBorder
-import com.example.ui.theme.TextMuted
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
 
 /**
- * Thẻ video kiểu YouTube: phẳng (không bọc card), thumbnail 16:9, tiêu đề +
- * metadata, menu "..." với nhãn Yêu thích / Xem sau đúng trạng thái.
+ * Thẻ video Material You: thumbnail bo tròn, metadata rõ ràng, menu "..." với
+ * nhãn Yêu thích / Xem sau đúng trạng thái.
  *
- * [compact] dùng cho kết quả tìm kiếm và danh sách liên quan (thumbnail bên trái).
+ * [compact] dùng cho danh sách dọc (thumbnail bên trái).
  * [progressFraction] > 0 vẽ thanh tiến độ đã xem dưới thumbnail.
  */
 @Composable
@@ -78,6 +73,7 @@ fun VideoCard(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val colorScheme = MaterialTheme.colorScheme
     var menuExpanded by remember { mutableStateOf(false) }
 
     val shareAction: () -> Unit = onShare ?: {
@@ -94,27 +90,32 @@ fun VideoCard(
             IconButton(
                 onClick = { menuExpanded = true },
                 modifier = Modifier
-                    .size(32.dp)
+                    .size(34.dp)
                     .testTag("video_menu_btn_${video.id}")
             ) {
                 Icon(
                     imageVector = Icons.Default.MoreVert,
                     contentDescription = "Tùy chọn",
-                    tint = TextMuted,
-                    modifier = Modifier.size(18.dp)
+                    tint = colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp)
                 )
             }
 
             DropdownMenu(
                 expanded = menuExpanded,
-                onDismissRequest = { menuExpanded = false }
+                onDismissRequest = { menuExpanded = false },
+                containerColor = colorScheme.surfaceContainerHigh
             ) {
                 if (onToggleFavorite != null) {
                     DropdownMenuItem(
                         text = {
                             Text(
-                                if (isFavorite) "Xóa khỏi Yêu thích" else "Lưu vào Yêu thích",
-                                color = TextPrimary
+                                text = if (isFavorite) {
+                                    "Xóa khỏi Yêu thích"
+                                } else {
+                                    "Lưu vào Yêu thích"
+                                },
+                                color = colorScheme.onSurface
                             )
                         },
                         leadingIcon = {
@@ -125,7 +126,7 @@ fun VideoCard(
                                     Icons.Default.FavoriteBorder
                                 },
                                 contentDescription = null,
-                                tint = CrimsonPrimary
+                                tint = colorScheme.primary
                             )
                         },
                         onClick = {
@@ -138,8 +139,12 @@ fun VideoCard(
                     DropdownMenuItem(
                         text = {
                             Text(
-                                if (isWatchLater) "Xóa khỏi Xem sau" else "Lưu vào Xem sau",
-                                color = TextPrimary
+                                text = if (isWatchLater) {
+                                    "Xóa khỏi Xem sau"
+                                } else {
+                                    "Lưu vào Xem sau"
+                                },
+                                color = colorScheme.onSurface
                             )
                         },
                         leadingIcon = {
@@ -150,7 +155,7 @@ fun VideoCard(
                                     Icons.Default.BookmarkBorder
                                 },
                                 contentDescription = null,
-                                tint = EmeraldShield
+                                tint = colorScheme.tertiary
                             )
                         },
                         onClick = {
@@ -160,12 +165,12 @@ fun VideoCard(
                     )
                 }
                 DropdownMenuItem(
-                    text = { Text("Chia sẻ video", color = TextPrimary) },
+                    text = { Text("Chia sẻ video", color = colorScheme.onSurface) },
                     leadingIcon = {
                         Icon(
                             imageVector = Icons.Default.Share,
                             contentDescription = null,
-                            tint = TextSecondary
+                            tint = colorScheme.onSurfaceVariant
                         )
                     },
                     onClick = {
@@ -175,12 +180,12 @@ fun VideoCard(
                 )
                 if (onRemove != null) {
                     DropdownMenuItem(
-                        text = { Text(removeLabel, color = TextPrimary) },
+                        text = { Text(removeLabel, color = colorScheme.onSurface) },
                         leadingIcon = {
                             Icon(
                                 imageVector = Icons.Default.DeleteOutline,
                                 contentDescription = null,
-                                tint = TextMuted
+                                tint = colorScheme.onSurfaceVariant
                             )
                         },
                         onClick = {
@@ -197,44 +202,43 @@ fun VideoCard(
         Row(
             modifier = modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp))
+                .clip(MaterialTheme.shapes.large)
                 .clickable(onClick = onClick)
                 .testTag("video_card_${video.id}")
-                .padding(vertical = 4.dp),
+                .padding(vertical = 6.dp),
             verticalAlignment = Alignment.Top
         ) {
             Thumbnail(
                 video = video,
                 progressFraction = progressFraction,
-                modifier = Modifier.width(148.dp)
+                modifier = Modifier.width(152.dp)
             )
 
-            Spacer(modifier = Modifier.width(10.dp))
+            Spacer(modifier = Modifier.width(12.dp))
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = video.title,
-                    color = TextPrimary,
-                    fontSize = 13.5.sp,
+                    color = colorScheme.onSurface,
+                    style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    lineHeight = 17.sp
+                    overflow = TextOverflow.Ellipsis
                 )
-                Spacer(modifier = Modifier.height(3.dp))
+                Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = listOf(video.channelTitle, video.viewCount)
                         .filter { it.isNotBlank() }
                         .joinToString(" • "),
-                    color = TextSecondary,
-                    fontSize = 11.sp,
+                    color = colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = video.publishedTime,
-                    color = TextMuted,
-                    fontSize = 11.sp,
+                    color = colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                    style = MaterialTheme.typography.labelSmall,
                     maxLines = 1
                 )
             }
@@ -245,6 +249,7 @@ fun VideoCard(
         Column(
             modifier = modifier
                 .fillMaxWidth()
+                .clip(MaterialTheme.shapes.large)
                 .clickable(onClick = onClick)
                 .testTag("video_card_${video.id}")
         ) {
@@ -257,19 +262,19 @@ fun VideoCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 8.dp),
+                    .padding(top = 10.dp),
                 verticalAlignment = Alignment.Top
             ) {
                 Box(
                     modifier = Modifier
-                        .size(34.dp)
+                        .size(36.dp)
                         .clip(CircleShape)
-                        .background(SurfaceBorder),
+                        .background(colorScheme.primaryContainer),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = video.channelTitle.firstOrNull()?.uppercase() ?: "Y",
-                        color = CrimsonPrimary,
+                        color = colorScheme.onPrimaryContainer,
                         fontWeight = FontWeight.Bold,
                         fontSize = 15.sp
                     )
@@ -280,20 +285,19 @@ fun VideoCard(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = video.title,
-                        color = TextPrimary,
-                        fontSize = 14.sp,
+                        color = colorScheme.onSurface,
+                        style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        lineHeight = 18.sp
+                        overflow = TextOverflow.Ellipsis
                     )
-                    Spacer(modifier = Modifier.height(3.dp))
+                    Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         text = listOf(video.channelTitle, video.viewCount, video.publishedTime)
                             .filter { it.isNotBlank() }
                             .joinToString(" • "),
-                        color = TextSecondary,
-                        fontSize = 11.5.sp,
+                        color = colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -312,11 +316,13 @@ private fun Thumbnail(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val colorScheme = MaterialTheme.colorScheme
+
     Box(
         modifier = modifier
             .aspectRatio(16f / 9f)
-            .clip(RoundedCornerShape(10.dp))
-            .background(Color.Black)
+            .clip(RoundedCornerShape(18.dp))
+            .background(colorScheme.surfaceVariant)
     ) {
         AsyncImage(
             model = ImageRequest.Builder(context)
@@ -334,17 +340,17 @@ private fun Thumbnail(
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(6.dp)
+                    .padding(8.dp)
                     .background(
-                        if (isLive) CrimsonPrimary else Color(0xDD000000),
-                        RoundedCornerShape(4.dp)
+                        color = if (isLive) colorScheme.primary else Color(0xCC000000),
+                        shape = RoundedCornerShape(6.dp)
                     )
-                    .padding(horizontal = 5.dp, vertical = 2.dp)
+                    .padding(horizontal = 6.dp, vertical = 3.dp)
             ) {
                 Text(
                     text = video.duration,
-                    color = Color.White,
-                    fontSize = 10.sp,
+                    color = if (isLive) colorScheme.onPrimary else Color.White,
+                    style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold
                 )
             }
@@ -356,13 +362,13 @@ private fun Thumbnail(
                     .align(Alignment.BottomStart)
                     .fillMaxWidth()
                     .height(3.dp)
-                    .background(Color(0x66FFFFFF))
+                    .background(Color.White.copy(alpha = 0.35f))
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth(progressFraction.coerceIn(0f, 1f))
                         .height(3.dp)
-                        .background(CrimsonPrimary)
+                        .background(colorScheme.primary)
                 )
             }
         }

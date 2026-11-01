@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -22,6 +21,7 @@ import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
@@ -41,17 +41,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.example.player.PlaybackPosition
 import com.example.player.PurePlayerState
-import com.example.ui.theme.CrimsonPrimary
-import com.example.ui.theme.SurfaceCardElevated
-import com.example.ui.theme.TextMuted
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
 import kotlinx.coroutines.flow.StateFlow
 
 /**
@@ -74,6 +68,7 @@ fun MiniPlayerBar(
     val video = playerState.currentVideo ?: return
     val position by positionFlow.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val colorScheme = MaterialTheme.colorScheme
 
     var isSeeking by remember { mutableStateOf(false) }
     var seekFraction by remember { mutableStateOf(0f) }
@@ -81,25 +76,26 @@ fun MiniPlayerBar(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 10.dp, vertical = 6.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .clip(RoundedCornerShape(22.dp))
             .testTag("mini_player_bar"),
-        color = SurfaceCardElevated,
-        shape = RoundedCornerShape(14.dp),
-        shadowElevation = 8.dp
+        color = colorScheme.surfaceContainerHigh,
+        shape = RoundedCornerShape(22.dp),
+        tonalElevation = 0.dp,
+        shadowElevation = 3.dp
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable(onClick = onExpand)
-                    .padding(start = 8.dp, top = 8.dp, end = 2.dp, bottom = 4.dp),
+                    .padding(start = 10.dp, top = 8.dp, end = 2.dp, bottom = 2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
                     modifier = Modifier
-                        .size(width = 66.dp, height = 42.dp)
-                        .clip(RoundedCornerShape(8.dp))
+                        .size(width = 68.dp, height = 44.dp)
+                        .clip(RoundedCornerShape(12.dp))
                         .background(Color.Black)
                 ) {
                     AsyncImage(
@@ -123,14 +119,14 @@ fun MiniPlayerBar(
                     }
                 }
 
-                Spacer(modifier = Modifier.width(10.dp))
+                Spacer(modifier = Modifier.width(12.dp))
 
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = video.title,
-                        color = TextPrimary,
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.Medium,
+                        color = colorScheme.onSurface,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -140,8 +136,8 @@ fun MiniPlayerBar(
                         } else {
                             video.channelTitle
                         },
-                        color = TextSecondary,
-                        fontSize = 10.5.sp,
+                        color = colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelSmall,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -150,7 +146,7 @@ fun MiniPlayerBar(
                 IconButton(
                     onClick = onTogglePlayPause,
                     modifier = Modifier
-                        .size(38.dp)
+                        .size(40.dp)
                         .testTag("mini_player_play_pause")
                 ) {
                     Icon(
@@ -160,21 +156,21 @@ fun MiniPlayerBar(
                             Icons.Default.PlayArrow
                         },
                         contentDescription = if (playerState.isPlaying) "Tạm dừng" else "Phát",
-                        tint = CrimsonPrimary,
-                        modifier = Modifier.size(26.dp)
+                        tint = colorScheme.primary,
+                        modifier = Modifier.size(28.dp)
                     )
                 }
 
                 IconButton(
                     onClick = onNext,
                     modifier = Modifier
-                        .size(36.dp)
+                        .size(38.dp)
                         .testTag("mini_player_next")
                 ) {
                     Icon(
                         imageVector = Icons.Default.SkipNext,
                         contentDescription = "Video tiếp theo",
-                        tint = TextPrimary,
+                        tint = colorScheme.onSurface,
                         modifier = Modifier.size(22.dp)
                     )
                 }
@@ -182,13 +178,13 @@ fun MiniPlayerBar(
                 IconButton(
                     onClick = onClose,
                     modifier = Modifier
-                        .size(34.dp)
+                        .size(36.dp)
                         .testTag("mini_player_close")
                 ) {
                     Icon(
                         imageVector = Icons.Default.Close,
                         contentDescription = "Đóng",
-                        tint = TextMuted,
+                        tint = colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -208,9 +204,9 @@ fun MiniPlayerBar(
                     isSeeking = false
                 },
                 colors = SliderDefaults.colors(
-                    thumbColor = CrimsonPrimary,
-                    activeTrackColor = CrimsonPrimary,
-                    inactiveTrackColor = Color(0x33FFFFFF)
+                    thumbColor = colorScheme.primary,
+                    activeTrackColor = colorScheme.primary,
+                    inactiveTrackColor = colorScheme.surfaceVariant
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
