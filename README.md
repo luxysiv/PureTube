@@ -8,7 +8,6 @@ PureTube lấy dữ liệu công khai từ YouTube thông qua [NewPipe Extractor
 
 ### Xem video
 - Tìm kiếm video, gợi ý từ khóa thật từ YouTube, tìm bằng giọng nói.
-- Dán liên kết YouTube / Shorts / youtu.be để phát ngay, hoặc mở link YouTube trực tiếp bằng PureTube (deep link).
 - Trình phát DASH/HLS/MP4 với tự động chuyển nguồn khi một nguồn lỗi.
 - Chọn chất lượng tối đa (Tự động, 1080p, 720p, 480p, 360p...), tốc độ phát 0.5x–2x.
 - Tua 10 giây bằng double-tap trái/phải (kiểu YouTube), double-tap giữa để phát/tạm dừng; kéo thanh tua, xem trực tiếp (live) có nhãn riêng.
@@ -100,7 +99,7 @@ Workflow build và đính kèm `PureTube-debug-apk` và `PureTube-release-apk`. 
 ## Kiến trúc
 
 ```
-MainActivity (Compose UI, PiP, deep link, immersive)
+MainActivity (Compose UI, PiP, immersive)
     └── MainViewModel (nguồn sự thật duy nhất: feed, tìm kiếm, thư viện, cài đặt)
             ├── YouTubeDataRepository
             │       ├── NewPipeDataSource       # trích xuất metadata + URL stream

@@ -1,0 +1,379 @@
+package com.luxysiv.puretube
+
+import android.Manifest
+import android.app.PictureInPictureParams
+import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.os.Build
+import android.os.Bundle
+import android.util.Rational
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.luxysiv.puretube.ui.AppTab
+import com.luxysiv.puretube.ui.MainViewModel
+import com.luxysiv.puretube.ui.components.PureTubeScaffold
+import com.luxysiv.puretube.ui.player.PlayerDetailSheet
+import com.luxysiv.puretube.ui.screens.HomeScreen
+import com.luxysiv.puretube.ui.screens.LibraryScreen
+import com.luxysiv.puretube.ui.screens.SearchScreen
+import com.luxysiv.puretube.ui.screens.SettingsScreen
+import com.luxysiv.puretube.ui.theme.MyApplicationTheme
+
+class MainActivity : ComponentActivity() {
+
+    private val viewModel: MainViewModel by viewModels()
+
+    private var isInPiP by mutableStateOf(false)
+    private var isPlayerExpanded by mutableStateOf(false)
+
+    /** Đã yêu cầu vào PiP nhưng callback trạng thái chưa kịp bắn. */
+    private var pipRequested = false
+
+    private val notificationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { /* Từ chối vẫn phát được, chỉ thiếu notification điều khiển */ }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+
+        requestNotificationPermission()
+
+        setContent {
+            MyApplicationTheme {
+                val currentTab by viewModel.currentTab.collectAsStateWithLifecycle()
+                val playerState by viewModel.playerState.collectAsStateWithLifecycle()
+                val playbackPlan by viewModel.playbackPlan.collectAsStateWithLifecycle()
+                val playbackFailed by viewModel.playbackFailed.collectAsStateWithLifecycle()
+                val playbackFailureDetail by viewModel.playbackFailureDetail
+                    .collectAsStateWithLifecycle()
+
+                // Giữ màn hình sáng khi đang xem video trong trình phát mở rộng/PiP.
+                LaunchedEffect(
+                    playerState.isPlaying,
+                    isPlayerExpanded,
+                    isInPiP,
+                    playerState.isFullscreen
+                ) {
+                    applyKeepScreenOn()
+                }
+                val relatedVideos by viewModel.relatedVideos.collectAsStateWithLifecycle()
+                val trendingVideos by viewModel.trendingVideos.collectAsStateWithLifecycle()
+                val selectedCategory by viewModel.selectedCategory.collectAsStateWithLifecycle()
+                val isLoadingFeed by viewModel.isLoadingFeed.collectAsStateWithLifecycle()
+                val isFeedOnline by viewModel.isFeedOnline.collectAsStateWithLifecycle()
+                val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
+                val searchResults by viewModel.searchResults.collectAsStateWithLifecycle()
+                val isSearching by viewModel.isSearching.collectAsStateWithLifecycle()
+                val isShowingResults by viewModel.isShowingResults.collectAsStateWithLifecycle()
+                val searchError by viewModel.searchError.collectAsStateWithLifecycle()
+                val searchSuggestions by viewModel.searchSuggestions.collectAsStateWithLifecycle()
+                val recentSearches by viewModel.recentSearches.collectAsStateWithLifecycle()
+                val popularSearches by viewModel.popularSearches.collectAsStateWithLifecycle()
+                val message by viewModel.message.collectAsStateWithLifecycle()
+
+                val favorites by viewModel.favorites.collectAsStateWithLifecycle(initialValue = emptyList())
+                val history by viewModel.history.collectAsStateWithLifecycle(initialValue = emptyList())
+                val watchLater by viewModel.watchLater.collectAsStateWithLifecycle(initialValue = emptyList())
+                val favoriteIds by viewModel.favoriteIds.collectAsStateWithLifecycle(
+                    initialValue = emptySet()
+                )
+                val watchLaterIds by viewModel.watchLaterIds.collectAsStateWithLifecycle(
+                    initialValue = emptySet()
+                )
+
+                val snackbarHostState = remember { SnackbarHostState() }
+                val backgroundColor = MaterialTheme.colorScheme.background
+
+                LaunchedEffect(message) {
+                    val text = message ?: return@LaunchedEffect
+                    snackbarHostState.showSnackbar(text)
+                    viewModel.consumeMessage()
+                }
+
+                // Thanh hệ thống + xoay ngang khi toàn màn hình
+                LaunchedEffect(playerState.isFullscreen) {
+                    val controller = WindowCompat.getInsetsController(window, window.decorView)
+                    if (playerState.isFullscreen) {
+                        controller.hide(WindowInsetsCompat.Type.systemBars())
+                        controller.systemBarsBehavior =
+                            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                    } else {
+                        controller.show(WindowInsetsCompat.Type.systemBars())
+                        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                    }
+                }
+
+                // Back: đóng trình phát mở rộng, hoặc quay về Trang chủ
+                BackHandler(enabled = !isPlayerExpanded && currentTab != AppTab.HOME) {
+                    viewModel.selectTab(AppTab.HOME)
+                }
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(backgroundColor)
+                ) {
+                    if (!isInPiP) {
+                        PureTubeScaffold(
+                            currentTab = currentTab,
+                            playerState = playerState,
+                            positionFlow = viewModel.position,
+                            snackbarHostState = snackbarHostState,
+                            showMiniPlayer = !isPlayerExpanded && !playerState.isFullscreen,
+                            onSelectTab = viewModel::selectTab,
+                            onExpandPlayer = { isPlayerExpanded = true },
+                            onTogglePlayPause = viewModel::togglePlayPause,
+                            onSeek = viewModel::seekTo,
+                            onNext = { viewModel.playNextVideo(force = true) },
+                            onClosePlayer = viewModel::closePlayer
+                        ) { innerPadding ->
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(innerPadding)
+                            ) {
+                                when (currentTab) {
+                                    AppTab.HOME -> HomeScreen(
+                                        trendingVideos = trendingVideos,
+                                        history = history,
+                                        selectedCategory = selectedCategory,
+                                        isLoading = isLoadingFeed,
+                                        isOnline = isFeedOnline,
+                                        favoriteIds = favoriteIds,
+                                        watchLaterIds = watchLaterIds,
+                                        onSelectCategory = viewModel::selectCategory,
+                                        onVideoClick = { video ->
+                                            viewModel.playVideo(video)
+                                            isPlayerExpanded = true
+                                        },
+                                        onSearchClick = { viewModel.selectTab(AppTab.SEARCH) },
+                                        onToggleFavorite = viewModel::toggleFavorite,
+                                        onToggleWatchLater = viewModel::toggleWatchLater,
+                                        onRefresh = { viewModel.refreshFeed() }
+                                    )
+
+                                    AppTab.SEARCH -> SearchScreen(
+                                        searchQuery = searchQuery,
+                                        searchResults = searchResults,
+                                        isSearching = isSearching,
+                                        isShowingResults = isShowingResults,
+                                        searchError = searchError,
+                                        suggestions = searchSuggestions,
+                                        recentSearches = recentSearches,
+                                        popularSearches = popularSearches,
+                                        favoriteIds = favoriteIds,
+                                        watchLaterIds = watchLaterIds,
+                                        onQueryChange = viewModel::onSearchQueryChange,
+                                        onSearchSubmit = viewModel::performSearch,
+                                        onClearRecentSearches = viewModel::clearSearchHistory,
+                                        onRemoveHistory = viewModel::removeSearchHistory,
+                                        onVideoClick = { video ->
+                                            viewModel.playVideo(video)
+                                            isPlayerExpanded = true
+                                        },
+                                        onClearResults = {
+                                            viewModel.onSearchQueryChange("")
+                                        },
+                                        onToggleFavorite = viewModel::toggleFavorite,
+                                        onToggleWatchLater = viewModel::toggleWatchLater
+                                    )
+
+                                    AppTab.LIBRARY -> LibraryScreen(
+                                        favorites = favorites,
+                                        history = history,
+                                        watchLater = watchLater,
+                                        onVideoClick = { video ->
+                                            viewModel.playVideo(video)
+                                            isPlayerExpanded = true
+                                        },
+                                        onToggleFavorite = viewModel::toggleFavorite,
+                                        onToggleWatchLater = viewModel::toggleWatchLater,
+                                        onClearHistory = viewModel::clearWatchHistory,
+                                        onRemoveHistory = viewModel::removeFromHistory
+                                    )
+
+                                    AppTab.SETTINGS -> SettingsScreen(
+                                        isBackgroundPlayEnabled = playerState.isBackgroundPlayEnabled,
+                                        isAutoNextEnabled = playerState.isAutoNextEnabled,
+                                        isAutoPiPEnabled = playerState.isAutoPiPEnabled,
+                                        isResumeEnabled = playerState.isResumeEnabled,
+                                        isSponsorBlockEnabled = playerState.isSponsorBlockEnabled,
+                                        sleepTimerMinutes = playerState.sleepTimerMinutes,
+                                        playbackSpeed = playerState.playbackSpeed,
+                                        qualityLabel = playerState.selectedQuality,
+                                        availableQualities = playerState.availableQualities,
+                                        onToggleBackgroundPlay = viewModel::toggleBackgroundPlay,
+                                        onToggleAutoNext = viewModel::toggleAutoNext,
+                                        onToggleAutoPiP = viewModel::toggleAutoPiP,
+                                        onToggleResume = viewModel::toggleResumePlayback,
+                                        onToggleSponsorBlock = viewModel::toggleSponsorBlock,
+                                        onSetSleepTimer = viewModel::setSleepTimer,
+                                        onSetPlaybackSpeed = viewModel::setPlaybackSpeed,
+                                        onSetQuality = viewModel::setQuality,
+                                        onClearHistory = viewModel::clearWatchHistory,
+                                        onClearSearchHistory = viewModel::clearSearchHistory
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Trình phát mở rộng (hoặc toàn bộ UI trong PiP)
+                    AnimatedVisibility(
+                        visible = (isPlayerExpanded || isInPiP) &&
+                            playerState.currentVideo != null,
+                        enter = slideInVertically(initialOffsetY = { it }),
+                        exit = slideOutVertically(targetOffsetY = { it }),
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        PlayerDetailSheet(
+                            player = viewModel.player,
+                            playerState = if (isInPiP) {
+                                playerState.copy(isFullscreen = true)
+                            } else {
+                                playerState
+                            },
+                            positionFlow = viewModel.position,
+                            relatedVideos = relatedVideos,
+                            playbackPlan = playbackPlan,
+                            playbackFailed = playbackFailed,
+                            failureDetail = playbackFailureDetail,
+                            favoriteIds = favoriteIds,
+                            watchLaterIds = watchLaterIds,
+                            onTogglePlayPause = viewModel::togglePlayPause,
+                            onSeekTo = viewModel::seekTo,
+                            onForward10 = viewModel::forward10Seconds,
+                            onRewind10 = viewModel::rewind10Seconds,
+                            onSetPlaybackSpeed = viewModel::setPlaybackSpeed,
+                            onSetQuality = viewModel::setQuality,
+                            onToggleFullscreen = viewModel::toggleFullscreen,
+                            onMinimize = { isPlayerExpanded = false },
+                            onEnterPiP = { enterPiPMode() },
+                            onNext = { viewModel.playNextVideo(force = true) },
+                            onRetry = viewModel::retryPlayback,
+                            onToggleFavorite = viewModel::toggleFavorite,
+                            onToggleWatchLater = viewModel::toggleWatchLater,
+                            onToggleBackgroundPlay = viewModel::toggleBackgroundPlay,
+                            onSetSleepTimer = viewModel::setSleepTimer,
+                            onSelectRelatedVideo = { rel -> viewModel.playVideo(rel) }
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private fun requestNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    private fun enterPiPMode() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !isInPictureInPictureMode) {
+            pipRequested = true
+            val entered = runCatching {
+                val params = PictureInPictureParams.Builder()
+                    .setAspectRatio(Rational(16, 9))
+                    .build()
+                enterPictureInPictureMode(params)
+            }.getOrDefault(false)
+            if (!entered) pipRequested = false
+        }
+    }
+
+    override fun onPictureInPictureModeChanged(
+        isInPictureInPictureMode: Boolean,
+        newConfig: Configuration
+    ) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        isInPiP = isInPictureInPictureMode
+        pipRequested = false
+        if (!isInPictureInPictureMode) {
+            isPlayerExpanded = true
+        }
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+
+        val playing = viewModel.playerState.value.isPlaying &&
+            viewModel.playerState.value.currentVideo != null
+
+        if (playing && viewModel.shouldAutoEnterPiP() && !isInPiP) {
+            enterPiPMode()
+        } else if (!playing || !viewModel.shouldAutoEnterPiP()) {
+            // Không vào PiP: tôn trọng cài đặt phát nền.
+            viewModel.onAppBackgrounded()
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // App không còn hiển thị: nhả cờ giữ sáng (sẽ bật lại ở onStart).
+        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        if (!isInPictureInPictureMode && !pipRequested) {
+            viewModel.onAppBackgrounded()
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        applyKeepScreenOn()
+    }
+
+    /**
+     * Giữ màn hình sáng khi đang phát video trong trình phát mở rộng hoặc PiP
+     * (giống YouTube), tránh màn hình tự tắt giữa chừng.
+     */
+    private fun applyKeepScreenOn() {
+        val state = viewModel.playerState.value
+        val keepOn = state.isPlaying && (isPlayerExpanded || isInPiP || state.isFullscreen)
+        if (keepOn) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
+
+    override fun onDestroy() {
+        // Thoát hẳn app (Back ở màn hình gốc / vuốt khỏi đa nhiệm) -> dừng video.
+        // Nhấn Home không đi qua đây nên vẫn tôn trọng cài đặt "Phát trong nền".
+        if (isFinishing && !isChangingConfigurations) {
+            viewModel.stopPlaybackOnExit()
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+        super.onDestroy()
+    }
+}

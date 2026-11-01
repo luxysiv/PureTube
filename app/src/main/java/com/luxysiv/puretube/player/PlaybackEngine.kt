@@ -1,0 +1,293 @@
+@file:OptIn(androidx.media3.common.util.UnstableApi::class)
+
+package com.luxysiv.puretube.player
+
+import android.content.Context
+import android.net.Uri
+import android.util.Log
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.PlaybackParameters
+import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionParameters
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import com.luxysiv.puretube.data.model.PlaybackPlan
+import com.luxysiv.puretube.data.model.PlaybackSource
+import com.luxysiv.puretube.data.model.VideoItem
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+/**
+ * Lớp sở hữu ExoPlayer DUY NHẤT của app.
+ *
+ * Trước đây ExoPlayer được tạo bên trong `PureVideoPlayerView` nên khi thu nhỏ
+ * trình phát, overlay bị remove -> `release()` -> mất âm thanh. Engine này nằm
+ * ngoài UI (singleton), nên:
+ *  - thu nhỏ vẫn nghe tiếp, mini player điều khiển được;
+ *  - chuyển tab / xoay màn hình không làm gián đoạn phát;
+ *  - `PlaybackService` có thể bọc cùng player để hiện notification và phát nền.
+ *
+ * Engine cũng tự thử ứng viên stream kế tiếp (progressive → HLS → DASH với video
+ * thường, live thì ngược lại) khi lỗi, và báo [failed] khi hết ứng viên để UI
+ * chuyển sang trình phát dự phòng hoặc hiện nút "Thử lại".
+ */
+class PlaybackEngine(context: Context) {
+
+    /**
+     * Nguồn HTTP cho stream YouTube.
+     *
+     * - Gửi User-Agent giống trình duyệt: một số CDN của YouTube trả 403 với UA
+     *   mặc định của ExoPlayer trên một số thiết bị/nhà mạng.
+     * - Cho phép chuyển hướng chéo giao thức (https -> http) vì googlevideo có
+     *   lúc chuyển hướng như vậy.
+     */
+    private val httpDataSourceFactory = DefaultHttpDataSource.Factory()
+        .setUserAgent(USER_AGENT)
+        .setAllowCrossProtocolRedirects(true)
+        .setConnectTimeoutMs(15_000)
+        .setReadTimeoutMs(20_000)
+
+    val player: ExoPlayer = ExoPlayer.Builder(context.applicationContext)
+        .setMediaSourceFactory(DefaultMediaSourceFactory(httpDataSourceFactory))
+        .setAudioAttributes(
+            AudioAttributes.Builder()
+                .setUsage(C.USAGE_MEDIA)
+                .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+                .build(),
+            /* handleAudioFocus = */ true
+        )
+        .setHandleAudioBecomingNoisy(true)
+        .setSeekBackIncrementMs(10_000)
+        .setSeekForwardIncrementMs(10_000)
+        .setWakeMode(C.WAKE_MODE_NETWORK)
+        .build()
+
+    private var currentVideo: VideoItem? = null
+    private var candidates: List<PlaybackSource> = emptyList()
+    private var candidateIndex = 0
+    private var startPositionMs = 0L
+
+    /** Video đang nạp trong engine (dùng để khôi phục UI sau khi Activity bị tạo lại). */
+    val nowPlaying: VideoItem? get() = currentVideo
+
+    private val _failed = MutableStateFlow(false)
+    val failed: StateFlow<Boolean> = _failed.asStateFlow()
+
+    /**
+     * Mô tả ngắn gọn lỗi phát gần nhất (mã lỗi + nguyên nhân + loại stream).
+     * Hiện trên màn hình lỗi để người dùng báo lại chính xác nguyên nhân.
+     */
+    private val _failureDetail = MutableStateFlow<String?>(null)
+    val failureDetail: StateFlow<String?> = _failureDetail.asStateFlow()
+
+    /** Gọi khi video kết thúc (để ViewModel quyết định tự phát tiếp). */
+    var onEnded: (() -> Unit)? = null
+
+    /** Gọi khi trạng thái play/pause đổi (kể cả do audio focus / tai nghe). */
+    var onIsPlayingChanged: ((Boolean) -> Unit)? = null
+
+    /** Gọi khi player bắt đầu / kết thúc đệm dữ liệu (hiện vòng xoay). */
+    var onBufferingChanged: ((Boolean) -> Unit)? = null
+
+    /** Gọi khi phím media (Bluetooth/tai nghe) yêu cầu bài kế tiếp. */
+    var onNextRequested: (() -> Unit)? = null
+
+    /** Gọi khi phím media (Bluetooth/tai nghe) yêu cầu quay lại bài trước. */
+    var onPreviousRequested: (() -> Unit)? = null
+
+    private val listener = object : Player.Listener {
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            when (playbackState) {
+                Player.STATE_BUFFERING -> onBufferingChanged?.invoke(true)
+                Player.STATE_READY -> onBufferingChanged?.invoke(false)
+                Player.STATE_ENDED -> {
+                    onBufferingChanged?.invoke(false)
+                    onEnded?.invoke()
+                }
+            }
+        }
+
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            onIsPlayingChanged?.invoke(isPlaying)
+        }
+
+        override fun onPlayerError(error: PlaybackException) {
+            Log.e(TAG, "Không phát được ${candidates.getOrNull(candidateIndex)?.mimeType}", error)
+            // Ứng viên hiện tại lỗi -> thử ứng viên kế tiếp, giữ vị trí đang xem.
+            if (candidateIndex + 1 < candidates.size) {
+                candidateIndex += 1
+                val resumeMs = maxOf(
+                    startPositionMs,
+                    player.currentPosition.coerceAtLeast(0L)
+                )
+                this@PlaybackEngine.startPositionMs = resumeMs
+                loadCandidate(autoPlay = true, startPositionMs = resumeMs)
+            } else {
+                player.pause()
+                _failureDetail.value = describe(error)
+                _failed.value = true
+            }
+        }
+    }
+
+    /** "ERROR_CODE_IO_BAD_HTTP_STATUS • HTTP 403 • application/x-mpegURL" */
+    private fun describe(error: PlaybackException): String {
+        val mime = candidates.getOrNull(candidateIndex)?.mimeType
+        val cause = generateSequence(error.cause) { it.cause }
+            .mapNotNull { it.message?.takeIf { message -> message.isNotBlank() } }
+            .firstOrNull()
+        return buildString {
+            append(error.errorCodeName)
+            cause?.let { append(" • ").append(it.take(120)) }
+            mime?.let { append(" • ").append(it) }
+        }
+    }
+
+    init {
+        player.addListener(listener)
+    }
+
+    /**
+     * Nạp một kế hoạch phát mới. [startPositionMs] dùng để resume vị trí đã xem.
+     */
+    fun load(
+        video: VideoItem,
+        plan: PlaybackPlan,
+        startPositionMs: Long = 0L,
+        autoPlay: Boolean = true
+    ) {
+        currentVideo = video
+        candidates = plan.candidates
+        candidateIndex = 0
+        this.startPositionMs = startPositionMs
+        _failed.value = false
+        _failureDetail.value = null
+
+        if (candidates.isEmpty()) {
+            _failureDetail.value = "Danh sách link phát rỗng"
+            _failed.value = true
+            return
+        }
+        loadCandidate(autoPlay, startPositionMs)
+    }
+
+    private fun loadCandidate(autoPlay: Boolean, startPositionMs: Long) {
+        val source = candidates.getOrNull(candidateIndex)
+        if (source == null) {
+            player.pause()
+            _failed.value = true
+            return
+        }
+
+        val video = currentVideo
+        val metadata = video?.let {
+            MediaMetadata.Builder()
+                .setTitle(it.title)
+                .setArtist(it.channelTitle)
+                .apply {
+                    if (it.thumbnailUrl.isNotBlank()) {
+                        runCatching { setArtworkUri(Uri.parse(it.thumbnailUrl)) }
+                    }
+                }
+                .build()
+        }
+
+        val item = MediaItem.Builder()
+            .setMediaId(video?.id.orEmpty())
+            .setUri(source.uri)
+            .setMimeType(source.mimeType)
+            .apply { metadata?.let { setMediaMetadata(it) } }
+            .build()
+
+        player.setMediaItem(item)
+        if (startPositionMs > 0L) player.seekTo(startPositionMs)
+        player.playWhenReady = autoPlay
+        player.prepare()
+    }
+
+    fun play() {
+        // Ở trạng thái ENDED, play() không tự phát lại: cần tua về đầu trước.
+        if (player.playbackState == Player.STATE_ENDED) {
+            player.seekTo(0L)
+        }
+        player.play()
+    }
+
+    fun pause() {
+        player.pause()
+    }
+
+    fun seekTo(positionMs: Long) {
+        player.seekTo(positionMs.coerceAtLeast(0L))
+    }
+
+    fun setSpeed(speed: Float) {
+        player.setPlaybackParameters(PlaybackParameters(speed))
+    }
+
+    /**
+     * Giới hạn chất lượng video theo chiều cao (720, 1080...).
+     * `null` hoặc <= 0 = tự động.
+     */
+    fun setQualityHeight(height: Int?) {
+        val parameters = if (height == null || height <= 0) {
+            TrackSelectionParameters.Builder().build()
+        } else {
+            TrackSelectionParameters.Builder()
+                .setMaxVideoSize(Int.MAX_VALUE, height)
+                .build()
+        }
+        player.setTrackSelectionParameters(parameters)
+    }
+
+    fun stop() {
+        player.stop()
+        player.clearMediaItems()
+        candidates = emptyList()
+        candidateIndex = 0
+        startPositionMs = 0L
+        currentVideo = null
+        _failed.value = false
+        _failureDetail.value = null
+    }
+
+    fun release() {
+        player.removeListener(listener)
+        player.release()
+    }
+
+    fun currentPositionMs(): Long = player.currentPosition.coerceAtLeast(0L)
+
+    fun durationMs(): Long = player.duration.takeIf { it > 0L } ?: 0L
+
+    fun bufferedPositionMs(): Long = player.bufferedPosition.coerceAtLeast(0L)
+
+    private companion object {
+        const val TAG = "PlaybackEngine"
+
+        /** UA trình duyệt: tránh việc CDN YouTube trả 403 với UA mặc định của ExoPlayer. */
+        const val USER_AGENT =
+            "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) " +
+                "Chrome/124.0.0.0 Mobile Safari/537.36"
+    }
+}
+
+/**
+ * Singleton để cả ViewModel và foreground service dùng chung một ExoPlayer.
+ * Không release ở đây: vòng đời player gắn với process, service có thể đang phát.
+ */
+object PlaybackEngineProvider {
+    @Volatile
+    private var instance: PlaybackEngine? = null
+
+    fun get(context: Context): PlaybackEngine =
+        instance ?: synchronized(this) {
+            instance ?: PlaybackEngine(context.applicationContext).also { instance = it }
+        }
+}

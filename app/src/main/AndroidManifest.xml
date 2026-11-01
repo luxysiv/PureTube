@@ -38,36 +38,6 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-
-            <!-- Deep link: mở link YouTube trực tiếp bằng PureTube -->
-            <intent-filter android:autoVerify="false">
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="https" android:host="www.youtube.com" android:pathPrefix="/watch" />
-                <data android:scheme="https" android:host="www.youtube.com" android:pathPrefix="/shorts" />
-                <data android:scheme="https" android:host="www.youtube.com" android:pathPrefix="/live" />
-                <data android:scheme="https" android:host="m.youtube.com" android:pathPrefix="/watch" />
-                <data android:scheme="https" android:host="m.youtube.com" android:pathPrefix="/shorts" />
-                <data android:scheme="https" android:host="music.youtube.com" android:pathPrefix="/watch" />
-                <data android:scheme="https" android:host="youtube.com" android:pathPrefix="/watch" />
-                <data android:scheme="https" android:host="youtube.com" android:pathPrefix="/shorts" />
-            </intent-filter>
-
-            <intent-filter android:autoVerify="false">
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="https" android:host="youtu.be" />
-            </intent-filter>
-
-            <!-- Deep link nội bộ: puretube://watch?v=VIDEO_ID -->
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="puretube" android:host="watch" />
-            </intent-filter>
         </activity>
 
         <!-- Foreground service + MediaSession cho phát nền và điều khiển từ notification -->

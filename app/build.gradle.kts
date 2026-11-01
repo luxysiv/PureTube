@@ -5,11 +5,11 @@ plugins {
 }
 
 android {
-  namespace = "com.example"
+  namespace = "com.luxysiv.puretube"
   compileSdk { version = release(36) { minorApiLevel = 1 } }
 
   defaultConfig {
-    applicationId = "com.aistudio.puretube.kzvqp"
+    applicationId = "com.luxysiv.puretube"
     minSdk = 24
     targetSdk = 36
     versionCode = 1
