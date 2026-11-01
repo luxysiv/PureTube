@@ -4,7 +4,6 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,10 +19,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Code
@@ -41,11 +40,13 @@ import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -67,7 +68,6 @@ import androidx.compose.ui.unit.sp
 import com.luxysiv.puretube.BuildConfig
 import com.luxysiv.puretube.ui.adaptive.WindowWidthClass
 import com.luxysiv.puretube.ui.adaptive.rememberWindowWidthClass
-import com.luxysiv.puretube.ui.components.BrandLogo
 import com.luxysiv.puretube.ui.player.SleepTimerDialog
 
 private const val GITHUB_URL = "https://github.com/luxysiv/PureTube"
@@ -94,6 +94,7 @@ fun SettingsScreen(
     onSetQuality: (Int?) -> Unit,
     onClearHistory: () -> Unit,
     onClearSearchHistory: () -> Unit,
+    onBack: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -188,115 +189,89 @@ fun SettingsScreen(
         )
     }
 
-    LazyVerticalGrid(
-        columns = GridCells.Fixed(columns),
+    Column(
         modifier = modifier
             .fillMaxSize()
-            .background(colorScheme.background),
-        contentPadding = PaddingValues(
-            start = horizontalPadding,
-            end = horizontalPadding,
-            top = if (widthClass == WindowWidthClass.Compact) 12.dp else 20.dp,
-            bottom = 40.dp
-        ),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+            .background(colorScheme.background)
     ) {
-        item(
-            key = "settings_header",
-            span = { GridItemSpan(maxLineSpan) }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(56.dp)
+                .padding(start = 4.dp, end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 6.dp),
-                verticalAlignment = Alignment.CenterVertically
+            IconButton(onClick = onBack, modifier = Modifier.size(40.dp)) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "Quay lại",
+                    tint = colorScheme.onSurface,
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+            Text(
+                text = "Cài đặt",
+                color = colorScheme.onSurface,
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f)
+            )
+        }
+
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(columns),
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+            contentPadding = PaddingValues(
+                start = horizontalPadding,
+                end = horizontalPadding,
+                top = 0.dp,
+                bottom = 40.dp
+            ),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            item(
+                key = "settings_profile",
+                span = { GridItemSpan(maxLineSpan) }
             ) {
-                Box(
+                Row(
                     modifier = Modifier
-                        .size(48.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(colorScheme.primaryContainer),
-                    contentAlignment = Alignment.Center
+                        .fillMaxWidth()
+                        .padding(vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Settings,
-                        contentDescription = null,
-                        tint = colorScheme.onPrimaryContainer,
-                        modifier = Modifier.size(26.dp)
-                    )
-                }
-                Spacer(modifier = Modifier.width(12.dp))
-                Column {
-                    Text(
-                        text = "Cài đặt",
-                        color = colorScheme.onSurface,
-                        style = MaterialTheme.typography.headlineMedium
-                    )
-                    Text(
-                        text = "Tùy chỉnh trải nghiệm xem của bạn",
-                        color = colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
-            }
-        }
-
-        // Thông tin ứng dụng
-        item(
-            key = "settings_app_card",
-            span = { GridItemSpan(maxLineSpan) }
-        ) {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(28.dp),
-                color = colorScheme.surfaceContainerHigh
-            ) {
-                Column(modifier = Modifier.padding(20.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        BrandLogo(size = 46.dp)
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "PureTube",
-                                color = colorScheme.onSurface,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
-                                color = colorScheme.onSurfaceVariant,
-                                style = MaterialTheme.typography.labelMedium
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    Text(
-                        text = "Trình phát YouTube gọn nhẹ, không quảng cáo, tôn trọng quyền riêng tư. Toàn bộ dữ liệu xem được lưu trên thiết bị.",
-                        color = colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    Row(
+                    Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .background(colorScheme.primary),
+                        contentAlignment = Alignment.Center
                     ) {
-                        InfoPill("Không quảng cáo")
-                        InfoPill("Mã nguồn mở")
-                        InfoPill("Dữ liệu cục bộ")
+                        Text(
+                            text = "P",
+                            color = colorScheme.onPrimary,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(14.dp))
+                    Column {
+                        Text(
+                            text = "PureTube",
+                            color = colorScheme.onSurface,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = "Tài khoản của bạn • v${BuildConfig.VERSION_NAME}",
+                            color = colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall
+                        )
                     }
                 }
             }
-        }
 
         item(
             key = "settings_section_playback",
@@ -510,21 +485,6 @@ fun SettingsScreen(
             )
         }
     }
-}
-
-@Composable
-private fun InfoPill(text: String) {
-    val colorScheme = MaterialTheme.colorScheme
-    Surface(
-        color = colorScheme.secondaryContainer,
-        shape = CircleShape
-    ) {
-        Text(
-            text = text,
-            color = colorScheme.onSecondaryContainer,
-            style = MaterialTheme.typography.labelMedium,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-        )
     }
 }
 
@@ -532,11 +492,10 @@ private fun InfoPill(text: String) {
 private fun SettingsSectionTitle(text: String) {
     Text(
         text = text,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        style = MaterialTheme.typography.labelMedium,
-        fontWeight = FontWeight.Bold,
-        letterSpacing = 1.sp,
-        modifier = Modifier.padding(top = 14.dp, bottom = 2.dp)
+        color = MaterialTheme.colorScheme.onSurface,
+        style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.padding(top = 20.dp, bottom = 4.dp)
     )
 }
 
@@ -681,6 +640,14 @@ fun SettingToggleItem(
         Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = Color.White,
+                checkedTrackColor = MaterialTheme.colorScheme.primary,
+                checkedBorderColor = MaterialTheme.colorScheme.primary,
+                uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                uncheckedTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                uncheckedBorderColor = MaterialTheme.colorScheme.outline
+            ),
             modifier = Modifier.testTag(testTag)
         )
     }
@@ -704,9 +671,9 @@ fun SettingClickableItem(
     ) {
         Text(
             text = valueText,
-            color = colorScheme.primary,
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.Bold
+            color = colorScheme.tertiary,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Medium
         )
         Icon(
             imageVector = Icons.Default.ChevronRight,
@@ -727,64 +694,50 @@ private fun SettingRow(
     trailing: @Composable () -> Unit
 ) {
     val colorScheme = MaterialTheme.colorScheme
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp))
-            .clickable(onClick = onClick),
-        color = colorScheme.surfaceContainerLow,
-        shape = RoundedCornerShape(22.dp)
-    ) {
+    Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
+                .clickable(onClick = onClick)
+                .padding(horizontal = 4.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(
-                        if (active) {
-                            colorScheme.primaryContainer
-                        } else {
-                            colorScheme.surfaceContainerHighest
-                        }
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = if (active) {
-                        colorScheme.onPrimaryContainer
-                    } else {
-                        colorScheme.onSurfaceVariant
-                    },
-                    modifier = Modifier.size(21.dp)
-                )
-            }
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (active) colorScheme.primary else colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(24.dp)
+            )
 
-            Spacer(modifier = Modifier.width(12.dp))
+            Spacer(modifier = Modifier.width(20.dp))
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
                     color = colorScheme.onSurface,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Normal
                 )
-                Text(
-                    text = description,
-                    color = colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodySmall
-                )
+                if (description.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = description,
+                        color = colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
             }
 
-            Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(12.dp))
 
             trailing()
         }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 44.dp)
+                .height(0.6.dp)
+                .background(colorScheme.outlineVariant)
+        )
     }
 }

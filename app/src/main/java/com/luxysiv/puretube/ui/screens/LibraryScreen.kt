@@ -2,6 +2,7 @@ package com.luxysiv.puretube.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,31 +15,24 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.VideoLibrary
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
-import androidx.compose.material3.TabRowDefaults
-import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -57,18 +51,21 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.luxysiv.puretube.data.database.VideoEntity
 import com.luxysiv.puretube.data.model.VideoItem
 import com.luxysiv.puretube.data.model.parseDurationSeconds
-import com.luxysiv.puretube.ui.adaptive.WindowWidthClass
-import com.luxysiv.puretube.ui.adaptive.rememberWindowWidthClass
-import com.luxysiv.puretube.ui.adaptive.rememberWindowWidthDp
-import com.luxysiv.puretube.ui.adaptive.videoGridColumnsForWidth
 import com.luxysiv.puretube.ui.components.VideoCard
+import com.luxysiv.puretube.ui.components.YouTubeChip
+import com.luxysiv.puretube.ui.theme.YouTubeRed
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
 
+/**
+ * Màn hình "Bạn" kiểu YouTube: hồ sơ, các chip bộ sưu tập và danh sách video
+ * dạng hàng ngang. Cài đặt được mở từ biểu tượng bánh răng.
+ */
 @Composable
 fun LibraryScreen(
     favorites: List<VideoEntity>,
@@ -79,49 +76,25 @@ fun LibraryScreen(
     onToggleWatchLater: (VideoItem) -> Unit,
     onClearHistory: () -> Unit,
     onRemoveHistory: (String) -> Unit,
+    onOpenSettings: () -> Unit = {},
+    onSearchClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    val colorScheme = MaterialTheme.colorScheme
-    val widthClass = rememberWindowWidthClass()
-    val widthDp = rememberWindowWidthDp()
-    val isCompact = widthClass == WindowWidthClass.Compact
-    val columns = videoGridColumnsForWidth(widthDp)
-    val horizontalPadding = if (isCompact) 16.dp else 24.dp
-
+    val colors = MaterialTheme.colorScheme
     var selectedTabIndex by rememberSaveable { mutableIntStateOf(0) }
     var showClearHistoryDialog by remember { mutableStateOf(false) }
-    var query by rememberSaveable { mutableStateOf("") }
 
     val tabs = listOf(
-        Triple("Yêu thích", favorites.size, Icons.Default.Favorite),
-        Triple("Lịch sử", history.size, Icons.Default.History),
-        Triple("Xem sau", watchLater.size, Icons.Default.Bookmark)
+        Triple("Lịch sử", history, Icons.Default.History),
+        Triple("Video đã thích", favorites, Icons.Default.FavoriteBorder),
+        Triple("Xem sau", watchLater, Icons.Default.BookmarkBorder)
     )
-
-    val allItems = when (selectedTabIndex) {
-        0 -> favorites
-        1 -> history
-        else -> watchLater
-    }
-
-    val filtered = remember(allItems, query) {
-        val term = query.trim()
-        if (term.isEmpty()) {
-            allItems
-        } else {
-            allItems.filter {
-                it.title.contains(term, ignoreCase = true) ||
-                    it.channelTitle.contains(term, ignoreCase = true)
-            }
-        }
-    }
-
-    // Nhóm theo ngày thêm vào / xem gần nhất, giống YouTube.
-    val grouped = remember(filtered, selectedTabIndex) {
-        filtered.groupBy { entity ->
+    val allItems = tabs[selectedTabIndex].second
+    val grouped = remember(allItems, selectedTabIndex) {
+        allItems.groupBy { entity ->
             val timestamp = when (selectedTabIndex) {
-                0 -> entity.favoriteAddedAt
-                1 -> entity.lastWatchedTimestamp
+                0 -> entity.lastWatchedTimestamp
+                1 -> entity.favoriteAddedAt
                 else -> entity.watchLaterAddedAt
             }
             dayLabel(timestamp)
@@ -131,33 +104,39 @@ fun LibraryScreen(
     if (showClearHistoryDialog) {
         AlertDialog(
             onDismissRequest = { showClearHistoryDialog = false },
-            shape = RoundedCornerShape(28.dp),
-            containerColor = colorScheme.surfaceContainerHigh,
+            shape = RoundedCornerShape(16.dp),
+            containerColor = colors.surfaceContainerHigh,
             title = {
                 Text(
                     text = "Xóa toàn bộ lịch sử xem?",
-                    color = colorScheme.onSurface,
+                    color = colors.onSurface,
                     style = MaterialTheme.typography.titleMedium
                 )
             },
             text = {
                 Text(
                     text = "Lịch sử và tiến độ xem sẽ bị xóa. Video trong Yêu thích / Xem sau vẫn được giữ.",
-                    color = colorScheme.onSurfaceVariant,
+                    color = colors.onSurfaceVariant,
                     style = MaterialTheme.typography.bodyMedium
                 )
             },
             confirmButton = {
-                Button(onClick = {
-                    onClearHistory()
-                    showClearHistoryDialog = false
-                }) {
+                Button(
+                    onClick = {
+                        onClearHistory()
+                        showClearHistoryDialog = false
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.tertiary,
+                        contentColor = Color.White
+                    )
+                ) {
                     Text("Xóa hết")
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showClearHistoryDialog = false }) {
-                    Text("Hủy", color = colorScheme.onSurfaceVariant)
+                    Text("Hủy", color = colors.onSurfaceVariant)
                 }
             }
         )
@@ -166,267 +145,212 @@ fun LibraryScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(colorScheme.background)
+            .background(colors.background)
     ) {
-        // Header
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(
-                    start = horizontalPadding,
-                    end = if (isCompact) 8.dp else horizontalPadding,
-                    top = if (isCompact) 12.dp else 20.dp,
-                    bottom = 8.dp
-                ),
+                .height(56.dp)
+                .padding(start = 16.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                modifier = Modifier
-                    .size(if (isCompact) 40.dp else 48.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(colorScheme.primaryContainer),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Default.VideoLibrary,
-                    contentDescription = null,
-                    tint = colorScheme.onPrimaryContainer,
-                    modifier = Modifier.size(if (isCompact) 22.dp else 26.dp)
-                )
-            }
-            Spacer(modifier = Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Thư viện",
-                    color = colorScheme.onSurface,
-                    style = if (isCompact) {
-                        MaterialTheme.typography.headlineSmall
-                    } else {
-                        MaterialTheme.typography.headlineMedium
-                    }
-                )
-                Text(
-                    text = "${favorites.size + history.size + watchLater.size} video đã lưu trên thiết bị",
-                    color = colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodySmall
-                )
-            }
-
-            if (selectedTabIndex == 1 && history.isNotEmpty()) {
+            Text(
+                text = "Bạn",
+                color = colors.onSurface,
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f)
+            )
+            if (selectedTabIndex == 0 && history.isNotEmpty()) {
                 IconButton(
                     onClick = { showClearHistoryDialog = true },
-                    modifier = Modifier.testTag("clear_history_btn")
+                    modifier = Modifier
+                        .size(40.dp)
+                        .testTag("clear_history_btn")
                 ) {
                     Icon(
-                        imageVector = Icons.Default.DeleteSweep,
+                        imageVector = Icons.Outlined.DeleteSweep,
                         contentDescription = "Xóa lịch sử",
-                        tint = colorScheme.onSurfaceVariant
+                        tint = colors.onSurface,
+                        modifier = Modifier.size(23.dp)
                     )
                 }
             }
+            IconButton(
+                onClick = onSearchClick,
+                modifier = Modifier.size(40.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Search,
+                    contentDescription = "Tìm kiếm",
+                    tint = colors.onSurface,
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+            IconButton(
+                onClick = onOpenSettings,
+                modifier = Modifier.size(40.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Settings,
+                    contentDescription = "Cài đặt",
+                    tint = colors.onSurface,
+                    modifier = Modifier.size(24.dp)
+                )
+            }
         }
 
-        // Tìm trong thư viện — căn giữa, giới hạn bề rộng trên màn hình lớn.
-        Box(
+        LazyColumn(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = horizontalPadding, vertical = 4.dp),
-            contentAlignment = Alignment.Center
+                .weight(1f),
+            contentPadding = PaddingValues(bottom = 32.dp)
         ) {
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                modifier = Modifier
-                    .widthIn(max = 720.dp)
-                    .fillMaxWidth()
-                    .testTag("library_search_field"),
-                placeholder = {
-                    Text(
-                        text = "Tìm trong thư viện",
-                        color = colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                },
-                singleLine = true,
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Default.Search,
-                        contentDescription = null,
-                        tint = colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(19.dp)
-                    )
-                },
-                trailingIcon = {
-                    if (query.isNotEmpty()) {
-                        IconButton(onClick = { query = "" }) {
-                            Icon(
-                                imageVector = Icons.Default.Clear,
-                                contentDescription = "Xóa",
-                                tint = colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(19.dp)
-                            )
-                        }
-                    }
-                },
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = Color.Transparent,
-                    unfocusedBorderColor = Color.Transparent,
-                    focusedContainerColor = colorScheme.surfaceContainerHigh,
-                    unfocusedContainerColor = colorScheme.surfaceContainerHigh,
-                    cursorColor = colorScheme.primary,
-                    focusedTextColor = colorScheme.onSurface,
-                    unfocusedTextColor = colorScheme.onSurface
-                ),
-                shape = RoundedCornerShape(28.dp)
-            )
-        }
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        TabRow(
-            selectedTabIndex = selectedTabIndex,
-            containerColor = Color.Transparent,
-            contentColor = colorScheme.primary,
-            indicator = { tabPositions ->
-                TabRowDefaults.SecondaryIndicator(
-                    modifier = Modifier.tabIndicatorOffset(tabPositions[selectedTabIndex]),
-                    color = colorScheme.primary
-                )
-            }
-        ) {
-            tabs.forEachIndexed { index, (title, count, icon) ->
-                val selected = selectedTabIndex == index
-                Tab(
-                    selected = selected,
-                    onClick = { selectedTabIndex = index },
-                    text = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = icon,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                                tint = if (selected) {
-                                    colorScheme.primary
-                                } else {
-                                    colorScheme.onSurfaceVariant
-                                }
-                            )
-                            Spacer(modifier = Modifier.width(5.dp))
-                            Text(
-                                text = "$title ($count)",
-                                color = if (selected) {
-                                    colorScheme.onSurface
-                                } else {
-                                    colorScheme.onSurfaceVariant
-                                },
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = if (selected) {
-                                    FontWeight.Bold
-                                } else {
-                                    FontWeight.Medium
-                                }
-                            )
-                        }
-                    }
-                )
-            }
-        }
-
-        when {
-            allItems.isEmpty() -> LibraryEmptyState(
-                icon = tabs[selectedTabIndex].third,
-                title = "Chưa có video trong mục ${tabs[selectedTabIndex].first}",
-                subtitle = when (selectedTabIndex) {
-                    0 -> "Bấm biểu tượng trái tim khi xem video để lưu vào đây."
-                    1 -> "Các video bạn đã xem sẽ xuất hiện ở đây kèm tiến độ."
-                    else -> "Bấm biểu tượng dấu trang để xem lại sau."
-                },
-                modifier = Modifier.weight(1f)
-            )
-
-            filtered.isEmpty() -> LibraryEmptyState(
-                icon = Icons.Default.Search,
-                title = "Không tìm thấy video",
-                subtitle = "Thử từ khóa khác trong thư viện.",
-                modifier = Modifier.weight(1f)
-            )
-
-            else -> {
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(columns),
+            item(key = "profile") {
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(1f),
-                    contentPadding = PaddingValues(
-                        start = horizontalPadding,
-                        end = horizontalPadding,
-                        top = 12.dp,
-                        bottom = 32.dp
-                    ),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    grouped.forEach { (label, entities) ->
-                        item(
-                            key = "header_$label",
-                            span = { GridItemSpan(maxLineSpan) }
-                        ) {
-                            Text(
-                                text = label,
-                                color = colorScheme.onSurfaceVariant,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(top = 8.dp, bottom = 2.dp)
-                            )
-                        }
+                    Box(
+                        modifier = Modifier
+                            .size(56.dp)
+                            .clip(CircleShape)
+                            .background(YouTubeRed),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "P",
+                            color = Color.White,
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 24.sp
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(14.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "PureTube",
+                            color = colors.onSurface,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = "@puretube • Kênh của bạn",
+                            color = colors.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                    Surface(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .clickable { },
+                        color = colors.surfaceContainerHigh,
+                        shape = CircleShape
+                    ) {
+                        Text(
+                            text = "Xem kênh",
+                            color = colors.onSurface,
+                            style = MaterialTheme.typography.labelLarge,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+            }
 
-                        items(
-                            count = entities.size,
-                            key = { index -> "video_${entities[index].videoId}" }
-                        ) { index ->
-                            val entity = entities[index]
-                            val videoItem = entity.toVideoItem()
-                            val duration = parseDurationSeconds(entity.duration)
-                            val progress = if (duration > 0) {
-                                (entity.watchProgressSeconds.toFloat() / duration)
-                                    .coerceIn(0f, 1f)
-                            } else {
-                                0f
-                            }
+            item(key = "collection_chips") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    tabs.forEachIndexed { index, tab ->
+                        YouTubeChip(
+                            text = tab.first,
+                            selected = selectedTabIndex == index,
+                            onClick = { selectedTabIndex = index }
+                        )
+                    }
+                }
+            }
 
-                            VideoCard(
-                                video = videoItem,
-                                onClick = { onVideoClick(videoItem) },
-                                onToggleFavorite = { onToggleFavorite(videoItem) },
-                                onToggleWatchLater = { onToggleWatchLater(videoItem) },
-                                isFavorite = entity.isFavorite,
-                                isWatchLater = entity.isWatchLater,
-                                compact = isCompact,
-                                onRemove = if (selectedTabIndex == 1) {
-                                    { onRemoveHistory(entity.videoId) }
-                                } else {
-                                    null
-                                },
-                                progressFraction = if (selectedTabIndex == 1) progress else 0f
-                            )
+            if (allItems.isEmpty()) {
+                item(key = "empty_collection") {
+                    YouEmptyState(
+                        icon = tabs[selectedTabIndex].third,
+                        title = when (selectedTabIndex) {
+                            0 -> "Chưa có lịch sử xem"
+                            1 -> "Chưa có video yêu thích"
+                            else -> "Chưa có video xem sau"
+                        },
+                        subtitle = when (selectedTabIndex) {
+                            0 -> "Video bạn xem sẽ xuất hiện ở đây cùng tiến độ."
+                            1 -> "Bấm Thích khi xem video để lưu vào đây."
+                            else -> "Bấm Xem sau khi xem video để lưu lại."
                         }
+                    )
+                }
+            } else {
+                grouped.forEach { (label, entities) ->
+                    item(key = "day_header_$label") {
+                        Text(
+                            text = label,
+                            color = colors.onSurface,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 4.dp)
+                        )
                     }
 
-                    if (selectedTabIndex == 1) {
-                        item(
-                            key = "clear_history_action",
-                            span = { GridItemSpan(maxLineSpan) }
+                    items(
+                        count = entities.size,
+                        key = { index ->
+                            "you_${selectedTabIndex}_${entities[index].videoId}"
+                        }
+                    ) { index ->
+                        val entity = entities[index]
+                        val videoItem = entity.toVideoItem()
+                        val duration = parseDurationSeconds(entity.duration)
+                        val progress = if (duration > 0) {
+                            (entity.watchProgressSeconds.toFloat() / duration).coerceIn(0f, 1f)
+                        } else {
+                            0f
+                        }
+
+                        VideoCard(
+                            video = videoItem,
+                            onClick = { onVideoClick(videoItem) },
+                            onToggleFavorite = { onToggleFavorite(videoItem) },
+                            onToggleWatchLater = { onToggleWatchLater(videoItem) },
+                            isFavorite = entity.isFavorite,
+                            isWatchLater = entity.isWatchLater,
+                            compact = true,
+                            onRemove = if (selectedTabIndex == 0) {
+                                { onRemoveHistory(entity.videoId) }
+                            } else {
+                                null
+                            },
+                            progressFraction = if (selectedTabIndex == 0) progress else 0f,
+                            modifier = Modifier.padding(horizontal = 16.dp)
+                        )
+                    }
+                }
+
+                if (selectedTabIndex == 0) {
+                    item(key = "clear_history_action") {
+                        TextButton(
+                            onClick = { showClearHistoryDialog = true },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 8.dp)
                         ) {
-                            TextButton(
-                                onClick = { showClearHistoryDialog = true },
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text(
-                                    text = "Xóa toàn bộ lịch sử xem",
-                                    color = colorScheme.primary,
-                                    style = MaterialTheme.typography.labelMedium
-                                )
-                            }
+                            Text(
+                                text = "Xóa toàn bộ lịch sử xem",
+                                color = colors.onSurfaceVariant,
+                                style = MaterialTheme.typography.labelLarge
+                            )
                         }
                     }
                 }
@@ -436,49 +360,46 @@ fun LibraryScreen(
 }
 
 @Composable
-private fun LibraryEmptyState(
+private fun YouEmptyState(
     icon: ImageVector,
     title: String,
-    subtitle: String,
-    modifier: Modifier = Modifier
+    subtitle: String
 ) {
-    val colorScheme = MaterialTheme.colorScheme
-    Box(
-        modifier = modifier
+    val colors = MaterialTheme.colorScheme
+    Column(
+        modifier = Modifier
             .fillMaxWidth()
-            .padding(32.dp),
-        contentAlignment = Alignment.Center
+            .padding(horizontal = 32.dp, vertical = 56.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(
-                modifier = Modifier
-                    .size(80.dp)
-                    .clip(CircleShape)
-                    .background(colorScheme.primaryContainer),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = colorScheme.onPrimaryContainer,
-                    modifier = Modifier.size(36.dp)
-                )
-            }
-            Spacer(modifier = Modifier.height(18.dp))
-            Text(
-                text = title,
-                color = colorScheme.onSurface,
-                style = MaterialTheme.typography.titleMedium,
-                textAlign = TextAlign.Center
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = subtitle,
-                color = colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodyMedium,
-                textAlign = TextAlign.Center
+        Box(
+            modifier = Modifier
+                .size(72.dp)
+                .clip(CircleShape)
+                .background(colors.surfaceContainerHigh),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = colors.onSurfaceVariant,
+                modifier = Modifier.size(34.dp)
             )
         }
+        Spacer(modifier = Modifier.height(16.dp))
+        Text(
+            text = title,
+            color = colors.onSurface,
+            style = MaterialTheme.typography.titleMedium,
+            textAlign = TextAlign.Center
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = subtitle,
+            color = colors.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyMedium,
+            textAlign = TextAlign.Center
+        )
     }
 }
 

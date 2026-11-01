@@ -5,101 +5,108 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 
 // ---------------------------------------------------------------------------
-// Bảng màu thương hiệu (dùng cho HUD trình phát, hiệu ứng và fallback theme).
+// Bảng màu YouTube. Ứng dụng cá nhân nên dùng trực tiếp tông màu quen thuộc:
+// nền trắng/đen, chữ đen/trắng, điểm nhấn đỏ và liên kết xanh.
 // ---------------------------------------------------------------------------
-val CrimsonPrimary = Color(0xFFFF2D55)
-val CrimsonDark = Color(0xFFD61A3C)
-val CrimsonGlow = Color(0xFFFF4D6D)
-val AccentGold = Color(0xFFFBBF24)
-val EmeraldShield = Color(0xFF10B981)
-val BlueAccent = Color(0xFF38BDF8)
+val YouTubeRed = Color(0xFFFF0000)
+val YouTubeRedPressed = Color(0xFFCC0000)
+val YouTubeBlue = Color(0xFF065FD4)
+val YouTubeBlueDark = Color(0xFF3EA6FF)
 
-// Màu tối cũ — vẫn giữ để HUD trình phát luôn có nền đen ổn định.
-val PureBlack = Color(0xFF090A0F)
-val ObsidianDark = Color(0xFF11131A)
-val SurfaceCard = Color(0xFF181B24)
-val SurfaceCardElevated = Color(0xFF222634)
-val SurfaceBorder = Color(0xFF2C3244)
-val TextPrimary = Color(0xFFF8FAFC)
-val TextSecondary = Color(0xFF94A3B8)
-val TextMuted = Color(0xFF64748B)
+val YouTubeBlack = Color(0xFF0F0F0F)
+val YouTubeWhite = Color(0xFFFFFFFF)
+val YouTubeGrey = Color(0xFF606060)
+val YouTubeGreyDark = Color(0xFFAAAAAA)
 
-// ---------------------------------------------------------------------------
-// Fallback Material You palette khi thiết bị không hỗ trợ màu động (< Android 12).
-// Sắc đỏ thương hiệu được chuyển thành hệ tonal Material 3 đầy đủ.
-// ---------------------------------------------------------------------------
+// Giữ tên cũ để các thành phần HUD/trình phát không phải sửa hàng loạt.
+val CrimsonPrimary = YouTubeRed
+val CrimsonDark = YouTubeRedPressed
+val CrimsonGlow = Color(0xFFFF4D4D)
+val AccentGold = Color(0xFFFBC02D)
+val EmeraldShield = Color(0xFF2BA640)
+val BlueAccent = YouTubeBlueDark
+
+val PureBlack = Color(0xFF000000)
+val ObsidianDark = YouTubeBlack
+val SurfaceCard = Color(0xFF212121)
+val SurfaceCardElevated = Color(0xFF272727)
+val SurfaceBorder = Color(0xFF3F3F3F)
+val TextPrimary = Color(0xFFF1F1F1)
+val TextSecondary = YouTubeGreyDark
+val TextMuted = Color(0xFF717171)
+
 internal val BrandLightScheme = lightColorScheme(
-    primary = Color(0xFFB80033),
-    onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFFFD9DE),
-    onPrimaryContainer = Color(0xFF400011),
-    secondary = Color(0xFF77565A),
-    onSecondary = Color(0xFFFFFFFF),
-    secondaryContainer = Color(0xFFFFD9DE),
-    onSecondaryContainer = Color(0xFF2C1418),
-    tertiary = Color(0xFF755A2F),
-    onTertiary = Color(0xFFFFFFFF),
-    tertiaryContainer = Color(0xFFFFDEA6),
-    onTertiaryContainer = Color(0xFF271900),
-    error = Color(0xFFBA1A1A),
-    onError = Color(0xFFFFFFFF),
+    primary = YouTubeRed,
+    onPrimary = YouTubeWhite,
+    primaryContainer = YouTubeRed,
+    onPrimaryContainer = YouTubeWhite,
+    secondary = YouTubeGrey,
+    onSecondary = YouTubeWhite,
+    secondaryContainer = Color(0xFFF2F2F2),
+    onSecondaryContainer = YouTubeBlack,
+    tertiary = YouTubeBlue,
+    onTertiary = YouTubeWhite,
+    tertiaryContainer = Color(0xFFDDEBFF),
+    onTertiaryContainer = Color(0xFF001D36),
+    error = Color(0xFFCC0000),
+    onError = YouTubeWhite,
     errorContainer = Color(0xFFFFDAD6),
     onErrorContainer = Color(0xFF410002),
-    background = Color(0xFFFFF8F7),
-    onBackground = Color(0xFF201A1B),
-    surface = Color(0xFFFFF8F7),
-    onSurface = Color(0xFF201A1B),
-    surfaceVariant = Color(0xFFF2DDDF),
-    onSurfaceVariant = Color(0xFF514345),
-    outline = Color(0xFF837375),
-    outlineVariant = Color(0xFFD5C2C4),
-    surfaceDim = Color(0xFFE8D6D7),
-    surfaceBright = Color(0xFFFFF8F7),
-    surfaceContainerLowest = Color(0xFFFFFFFF),
-    surfaceContainerLow = Color(0xFFFFF0F0),
-    surfaceContainer = Color(0xFFFCEAEB),
-    surfaceContainerHigh = Color(0xFFF6E4E5),
-    surfaceContainerHighest = Color(0xFFF0DEDF),
-    inverseSurface = Color(0xFF362F30),
-    inverseOnSurface = Color(0xFFFBEDEE),
-    inversePrimary = Color(0xFFFFB3BC),
-    scrim = Color(0xFF000000)
+    background = YouTubeWhite,
+    onBackground = YouTubeBlack,
+    surface = YouTubeWhite,
+    onSurface = YouTubeBlack,
+    surfaceVariant = Color(0xFFF2F2F2),
+    onSurfaceVariant = YouTubeGrey,
+    outline = Color(0xFF909090),
+    outlineVariant = Color(0xFFE5E5E5),
+    surfaceDim = Color(0xFFE5E5E5),
+    surfaceBright = YouTubeWhite,
+    surfaceContainerLowest = YouTubeWhite,
+    surfaceContainerLow = Color(0xFFF9F9F9),
+    surfaceContainer = Color(0xFFF2F2F2),
+    surfaceContainerHigh = Color(0xFFE5E5E5),
+    surfaceContainerHighest = Color(0xFFD9D9D9),
+    inverseSurface = Color(0xFF212121),
+    inverseOnSurface = Color(0xFFF1F1F1),
+    inversePrimary = Color(0xFFFF4D4D),
+    scrim = YouTubeBlack
 )
 
 internal val BrandDarkScheme = darkColorScheme(
-    primary = Color(0xFFFFB3BC),
-    onPrimary = Color(0xFF66001B),
-    primaryContainer = Color(0xFF91002A),
-    onPrimaryContainer = Color(0xFFFFD9DE),
-    secondary = Color(0xFFE6BDC1),
-    onSecondary = Color(0xFF44292D),
-    secondaryContainer = Color(0xFF5C3F43),
-    onSecondaryContainer = Color(0xFFFFD9DE),
-    tertiary = Color(0xFFE6C28C),
-    onTertiary = Color(0xFF412D04),
-    tertiaryContainer = Color(0xFF5A4319),
-    onTertiaryContainer = Color(0xFFFFDEA6),
+    primary = YouTubeRed,
+    onPrimary = YouTubeWhite,
+    primaryContainer = Color(0xFF3D0000),
+    onPrimaryContainer = Color(0xFFFFDAD6),
+    secondary = YouTubeGreyDark,
+    onSecondary = YouTubeBlack,
+    secondaryContainer = Color(0xFF272727),
+    onSecondaryContainer = Color(0xFFF1F1F1),
+    tertiary = YouTubeBlueDark,
+    onTertiary = Color(0xFF003258),
+    tertiaryContainer = Color(0xFF00497D),
+    onTertiaryContainer = Color(0xFFD1E4FF),
     error = Color(0xFFFFB4AB),
     onError = Color(0xFF690005),
     errorContainer = Color(0xFF93000A),
     onErrorContainer = Color(0xFFFFDAD6),
-    background = Color(0xFF181112),
-    onBackground = Color(0xFFEDDFDF),
-    surface = Color(0xFF181112),
-    onSurface = Color(0xFFEDDFDF),
-    surfaceVariant = Color(0xFF514345),
-    onSurfaceVariant = Color(0xFFD5C2C4),
-    outline = Color(0xFF9E8C8E),
-    outlineVariant = Color(0xFF514345),
-    surfaceDim = Color(0xFF181112),
-    surfaceBright = Color(0xFF3F3738),
-    surfaceContainerLowest = Color(0xFF120C0D),
-    surfaceContainerLow = Color(0xFF20191A),
-    surfaceContainer = Color(0xFF241D1E),
-    surfaceContainerHigh = Color(0xFF2F2728),
-    surfaceContainerHighest = Color(0xFF3A3132),
-    inverseSurface = Color(0xFFEDDFDF),
-    inverseOnSurface = Color(0xFF362F30),
-    inversePrimary = Color(0xFFB80033),
+    background = YouTubeBlack,
+    onBackground = Color(0xFFF1F1F1),
+    surface = YouTubeBlack,
+    onSurface = Color(0xFFF1F1F1),
+    surfaceVariant = Color(0xFF272727),
+    onSurfaceVariant = YouTubeGreyDark,
+    outline = Color(0xFF717171),
+    outlineVariant = Color(0xFF3F3F3F),
+    surfaceDim = Color(0xFF0F0F0F),
+    surfaceBright = Color(0xFF313131),
+    surfaceContainerLowest = Color(0xFF000000),
+    surfaceContainerLow = Color(0xFF0F0F0F),
+    surfaceContainer = Color(0xFF181818),
+    surfaceContainerHigh = Color(0xFF212121),
+    surfaceContainerHighest = Color(0xFF272727),
+    inverseSurface = Color(0xFFF1F1F1),
+    inverseOnSurface = Color(0xFF0F0F0F),
+    inversePrimary = Color(0xFFB80000),
     scrim = Color(0xFF000000)
 )

@@ -60,6 +60,7 @@ import com.luxysiv.puretube.data.model.PlaybackPlan
 import com.luxysiv.puretube.data.model.VideoItem
 import com.luxysiv.puretube.player.PlaybackPosition
 import com.luxysiv.puretube.player.PurePlayerState
+import com.luxysiv.puretube.ui.components.ChannelAvatar
 import com.luxysiv.puretube.ui.components.VideoCard
 import kotlinx.coroutines.flow.StateFlow
 
@@ -380,20 +381,7 @@ private fun VideoInfoSection(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(colorScheme.primaryContainer),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = video.channelTitle.firstOrNull()?.uppercase() ?: "P",
-                    color = colorScheme.onPrimaryContainer,
-                    fontWeight = FontWeight.Bold,
-                    style = MaterialTheme.typography.titleSmall
-                )
-            }
+            ChannelAvatar(name = video.channelTitle, size = 40.dp)
 
             Spacer(modifier = Modifier.width(10.dp))
 
@@ -401,11 +389,27 @@ private fun VideoInfoSection(
                 text = video.channelTitle,
                 color = colorScheme.onSurface,
                 style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
+
+            Spacer(modifier = Modifier.width(8.dp))
+
+            Surface(
+                modifier = Modifier.clip(CircleShape),
+                color = colorScheme.onSurface,
+                shape = CircleShape
+            ) {
+                Text(
+                    text = "Đăng ký",
+                    color = colorScheme.surface,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(12.dp))
@@ -491,8 +495,8 @@ private fun VideoInfoSection(
         // Mô tả gọn, bấm để mở rộng
         Surface(
             modifier = Modifier.fillMaxWidth(),
-            color = colorScheme.surfaceContainerLow,
-            shape = RoundedCornerShape(20.dp)
+            color = colorScheme.secondaryContainer,
+            shape = RoundedCornerShape(12.dp)
         ) {
             Column(modifier = Modifier.padding(14.dp)) {
                 Text(
@@ -520,7 +524,7 @@ private fun VideoInfoSection(
                 TextButton(onClick = onToggleDescription) {
                     Text(
                         text = if (isDescExpanded) "Ẩn bớt" else "Hiện thêm",
-                        color = colorScheme.primary,
+                        color = colorScheme.tertiary,
                         style = MaterialTheme.typography.labelMedium
                     )
                 }
@@ -544,9 +548,9 @@ fun PlayerActionChip(
             .clip(CircleShape)
             .clickable(onClick = onClick),
         color = if (active) {
-            colorScheme.secondaryContainer
+            colorScheme.onSurface
         } else {
-            colorScheme.surfaceContainerHigh
+            colorScheme.secondaryContainer
         },
         shape = CircleShape
     ) {
@@ -557,14 +561,14 @@ fun PlayerActionChip(
             Icon(
                 imageVector = icon,
                 contentDescription = label,
-                tint = tint,
+                tint = if (active) colorScheme.surface else tint,
                 modifier = Modifier.size(18.dp)
             )
             Spacer(modifier = Modifier.width(6.dp))
             Text(
                 text = label,
                 color = if (active) {
-                    colorScheme.onSecondaryContainer
+                    colorScheme.surface
                 } else {
                     colorScheme.onSurface
                 },

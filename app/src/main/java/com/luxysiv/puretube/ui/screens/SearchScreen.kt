@@ -22,41 +22,30 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -66,6 +55,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -75,15 +65,12 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.luxysiv.puretube.data.model.VideoItem
-import com.luxysiv.puretube.ui.adaptive.WindowWidthClass
-import com.luxysiv.puretube.ui.adaptive.rememberWindowWidthClass
-import com.luxysiv.puretube.ui.adaptive.rememberWindowWidthDp
-import com.luxysiv.puretube.ui.adaptive.videoGridColumnsForWidth
 import com.luxysiv.puretube.ui.components.VideoCard
+import com.luxysiv.puretube.ui.components.YouTubeChip
+import com.luxysiv.puretube.ui.theme.YouTubeRed
 import kotlinx.coroutines.delay
 
 private enum class SearchSort(val label: String) {
@@ -92,6 +79,10 @@ private enum class SearchSort(val label: String) {
     VIEWS("Lượt xem")
 }
 
+/**
+ * Trang tìm kiếm toàn màn hình giống YouTube: nút back, ô tìm bo nhẹ, mic,
+ * gợi ý và danh sách kết quả dạng hàng ngang.
+ */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun SearchScreen(
@@ -114,22 +105,16 @@ fun SearchScreen(
     favoriteIds: Set<String> = emptySet(),
     watchLaterIds: Set<String> = emptySet(),
     autoFocus: Boolean = true,
+    onBack: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    val colorScheme = MaterialTheme.colorScheme
+    val colors = MaterialTheme.colorScheme
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     val focusRequester = remember { FocusRequester() }
 
-    val widthClass = rememberWindowWidthClass()
-    val widthDp = rememberWindowWidthDp()
-    val isCompact = widthClass == WindowWidthClass.Compact
-    val columns = videoGridColumnsForWidth(widthDp)
-    val horizontalPadding = if (isCompact) 16.dp else 24.dp
-
     var sort by remember { mutableIntStateOf(0) }
 
-    // Tự focus ô tìm kiếm khi mở tab, giống YouTube.
     LaunchedEffect(Unit) {
         if (autoFocus) {
             delay(150)
@@ -138,7 +123,6 @@ fun SearchScreen(
         }
     }
 
-    // Back: thoát kết quả/gợi ý trước khi rời tab.
     BackHandler(enabled = searchQuery.isNotEmpty() || isShowingResults) {
         onClearResults()
         focusManager.clearFocus()
@@ -150,7 +134,6 @@ fun SearchScreen(
         onSearchSubmit(query)
     }
 
-    // Nhập bằng giọng nói (RecognizerIntent của hệ thống).
     val voiceLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
     ) { result ->
@@ -181,94 +164,123 @@ fun SearchScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(colorScheme.background)
+            .background(colors.background)
             .imePadding()
     ) {
-        // Ô tìm kiếm — dạng viên thuốc Material You, căn giữa trên màn hình lớn.
-        Box(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            contentAlignment = Alignment.Center
+                .height(56.dp)
+                .padding(start = 4.dp, end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
+            IconButton(
+                onClick = onBack,
+                modifier = Modifier.size(40.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "Quay lại",
+                    tint = colors.onSurface,
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+
             Row(
                 modifier = Modifier
-                    .widthIn(max = 900.dp)
-                    .fillMaxWidth(),
+                    .weight(1f)
+                    .height(40.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(colors.surfaceContainerHigh)
+                    .padding(start = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                OutlinedTextField(
+                Icon(
+                    imageVector = Icons.Default.Search,
+                    contentDescription = null,
+                    tint = colors.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp)
+                )
+
+                Spacer(modifier = Modifier.width(8.dp))
+
+                BasicTextField(
                     value = searchQuery,
                     onValueChange = onQueryChange,
                     modifier = Modifier
                         .weight(1f)
                         .focusRequester(focusRequester)
                         .testTag("search_text_field"),
-                    placeholder = {
-                        Text(
-                            text = "Tìm video...",
-                            color = colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                    },
                     singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
+                    cursorBrush = SolidColor(colors.tertiary),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = {
                         if (searchQuery.isNotBlank()) submitSearch(searchQuery)
                     }),
-                    leadingIcon = {
-                        IconButton(
-                            onClick = {
-                                if (searchQuery.isNotBlank()) submitSearch(searchQuery)
-                            },
-                            enabled = searchQuery.isNotBlank()
+                    decorationBox = { innerTextField ->
+                        Box(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentAlignment = Alignment.CenterStart
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.Search,
-                                contentDescription = "Tìm kiếm",
-                                tint = colorScheme.primary
-                            )
-                        }
-                    },
-                    trailingIcon = {
-                        if (searchQuery.isNotEmpty()) {
-                            IconButton(onClick = {
-                                onQueryChange("")
-                                runCatching { focusRequester.requestFocus() }
-                            }) {
-                                Icon(
-                                    imageVector = Icons.Default.Clear,
-                                    contentDescription = "Xóa",
-                                    tint = colorScheme.onSurfaceVariant
+                            if (searchQuery.isEmpty()) {
+                                Text(
+                                    text = "Tìm kiếm",
+                                    color = colors.onSurfaceVariant,
+                                    style = MaterialTheme.typography.bodyLarge
                                 )
                             }
+                            innerTextField()
                         }
-                    },
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = Color.Transparent,
-                        unfocusedBorderColor = Color.Transparent,
-                        focusedContainerColor = colorScheme.surfaceContainerHigh,
-                        unfocusedContainerColor = colorScheme.surfaceContainerHigh,
-                        cursorColor = colorScheme.primary,
-                        focusedTextColor = colorScheme.onSurface,
-                        unfocusedTextColor = colorScheme.onSurface
-                    ),
-                    shape = RoundedCornerShape(28.dp)
+                    }
                 )
 
-                Spacer(modifier = Modifier.width(8.dp))
+                if (searchQuery.isNotEmpty()) {
+                    IconButton(
+                        onClick = {
+                            onQueryChange("")
+                            runCatching { focusRequester.requestFocus() }
+                        },
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Clear,
+                            contentDescription = "Xóa",
+                            tint = colors.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
 
-                FilledTonalIconButton(
+                IconButton(
                     onClick = { launchVoiceSearch() },
                     modifier = Modifier
-                        .size(52.dp)
+                        .size(40.dp)
                         .testTag("search_mic_btn")
                 ) {
                     Icon(
                         imageVector = Icons.Default.Mic,
-                        contentDescription = "Tìm bằng giọng nói"
+                        contentDescription = "Tìm bằng giọng nói",
+                        tint = colors.onSurface,
+                        modifier = Modifier.size(22.dp)
                     )
                 }
+            }
+
+            Spacer(modifier = Modifier.width(8.dp))
+
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .background(YouTubeRed),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "P",
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelMedium
+                )
             }
         }
 
@@ -280,140 +292,113 @@ fun SearchScreen(
                         .weight(1f),
                     contentAlignment = Alignment.Center
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        CircularProgressIndicator(color = colorScheme.primary)
-                        Spacer(modifier = Modifier.height(14.dp))
-                        Text(
-                            text = "Đang tìm kiếm...",
-                            color = colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                    }
+                    CircularProgressIndicator(
+                        color = YouTubeRed,
+                        strokeWidth = 3.dp,
+                        modifier = Modifier.size(32.dp)
+                    )
                 }
             }
 
             searchQuery.isBlank() -> {
-                Box(
+                LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f),
-                    contentAlignment = Alignment.TopCenter
+                    contentPadding = PaddingValues(bottom = 24.dp)
                 ) {
-                    LazyColumn(
-                        modifier = Modifier
-                            .widthIn(max = 820.dp)
-                            .fillMaxWidth()
-                            .padding(horizontal = horizontalPadding),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        if (recentSearches.isNotEmpty()) {
-                            item {
-                                SectionHeader(
-                                    icon = Icons.Default.History,
-                                    title = "Tìm kiếm gần đây",
-                                    tint = colorScheme.onSurfaceVariant
-                                ) {
-                                    TextButton(onClick = onClearRecentSearches) {
-                                        Text(
-                                            text = "Xoá tất cả",
-                                            color = colorScheme.onSurfaceVariant,
-                                            style = MaterialTheme.typography.labelMedium
+                    if (recentSearches.isNotEmpty()) {
+                        item(key = "recent_header") {
+                            SearchSectionHeader(
+                                title = "Tìm kiếm gần đây",
+                                actionLabel = "Xoá tất cả",
+                                onAction = onClearRecentSearches
+                            )
+                        }
+                        items(
+                            count = recentSearches.size,
+                            key = { index -> "recent_${recentSearches[index]}" }
+                        ) { index ->
+                            val search = recentSearches[index]
+                            SearchSuggestionRow(
+                                text = search,
+                                icon = Icons.Default.History,
+                                onClick = {
+                                    onQueryChange(search)
+                                    submitSearch(search)
+                                },
+                                trailing = {
+                                    IconButton(
+                                        onClick = { onRemoveHistory(search) },
+                                        modifier = Modifier.size(36.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Clear,
+                                            contentDescription = "Xoá khỏi lịch sử",
+                                            tint = colors.onSurfaceVariant,
+                                            modifier = Modifier.size(18.dp)
                                         )
                                     }
                                 }
-                            }
-                            items(count = recentSearches.size, key = { index -> "recent_${recentSearches[index]}" }) { index ->
-                                val search = recentSearches[index]
-                                SuggestionRow(
-                                    text = search,
-                                    icon = Icons.Default.History,
-                                    onClick = {
-                                        onQueryChange(search)
-                                        submitSearch(search)
-                                    },
-                                    trailing = {
-                                        IconButton(
-                                            onClick = { onRemoveHistory(search) },
-                                            modifier = Modifier.size(34.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.Clear,
-                                                contentDescription = "Xoá khỏi lịch sử",
-                                                tint = colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.size(17.dp)
-                                            )
-                                        }
-                                    }
-                                )
-                            }
+                            )
                         }
+                    }
 
-                        if (popularSearches.isNotEmpty()) {
-                            item {
-                                SectionHeader(
-                                    icon = Icons.AutoMirrored.Filled.TrendingUp,
-                                    title = "Gợi ý từ kênh đang xem",
-                                    tint = colorScheme.primary
-                                )
-                            }
-                            items(count = popularSearches.size, key = { index -> "popular_${popularSearches[index]}" }) { index ->
-                                val suggestion = popularSearches[index]
-                                SuggestionRow(
-                                    text = suggestion,
-                                    icon = Icons.Default.Search,
-                                    onClick = {
-                                        onQueryChange(suggestion)
-                                        submitSearch(suggestion)
-                                    }
-                                )
-                            }
+                    if (popularSearches.isNotEmpty()) {
+                        item(key = "popular_header") {
+                            SearchSectionHeader(
+                                title = "Gợi ý cho bạn",
+                                icon = Icons.AutoMirrored.Filled.TrendingUp
+                            )
                         }
-
-                        item {
-                            Spacer(modifier = Modifier.height(32.dp))
+                        items(
+                            count = popularSearches.size,
+                            key = { index -> "popular_${popularSearches[index]}" }
+                        ) { index ->
+                            val suggestion = popularSearches[index]
+                            SearchSuggestionRow(
+                                text = suggestion,
+                                icon = Icons.Default.Search,
+                                onClick = {
+                                    onQueryChange(suggestion)
+                                    submitSearch(suggestion)
+                                }
+                            )
                         }
                     }
                 }
             }
 
             !isShowingResults -> {
-                Box(
+                LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f),
-                    contentAlignment = Alignment.TopCenter
+                    contentPadding = PaddingValues(bottom = 24.dp)
                 ) {
-                    LazyColumn(
-                        modifier = Modifier
-                            .widthIn(max = 820.dp)
-                            .fillMaxWidth()
-                            .padding(horizontal = horizontalPadding)
-                    ) {
-                        if (suggestions.isEmpty()) {
-                            item {
-                                SuggestionRow(
-                                    text = "Tìm \"$searchQuery\"",
-                                    icon = Icons.Default.Search,
-                                    highlighted = searchQuery,
-                                    onClick = { submitSearch(searchQuery) }
-                                )
-                            }
-                        } else {
-                            items(count = suggestions.size, key = { index -> "suggestion_${suggestions[index]}" }) { index ->
-                                SuggestionRow(
-                                    text = suggestions[index],
-                                    icon = Icons.Default.Search,
-                                    highlighted = searchQuery,
-                                    onClick = {
-                                        onQueryChange(suggestions[index])
-                                        submitSearch(suggestions[index])
-                                    }
-                                )
-                            }
+                    if (suggestions.isEmpty()) {
+                        item(key = "suggestion_fallback") {
+                            SearchSuggestionRow(
+                                text = "Tìm \"$searchQuery\"",
+                                icon = Icons.Default.Search,
+                                highlighted = searchQuery,
+                                onClick = { submitSearch(searchQuery) }
+                            )
                         }
-
-                        item {
-                            Spacer(modifier = Modifier.height(32.dp))
+                    } else {
+                        items(
+                            count = suggestions.size,
+                            key = { index -> "suggestion_${suggestions[index]}" }
+                        ) { index ->
+                            SearchSuggestionRow(
+                                text = suggestions[index],
+                                icon = Icons.Default.Search,
+                                highlighted = searchQuery,
+                                onClick = {
+                                    onQueryChange(suggestions[index])
+                                    submitSearch(suggestions[index])
+                                }
+                            )
                         }
                     }
                 }
@@ -428,92 +413,41 @@ fun SearchScreen(
                     }
                 }
 
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(columns),
+                LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f),
-                    contentPadding = PaddingValues(
-                        start = horizontalPadding,
-                        end = horizontalPadding,
-                        top = 4.dp,
-                        bottom = 32.dp
-                    ),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                    contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = 24.dp)
                 ) {
-                    item(
-                        key = "search_results_header",
-                        span = { GridItemSpan(maxLineSpan) }
-                    ) {
-                        Column {
-                            Text(
-                                text = "Kết quả cho \"$searchQuery\"",
-                                color = colorScheme.onSurface,
-                                style = MaterialTheme.typography.titleMedium
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = "${sortedResults.size} video • Sắp xếp theo",
-                                color = colorScheme.onSurfaceVariant,
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                            Spacer(modifier = Modifier.height(10.dp))
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                SearchSort.entries.forEachIndexed { index, option ->
-                                    val selected = sort == index
-                                    FilterChip(
-                                        selected = selected,
-                                        onClick = { sort = index },
-                                        label = {
-                                            Text(
-                                                text = option.label,
-                                                style = MaterialTheme.typography.labelMedium,
-                                                fontWeight = if (selected) {
-                                                    FontWeight.Bold
-                                                } else {
-                                                    FontWeight.Normal
-                                                }
-                                            )
-                                        },
-                                        colors = FilterChipDefaults.filterChipColors(
-                                            containerColor = colorScheme.surfaceContainerLow,
-                                            labelColor = colorScheme.onSurfaceVariant,
-                                            selectedContainerColor = colorScheme.secondaryContainer,
-                                            selectedLabelColor = colorScheme.onSecondaryContainer
-                                        ),
-                                        shape = CircleShape
-                                    )
-                                }
+                    item(key = "filter_chips") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                                .padding(vertical = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            SearchSort.entries.forEachIndexed { index, option ->
+                                YouTubeChip(
+                                    text = option.label,
+                                    selected = sort == index,
+                                    onClick = { sort = index }
+                                )
                             }
                         }
                     }
 
                     if (searchError && searchResults.isEmpty()) {
-                        item(
-                            key = "search_error",
-                            span = { GridItemSpan(maxLineSpan) }
-                        ) {
+                        item(key = "search_error") {
                             SearchErrorState(onRetry = { submitSearch(searchQuery) })
                         }
                     } else if (searchResults.isEmpty()) {
-                        item(
-                            key = "search_empty",
-                            span = { GridItemSpan(maxLineSpan) }
-                        ) {
-                            EmptySearchState()
+                        item(key = "search_empty") {
+                            EmptySearchState(query = searchQuery)
                         }
                     }
 
-                    items(
-                        count = sortedResults.size,
-                        key = { index -> sortedResults[index].id }
-                    ) { index ->
+                    items(count = sortedResults.size, key = { index -> sortedResults[index].id }) { index ->
                         val video = sortedResults[index]
                         VideoCard(
                             video = video,
@@ -522,7 +456,7 @@ fun SearchScreen(
                             onToggleWatchLater = { onToggleWatchLater(video) },
                             isFavorite = favoriteIds.contains(video.id),
                             isWatchLater = watchLaterIds.contains(video.id),
-                            compact = isCompact
+                            compact = true
                         )
                     }
                 }
@@ -532,192 +466,185 @@ fun SearchScreen(
 }
 
 @Composable
-private fun EmptySearchState() {
-    val colorScheme = MaterialTheme.colorScheme
+private fun SearchSectionHeader(
+    title: String,
+    icon: ImageVector? = null,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null
+) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (icon != null) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = colors.onSurfaceVariant,
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+        }
+        Text(
+            text = title,
+            color = colors.onSurface,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.weight(1f)
+        )
+        if (actionLabel != null && onAction != null) {
+            TextButton(onClick = onAction) {
+                Text(
+                    text = actionLabel,
+                    color = colors.tertiary,
+                    style = MaterialTheme.typography.labelLarge
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchSuggestionRow(
+    text: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
+    highlighted: String? = null,
+    trailing: (@Composable () -> Unit)? = null
+) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(start = 16.dp, end = 4.dp, top = 1.dp, bottom = 1.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = colors.onSurfaceVariant,
+            modifier = Modifier.size(20.dp)
+        )
+        Spacer(modifier = Modifier.width(16.dp))
+        Text(
+            text = if (highlighted.isNullOrBlank()) {
+                AnnotatedString(text)
+            } else {
+                highlightMatch(text, highlighted, colors.onSurface)
+            },
+            color = colors.onSurface,
+            style = MaterialTheme.typography.bodyLarge,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .weight(1f)
+                .padding(vertical = 12.dp)
+        )
+        if (trailing != null) {
+            trailing()
+        }
+    }
+}
+
+@Composable
+private fun EmptySearchState(query: String) {
+    val colors = MaterialTheme.colorScheme
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 32.dp, bottom = 12.dp),
+            .padding(horizontal = 32.dp, vertical = 64.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
+        Icon(
+            imageVector = Icons.Default.Search,
+            contentDescription = null,
+            tint = colors.onSurfaceVariant,
+            modifier = Modifier.size(56.dp)
+        )
+        Spacer(modifier = Modifier.height(16.dp))
         Text(
-            text = "Không tìm thấy video nào",
-            color = colorScheme.onSurface,
+            text = "Không tìm thấy kết quả cho \"$query\"",
+            color = colors.onSurface,
             style = MaterialTheme.typography.titleMedium
         )
         Spacer(modifier = Modifier.height(6.dp))
         Text(
-            text = "Thử từ khóa khác hoặc kiểm tra kết nối mạng",
-            color = colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodyMedium,
-            textAlign = TextAlign.Center
+            text = "Hãy thử từ khóa khác hoặc kiểm tra chính tả.",
+            color = colors.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyMedium
         )
     }
 }
 
 @Composable
 private fun SearchErrorState(onRetry: () -> Unit) {
-    val colorScheme = MaterialTheme.colorScheme
+    val colors = MaterialTheme.colorScheme
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 32.dp, bottom = 12.dp),
+            .padding(horizontal = 32.dp, vertical = 48.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Box(
-            modifier = Modifier
-                .size(72.dp)
-                .clip(CircleShape)
-                .background(colorScheme.tertiaryContainer),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Default.CloudOff,
-                contentDescription = null,
-                tint = colorScheme.onTertiaryContainer,
-                modifier = Modifier.size(32.dp)
-            )
-        }
-        Spacer(modifier = Modifier.height(16.dp))
         Text(
-            text = "Không kết nối được YouTube",
-            color = colorScheme.onSurface,
+            text = "Không thể tìm kiếm",
+            color = colors.onSurface,
             style = MaterialTheme.typography.titleMedium
         )
         Spacer(modifier = Modifier.height(6.dp))
         Text(
-            text = "Kiểm tra mạng rồi thử lại.",
-            color = colorScheme.onSurfaceVariant,
+            text = "Kiểm tra kết nối mạng rồi thử lại.",
+            color = colors.onSurfaceVariant,
             style = MaterialTheme.typography.bodyMedium
         )
-        Spacer(modifier = Modifier.height(18.dp))
-        Button(onClick = onRetry) {
-            Text("Thử lại", fontWeight = FontWeight.Bold)
+        Spacer(modifier = Modifier.height(16.dp))
+        TextButton(onClick = onRetry) {
+            Text("Thử lại", color = colors.tertiary)
         }
     }
 }
 
-@Composable
-private fun SectionHeader(
-    icon: ImageVector,
-    title: String,
-    tint: Color,
-    trailing: (@Composable () -> Unit)? = null
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 16.dp, bottom = 4.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = tint,
-            modifier = Modifier.size(16.dp)
-        )
-        Spacer(modifier = Modifier.width(6.dp))
-        Text(
-            text = title,
-            color = tint,
-            style = MaterialTheme.typography.labelLarge,
-            modifier = Modifier.weight(1f)
-        )
-        trailing?.invoke()
-    }
-}
-
-/** Một dòng gợi ý dạng chữ, đúng kiểu danh sách gợi ý của YouTube. */
-@Composable
-private fun SuggestionRow(
-    text: String,
-    icon: ImageVector,
-    onClick: () -> Unit,
-    highlighted: String = "",
-    trailing: (@Composable () -> Unit)? = null
-) {
-    val colorScheme = MaterialTheme.colorScheme
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(19.dp)
-        )
-        Spacer(modifier = Modifier.width(14.dp))
-        Text(
-            text = highlightMatch(text, highlighted, colorScheme.primary),
-            color = colorScheme.onSurface,
-            style = MaterialTheme.typography.bodyLarge,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f)
-        )
-        trailing?.invoke()
-    }
-}
-
-/** In đậm + tô màu phần khớp với từ khóa (giống autocomplete của YouTube). */
-private fun highlightMatch(text: String, query: String, accent: Color): AnnotatedString {
-    val trimmed = query.trim()
-    if (trimmed.isEmpty()) return AnnotatedString(text)
-
-    val start = text.indexOf(trimmed, ignoreCase = true)
-    if (start < 0) return AnnotatedString(text)
-
-    return buildAnnotatedString {
-        append(text)
-        addStyle(
-            SpanStyle(fontWeight = FontWeight.Bold, color = accent),
-            start,
-            start + trimmed.length
-        )
+private fun highlightMatch(text: String, query: String, accent: Color) = buildAnnotatedString {
+    append(text)
+    if (query.isNotBlank()) {
+        val start = text.indexOf(query, ignoreCase = true)
+        if (start >= 0) {
+            addStyle(
+                SpanStyle(color = accent, fontWeight = FontWeight.Bold),
+                start,
+                start + query.length
+            )
+        }
     }
 }
 
 private fun parseViewCount(raw: String): Long {
-    val text = raw.lowercase()
-    val number = Regex("([0-9]+(?:[.,][0-9]+)?)").find(text)
-        ?.groupValues
-        ?.getOrNull(1)
-        ?: return 0L
-    val base = number.replace(',', '.').toDoubleOrNull() ?: return 0L
-    val multiplier = when {
-        // "tỷ" / "billion": dữ liệu YouTube tiếng Việt dùng "tỷ".
-        text.contains("tỷ") || text.contains("ty") || text.contains("billion") ||
-            text.endsWith("b") -> 1_000_000_000.0
-        text.contains("triệu") || text.contains("tr") || text.contains("million") ||
-            text.contains("m ") || text.endsWith("m") -> 1_000_000.0
-        text.contains("nghìn") || text.contains("thousand") || text.contains("k") ||
-            text.contains("n ") || text.endsWith("n") -> 1_000.0
-        else -> 1.0
+    val cleaned = raw.lowercase()
+    val number = Regex("([0-9]+(?:[.,][0-9]+)?)").find(cleaned)?.value
+        ?.replace(",", ".") ?: return 0
+    val value = number.toDoubleOrNull() ?: return 0
+    return when {
+        cleaned.contains("tỷ") || cleaned.contains("b") -> (value * 1_000_000_000).toLong()
+        cleaned.contains("triệu") || cleaned.contains("m") -> (value * 1_000_000).toLong()
+        cleaned.contains("nghìn") || cleaned.contains("k") -> (value * 1_000).toLong()
+        else -> value.toLong()
     }
-    return (base * multiplier).toLong()
 }
 
 private fun parseAgeHours(raw: String): Long {
-    val text = raw.lowercase()
-    val value = Regex("([0-9]+)").find(text)
-        ?.groupValues
-        ?.getOrNull(1)
-        ?.toLongOrNull()
-        ?: return Long.MAX_VALUE / 4
-
+    val cleaned = raw.lowercase()
+    val number = Regex("([0-9]+)").find(cleaned)?.value?.toLongOrNull() ?: return Long.MAX_VALUE
     return when {
-        text.contains("giây") || text.contains("second") -> value / 3600
-        text.contains("phút") || text.contains("minute") -> value / 60
-        text.contains("giờ") || text.contains("hour") -> value
-        text.contains("ngày") || text.contains("day") -> value * 24
-        text.contains("tuần") || text.contains("week") -> value * 24 * 7
-        text.contains("tháng") || text.contains("month") -> value * 24 * 30
-        text.contains("năm") || text.contains("year") -> value * 24 * 365
-        else -> Long.MAX_VALUE / 4
+        cleaned.contains("giây") -> 0
+        cleaned.contains("phút") -> number
+        cleaned.contains("giờ") -> number * 24
+        cleaned.contains("ngày") -> number * 24 * 24
+        cleaned.contains("tuần") -> number * 7 * 24 * 24
+        cleaned.contains("tháng") -> number * 30 * 24 * 24
+        cleaned.contains("năm") -> number * 365 * 24 * 24
+        else -> number
     }
 }

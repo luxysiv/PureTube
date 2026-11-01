@@ -20,6 +20,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -43,6 +44,8 @@ import com.luxysiv.puretube.ui.screens.HomeScreen
 import com.luxysiv.puretube.ui.screens.LibraryScreen
 import com.luxysiv.puretube.ui.screens.SearchScreen
 import com.luxysiv.puretube.ui.screens.SettingsScreen
+import com.luxysiv.puretube.ui.screens.ShortsScreen
+import com.luxysiv.puretube.ui.screens.SubscriptionsScreen
 import com.luxysiv.puretube.ui.theme.MyApplicationTheme
 
 class MainActivity : ComponentActivity() {
@@ -131,9 +134,16 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                // Back: đóng trình phát mở rộng, hoặc quay về Trang chủ
+                // Back: đóng trình phát mở rộng, hoặc quay về Trang chủ.
                 BackHandler(enabled = !isPlayerExpanded && currentTab != AppTab.HOME) {
-                    viewModel.selectTab(AppTab.HOME)
+                    viewModel.selectTab(
+                        if (currentTab == AppTab.SETTINGS) AppTab.LIBRARY else AppTab.HOME
+                    )
+                }
+
+                val subscriptionVideos = remember(favorites, watchLater) {
+                    (if (favorites.isNotEmpty()) favorites else watchLater)
+                        .map { it.toVideoItem() }
                 }
 
                 Box(
@@ -155,10 +165,16 @@ class MainActivity : ComponentActivity() {
                             onNext = { viewModel.playNextVideo(force = true) },
                             onClosePlayer = viewModel::closePlayer
                         ) { innerPadding ->
+                            // Shorts vẽ nền đen tràn viền (kể cả vùng status bar) giống YouTube.
+                            val contentPadding = if (currentTab == AppTab.SHORTS) {
+                                PaddingValues(bottom = innerPadding.calculateBottomPadding())
+                            } else {
+                                innerPadding
+                            }
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .padding(innerPadding)
+                                    .padding(contentPadding)
                             ) {
                                 when (currentTab) {
                                     AppTab.HOME -> HomeScreen(
@@ -175,9 +191,36 @@ class MainActivity : ComponentActivity() {
                                             isPlayerExpanded = true
                                         },
                                         onSearchClick = { viewModel.selectTab(AppTab.SEARCH) },
+                                        onYouClick = { viewModel.selectTab(AppTab.LIBRARY) },
+                                        onOpenShorts = { viewModel.selectTab(AppTab.SHORTS) },
                                         onToggleFavorite = viewModel::toggleFavorite,
                                         onToggleWatchLater = viewModel::toggleWatchLater,
                                         onRefresh = { viewModel.refreshFeed() }
+                                    )
+
+                                    AppTab.SHORTS -> ShortsScreen(
+                                        videos = trendingVideos,
+                                        favoriteIds = favoriteIds,
+                                        onVideoClick = { video ->
+                                            viewModel.playVideo(video)
+                                            isPlayerExpanded = true
+                                        },
+                                        onToggleFavorite = viewModel::toggleFavorite,
+                                        onSearchClick = { viewModel.selectTab(AppTab.SEARCH) }
+                                    )
+
+                                    AppTab.SUBSCRIPTIONS -> SubscriptionsScreen(
+                                        videos = subscriptionVideos,
+                                        favoriteIds = favoriteIds,
+                                        watchLaterIds = watchLaterIds,
+                                        onVideoClick = { video ->
+                                            viewModel.playVideo(video)
+                                            isPlayerExpanded = true
+                                        },
+                                        onToggleFavorite = viewModel::toggleFavorite,
+                                        onToggleWatchLater = viewModel::toggleWatchLater,
+                                        onSearchClick = { viewModel.selectTab(AppTab.SEARCH) },
+                                        onExplore = { viewModel.selectTab(AppTab.HOME) }
                                     )
 
                                     AppTab.SEARCH -> SearchScreen(
@@ -203,7 +246,8 @@ class MainActivity : ComponentActivity() {
                                             viewModel.onSearchQueryChange("")
                                         },
                                         onToggleFavorite = viewModel::toggleFavorite,
-                                        onToggleWatchLater = viewModel::toggleWatchLater
+                                        onToggleWatchLater = viewModel::toggleWatchLater,
+                                        onBack = { viewModel.selectTab(AppTab.HOME) }
                                     )
 
                                     AppTab.LIBRARY -> LibraryScreen(
@@ -217,7 +261,9 @@ class MainActivity : ComponentActivity() {
                                         onToggleFavorite = viewModel::toggleFavorite,
                                         onToggleWatchLater = viewModel::toggleWatchLater,
                                         onClearHistory = viewModel::clearWatchHistory,
-                                        onRemoveHistory = viewModel::removeFromHistory
+                                        onRemoveHistory = viewModel::removeFromHistory,
+                                        onOpenSettings = { viewModel.selectTab(AppTab.SETTINGS) },
+                                        onSearchClick = { viewModel.selectTab(AppTab.SEARCH) }
                                     )
 
                                     AppTab.SETTINGS -> SettingsScreen(
@@ -239,7 +285,8 @@ class MainActivity : ComponentActivity() {
                                         onSetPlaybackSpeed = viewModel::setPlaybackSpeed,
                                         onSetQuality = viewModel::setQuality,
                                         onClearHistory = viewModel::clearWatchHistory,
-                                        onClearSearchHistory = viewModel::clearSearchHistory
+                                        onClearSearchHistory = viewModel::clearSearchHistory,
+                                        onBack = { viewModel.selectTab(AppTab.LIBRARY) }
                                     )
                                 }
                             }

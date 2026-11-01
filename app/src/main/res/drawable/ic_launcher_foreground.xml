@@ -1,28 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Nút Play tối màu (đồng bộ PureBlack của app) với bóng đổ nhẹ, nằm trong safe zone của adaptive icon. -->
+<!-- Tam giác Play trắng trên nền đỏ, đồng bộ biểu tượng YouTube. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <group android:translateY="3">
-        <path
-            android:fillColor="#4D5A0016"
-            android:pathData="M46.21,38.97 L62.99,49.8 A5,5 0 0,1 62.99,58.2 L40.79,75.48 A5,5 0 0,1 38.5,71.27 L38.5,43.17 A5,5 0 0,1 46.21,38.97 Z" />
-    </group>
-
-    <path android:pathData="M46.21,38.97 L62.99,49.8 A5,5 0 0,1 62.99,58.2 L40.79,75.48 A5,5 0 0,1 38.5,71.27 L38.5,43.17 A5,5 0 0,1 46.21,38.97 Z">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:type="linear"
-                android:startX="40"
-                android:startY="34"
-                android:endX="68"
-                android:endY="76"
-                android:startColor="#FF171A23"
-                android:endColor="#FF07080D" />
-        </aapt:attr>
-    </path>
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M46.21,38.97 L62.99,49.8 A5,5 0 0,1 62.99,58.2 L40.79,75.48 A5,5 0 0,1 38.5,71.27 L38.5,43.17 A5,5 0 0,1 46.21,38.97 Z" />
 </vector>
