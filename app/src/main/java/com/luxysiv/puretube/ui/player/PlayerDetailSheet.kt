@@ -6,12 +6,14 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -33,9 +35,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.PagerState
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -68,16 +67,21 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -94,13 +98,16 @@ import com.luxysiv.puretube.ui.components.ChannelAvatar
 import com.luxysiv.puretube.ui.components.VideoCard
 import com.luxysiv.puretube.ui.theme.YouTubeRed
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import kotlin.math.abs
 
 /**
  * Trang xem video theo đúng thứ tự của ứng dụng YouTube trên điện thoại:
  *  - trình phát 16:9;
  *  - tiêu đề, lượt xem/thời gian, hàng kênh và hàng nút hành động;
- *  - thẻ chung cho giới thiệu và bình luận: vuốt ngang để chuyển, chạm để mở
- *    rộng xem đầy đủ (lúc mở rộng sẽ ẩn "Video tiếp theo");
+ *  - hai thẻ chồng lớp cho giới thiệu và bình luận: vuốt ngang để trượt thẻ
+ *    trên đi và lộ thẻ dưới, chạm để mở rộng đúng nội dung của thẻ đó (lúc mở
+ *    rộng sẽ ẩn "Video tiếp theo");
  *  - "Video tiếp theo" với thẻ thumbnail rộng + nút tự động phát;
  *  - bình luận thật lấy từ NewPipe Extractor, có phản hồi mở rộng được.
  *
@@ -163,12 +170,10 @@ fun PlayerDetailSheet(
     }
 
     var isDescExpanded by remember(video.id) { mutableStateOf(false) }
-    // Hai thẻ riêng biệt: giới thiệu và bình luận. Vuốt ngang để chuyển thẻ,
+    // Hai thẻ chồng lớp: vuốt ngang để trượt thẻ trên đi và lộ thẻ dưới;
     // mở rộng thẻ nào thì chỉ hiện đầy đủ nội dung của thẻ đó.
     var expandedCard by remember(video.id) { mutableStateOf<MetaCard?>(null) }
     var showSleepTimerDialog by remember { mutableStateOf(false) }
-
-    val metaPagerState = rememberPagerState(pageCount = { MetaCard.entries.size })
 
     // Nút back: thu gọn thẻ đang mở trước, rồi mới thoát toàn màn hình/thu nhỏ.
     BackHandler {
@@ -409,9 +414,6 @@ fun PlayerDetailSheet(
                 LaunchedEffect(expandedCard, video.id) {
                     phoneListState.scrollToItem(0)
                 }
-                LaunchedEffect(video.id) {
-                    metaPagerState.scrollToPage(0)
-                }
 
                 LazyColumn(
                     modifier = Modifier
@@ -536,12 +538,13 @@ fun PlayerDetailSheet(
                             }
                         }
                     } else {
-                        // Hai thẻ riêng: vuốt ngang giữa giới thiệu và bình luận,
-                        // chạm vào thẻ nào thì mở rộng đúng nội dung thẻ đó.
+                        // Hai thẻ chồng lớp: vuốt ngang để trượt thẻ trên đi và lộ
+                        // thẻ dưới; chạm vào thẻ nào thì mở rộng đúng thẻ đó.
                         item(key = "meta_cards") {
                             Column {
                                 Spacer(modifier = Modifier.height(4.dp))
-                                DescriptionCommentsPager(
+                                DescriptionCommentsStack(
+                                    videoId = video.id,
                                     video = video,
                                     details = videoDetails,
                                     comments = comments,
@@ -549,7 +552,6 @@ fun PlayerDetailSheet(
                                     commentsLoading = commentsLoading,
                                     commentsDisabled = commentsDisabled,
                                     commentsError = commentsError,
-                                    pagerState = metaPagerState,
                                     onExpand = { expandedCard = it }
                                 )
                             }
@@ -1003,12 +1005,17 @@ private fun DescriptionCard(
 
 private enum class MetaCard { Description, Comments }
 
+private fun MetaCard.other(): MetaCard =
+    if (this == MetaCard.Description) MetaCard.Comments else MetaCard.Description
+
 /**
- * Hai thẻ riêng biệt kiểu YouTube mới: thẻ giới thiệu và thẻ bình luận.
- * Vuốt ngang để chuyển thẻ, chạm vào thẻ để mở rộng đúng nội dung của thẻ đó.
+ * Hai thẻ chồng lớp kiểu YouTube mới: thẻ trên đè lên thẻ dưới, mép dưới của
+ * thẻ dưới lộ ra. Vuốt ngang để trượt thẻ trên đi và đưa thẻ dưới lên; chạm
+ * vào thẻ trên để mở rộng đúng nội dung của thẻ đó.
  */
 @Composable
-private fun DescriptionCommentsPager(
+private fun DescriptionCommentsStack(
+    videoId: String,
     video: VideoItem,
     details: VideoDetails?,
     comments: List<CommentItem>,
@@ -1016,7 +1023,6 @@ private fun DescriptionCommentsPager(
     commentsLoading: Boolean,
     commentsDisabled: Boolean,
     commentsError: Boolean,
-    pagerState: PagerState,
     onExpand: (MetaCard) -> Unit
 ) {
     val colorScheme = MaterialTheme.colorScheme
@@ -1026,32 +1032,163 @@ private fun DescriptionCommentsPager(
         colorScheme.surfaceContainer
     }
 
-    HorizontalPager(
-        state = pagerState,
+    var frontCard by remember(videoId) { mutableStateOf(MetaCard.Description) }
+    var dragOffset by remember(videoId) { mutableFloatStateOf(0f) }
+    var settling by remember(videoId) { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
-            .height(196.dp),
-        contentPadding = PaddingValues(start = 16.dp, end = 60.dp),
-        pageSpacing = 12.dp
-    ) { page ->
-        when (MetaCard.entries[page]) {
-            MetaCard.Description -> DescriptionPreviewCard(
+            .height(208.dp)
+    ) {
+        val density = LocalDensity.current
+        val widthPx = with(density) { maxWidth.toPx() }
+        // Thẻ dưới lớn dần và nhích lên khi thẻ trên bị kéo ra.
+        val progress = if (widthPx > 0f) {
+            (abs(dragOffset) / widthPx).coerceIn(0f, 1f)
+        } else {
+            0f
+        }
+        val backScale = 0.94f + 0.06f * progress
+        val backOffsetY = with(density) { (12.dp * (1f - progress)).toPx() }
+
+        fun animateBack() {
+            if (settling) return
+            scope.launch {
+                settling = true
+                animate(
+                    initialValue = dragOffset,
+                    targetValue = 0f,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        stiffness = Spring.StiffnessMediumLow
+                    )
+                ) { value, _ -> dragOffset = value }
+                settling = false
+            }
+        }
+
+        fun settle() {
+            if (settling) return
+            val direction = if (dragOffset < 0f) -1f else 1f
+            if (abs(dragOffset) > widthPx * 0.22f) {
+                scope.launch {
+                    settling = true
+                    animate(
+                        initialValue = dragOffset,
+                        targetValue = direction * widthPx * 1.15f,
+                        animationSpec = tween(durationMillis = 220)
+                    ) { value, _ -> dragOffset = value }
+                    frontCard = frontCard.other()
+                    dragOffset = 0f
+                    settling = false
+                }
+            } else {
+                animateBack()
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(frontCard, widthPx) {
+                    detectHorizontalDragGestures(
+                        onHorizontalDrag = { change, dragAmount ->
+                            if (!settling) {
+                                change.consume()
+                                dragOffset = (dragOffset + dragAmount)
+                                    .coerceIn(-widthPx, widthPx)
+                            }
+                        },
+                        onDragEnd = { settle() },
+                        onDragCancel = { animateBack() }
+                    )
+                }
+        ) {
+            // Thẻ phía sau: thu nhỏ và thụt xuống để lộ mép dưới.
+            MetaPreviewCard(
+                card = frontCard.other(),
                 video = video,
                 details = details,
+                comments = comments,
+                totalCount = totalCount,
+                commentsLoading = commentsLoading,
+                commentsDisabled = commentsDisabled,
+                commentsError = commentsError,
                 cardColor = cardColor,
-                onClick = { onExpand(MetaCard.Description) }
+                enabled = false,
+                onClick = {},
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(196.dp)
+                    .graphicsLayer {
+                        scaleX = backScale
+                        scaleY = backScale
+                        translationY = backOffsetY
+                    }
             )
 
-            MetaCard.Comments -> CommentsPreviewCard(
+            // Thẻ phía trên: di chuyển theo thao tác vuốt.
+            MetaPreviewCard(
+                card = frontCard,
+                video = video,
+                details = details,
                 comments = comments,
-                count = if (totalCount > 0) totalCount else comments.size,
-                loading = commentsLoading,
-                disabled = commentsDisabled,
-                error = commentsError,
+                totalCount = totalCount,
+                commentsLoading = commentsLoading,
+                commentsDisabled = commentsDisabled,
+                commentsError = commentsError,
                 cardColor = cardColor,
-                onClick = { onExpand(MetaCard.Comments) }
+                enabled = true,
+                onClick = { onExpand(frontCard) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(196.dp)
+                    .graphicsLayer {
+                        translationX = dragOffset
+                    }
             )
         }
+    }
+}
+
+@Composable
+private fun MetaPreviewCard(
+    card: MetaCard,
+    video: VideoItem,
+    details: VideoDetails?,
+    comments: List<CommentItem>,
+    totalCount: Int,
+    commentsLoading: Boolean,
+    commentsDisabled: Boolean,
+    commentsError: Boolean,
+    cardColor: Color,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    when (card) {
+        MetaCard.Description -> DescriptionPreviewCard(
+            video = video,
+            details = details,
+            cardColor = cardColor,
+            enabled = enabled,
+            onClick = onClick,
+            modifier = modifier
+        )
+
+        MetaCard.Comments -> CommentsPreviewCard(
+            comments = comments,
+            count = if (totalCount > 0) totalCount else comments.size,
+            loading = commentsLoading,
+            disabled = commentsDisabled,
+            error = commentsError,
+            cardColor = cardColor,
+            enabled = enabled,
+            onClick = onClick,
+            modifier = modifier
+        )
     }
 }
 
@@ -1060,7 +1197,9 @@ private fun DescriptionPreviewCard(
     video: VideoItem,
     details: VideoDetails?,
     cardColor: Color,
-    onClick: () -> Unit
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val description = details?.description
@@ -1071,9 +1210,11 @@ private fun DescriptionPreviewCard(
 
     Surface(
         onClick = onClick,
-        modifier = Modifier.fillMaxSize(),
+        modifier = modifier,
+        enabled = enabled,
         color = cardColor,
-        shape = RoundedCornerShape(12.dp)
+        shape = RoundedCornerShape(12.dp),
+        shadowElevation = 2.dp
     ) {
         Column(
             modifier = Modifier
@@ -1119,15 +1260,19 @@ private fun CommentsPreviewCard(
     disabled: Boolean,
     error: Boolean,
     cardColor: Color,
-    onClick: () -> Unit
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val colorScheme = MaterialTheme.colorScheme
 
     Surface(
         onClick = onClick,
-        modifier = Modifier.fillMaxSize(),
+        modifier = modifier,
+        enabled = enabled,
         color = cardColor,
-        shape = RoundedCornerShape(12.dp)
+        shape = RoundedCornerShape(12.dp),
+        shadowElevation = 2.dp
     ) {
         Column(
             modifier = Modifier
