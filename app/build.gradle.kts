@@ -85,7 +85,7 @@ android {
 // GitHub Actions chạy unit test trước khi đóng gói APK. Việc này cũng giúp
 // phát hiện sớm lỗi ở tầng trích xuất/parse dù workflow chưa có bước riêng.
 if (System.getenv("CI") == "true") {
-  tasks.matching { it.name == "assembleDebug" }.configureEach {
+  tasks.matching { it.name == "assembleRelease" }.configureEach {
     dependsOn("testDebugUnitTest")
   }
 }

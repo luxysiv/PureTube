@@ -83,7 +83,7 @@ Chạy kiểm thử:
 
 ## Ký APK trên GitHub Actions
 
-Workflow `.github/workflows/build-apk.yml` dùng **cùng một keystore** cho cả debug và release. Thêm các secret sau vào repo (`Settings → Secrets and variables → Actions`):
+Workflow `.github/workflows/build-apk.yml` dùng keystore để ký **bản release**. Thêm các secret sau vào repo (`Settings → Secrets and variables → Actions`):
 
 | Secret | Giá trị |
 | --- | --- |
@@ -101,7 +101,7 @@ gh secret set KEY_PASSWORD --repo luxysiv/PureTube
 printf 'upload' | gh secret set KEY_ALIAS --repo luxysiv/PureTube
 ```
 
-Workflow build và đính kèm `PureTube-debug-apk` và `PureTube-release-apk`. Nếu repo không có đủ signing secrets (ví dụ PR từ fork), workflow chỉ build debug bằng `debug.keystore` tạm và bỏ qua release thay vì làm fail toàn bộ CI.
+Workflow build và đính kèm `PureTube-release-apk`. Nếu repo không có đủ signing secrets (ví dụ PR từ fork), bước build release bị bỏ qua thay vì làm fail toàn bộ CI.
 
 > Không commit keystore hay mật khẩu vào repo. File `*.jks`, `*.keystore` đã nằm trong `.gitignore`.
 

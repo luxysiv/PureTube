@@ -1,4 +1,4 @@
-name: Build APKs
+name: Build Release APK
 
 on:
   push:
@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build debug + release APKs
+    name: Build release APK
     runs-on: ubuntu-latest
     timeout-minutes: 40
 
@@ -76,10 +76,10 @@ jobs:
             touch .env.example
           fi
 
-      # Giải mã keystore dùng chung cho debug và release từ GitHub Actions secrets.
-      # Nếu repo không có secrets (ví dụ PR từ fork), bước này bỏ qua và build debug
-      # bằng debug.keystore tạm; release sẽ được bỏ qua thay vì fail cả workflow.
-      - name: Decode shared signing keystore
+      # Giải mã keystore dùng để ký bản release từ GitHub Actions secrets.
+      # Nếu repo không có secrets (ví dụ PR từ fork), bước release sẽ bị bỏ qua
+      # thay vì làm fail cả workflow.
+      - name: Decode signing keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
@@ -87,7 +87,7 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
         run: |
           if [ -z "$KEYSTORE_BASE64" ] || [ -z "$STORE_PASSWORD" ] || [ -z "$KEY_PASSWORD" ]; then
-            echo "Không có signing secrets — bỏ qua keystore dùng chung."
+            echo "Không có signing secrets — bỏ qua bước ký release."
             echo "HAS_SIGNING=false" >> "$GITHUB_ENV"
             exit 0
           fi
@@ -106,42 +106,12 @@ jobs:
             echo "KEY_ALIAS=${KEY_ALIAS:-upload}"
           } >> "$GITHUB_ENV"
 
-          echo "Đã nạp keystore ký dùng chung cho debug + release."
+          echo "Đã nạp keystore ký bản release."
 
-      # Chỉ tạo debug.keystore khi không có signing secrets.
-      - name: Generate fallback debug keystore
-        if: env.HAS_SIGNING != 'true'
-        run: |
-          if [ ! -f debug.keystore ]; then
-            echo "Generating fallback debug.keystore..."
-            keytool -genkey -v \
-              -keystore debug.keystore \
-              -storepass android \
-              -alias androiddebugkey \
-              -keypass android \
-              -keyalg RSA \
-              -keysize 2048 \
-              -validity 10000 \
-              -dname "CN=Android Debug,O=Android,C=US"
-          else
-            echo "debug.keystore already exists."
-          fi
-
-      # Build debug; ký bằng keystore chung nếu có, ngược lại bằng debug.keystore.
-      - name: Build Debug APK
-        run: ./gradlew assembleDebug --stacktrace --no-daemon
-
-      # Release chỉ build khi có đủ signing secrets.
+      # Chỉ build release khi có đủ signing secrets.
       - name: Build Release APK
         if: env.HAS_SIGNING == 'true'
         run: ./gradlew assembleRelease --stacktrace --no-daemon
-
-      - name: Upload Debug APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: PureTube-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
-          retention-days: 14
 
       - name: Upload Release APK
         if: env.HAS_SIGNING == 'true'
