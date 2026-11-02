@@ -195,9 +195,17 @@ fun PureVideoPlayerView(
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !enabled)
             .setPreferredTextLanguageAndRoleFlagsToCaptioningManagerSettings()
 
-        val group = player.currentTracks.groups.firstOrNull {
+        // Ưu tiên track được đánh dấu mặc định (bản không tự động, cùng ngôn ngữ
+        // thiết bị); nếu không có mới lấy track phụ đề đầu tiên.
+        val textGroups = player.currentTracks.groups.filter {
             it.type == C.TRACK_TYPE_TEXT && it.isSupported
         }
+        val group = textGroups.firstOrNull { candidate ->
+            (0 until candidate.length).any { index ->
+                (candidate.getTrackFormat(index).selectionFlags and
+                    C.SELECTION_FLAG_DEFAULT) != 0
+            }
+        } ?: textGroups.firstOrNull()
         if (enabled && group != null) {
             val trackIndex = (0 until group.length).firstOrNull { group.isTrackSupported(it) }
             if (trackIndex != null) {

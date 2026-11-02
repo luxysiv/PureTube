@@ -17,6 +17,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import com.luxysiv.puretube.data.model.PlaybackPlan
 import com.luxysiv.puretube.data.model.PlaybackSource
+import com.luxysiv.puretube.data.model.PlaybackSubtitle
 import com.luxysiv.puretube.data.model.VideoItem
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -71,6 +72,7 @@ class PlaybackEngine(context: Context) {
     private var candidates: List<PlaybackSource> = emptyList()
     private var candidateIndex = 0
     private var startPositionMs = 0L
+    private var subtitles: List<PlaybackSubtitle> = emptyList()
 
     /** Video đang nạp trong engine (dùng để khôi phục UI sau khi Activity bị tạo lại). */
     val nowPlaying: VideoItem? get() = currentVideo
@@ -165,6 +167,7 @@ class PlaybackEngine(context: Context) {
         candidates = plan.candidates
         candidateIndex = 0
         this.startPositionMs = startPositionMs
+        subtitles = plan.subtitles
         _failed.value = false
         _failureDetail.value = null
 
@@ -197,11 +200,33 @@ class PlaybackEngine(context: Context) {
                 .build()
         }
 
+        val subtitleConfigurations = subtitles.map { subtitle ->
+            MediaItem.SubtitleConfiguration.Builder(Uri.parse(subtitle.uri))
+                .setMimeType(subtitle.mimeType)
+                .setSelectionFlags(
+                    if (subtitle.isDefault) C.SELECTION_FLAG_DEFAULT else 0
+                )
+                .setRoleFlags(C.ROLE_FLAG_SUBTITLE)
+                .apply {
+                    if (subtitle.languageTag.isNotBlank()) {
+                        setLanguage(subtitle.languageTag)
+                        setId(subtitle.languageTag)
+                    }
+                    if (subtitle.label.isNotBlank()) setLabel(subtitle.label)
+                }
+                .build()
+        }
+
         val item = MediaItem.Builder()
             .setMediaId(video?.id.orEmpty())
             .setUri(source.uri)
             .setMimeType(source.mimeType)
-            .apply { metadata?.let { setMediaMetadata(it) } }
+            .apply {
+                metadata?.let { setMediaMetadata(it) }
+                if (subtitleConfigurations.isNotEmpty()) {
+                    setSubtitleConfigurations(subtitleConfigurations)
+                }
+            }
             .build()
 
         player.setMediaItem(item)
@@ -268,6 +293,7 @@ class PlaybackEngine(context: Context) {
         candidates = emptyList()
         candidateIndex = 0
         startPositionMs = 0L
+        subtitles = emptyList()
         currentVideo = null
         _failed.value = false
         _failureDetail.value = null
