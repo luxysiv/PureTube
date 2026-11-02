@@ -1012,6 +1012,9 @@ private fun MetaCard.other(): MetaCard =
  * Hai thẻ chồng lớp kiểu YouTube mới: thẻ trên đè lên thẻ dưới, mép dưới của
  * thẻ dưới lộ ra. Vuốt ngang để trượt thẻ trên đi và đưa thẻ dưới lên; chạm
  * vào thẻ trên để mở rộng đúng nội dung của thẻ đó.
+ *
+ * Số liệu lấy từ HTML/CSS mobile của YouTube: card bo góc 12dp, padding 12dp,
+ * tiêu đề 14sp/20, teaser bình luận 14sp/20 tối đa 2 dòng, avatar 24dp.
  */
 @Composable
 private fun DescriptionCommentsStack(
@@ -1040,7 +1043,7 @@ private fun DescriptionCommentsStack(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
-            .height(208.dp)
+            .height(160.dp)
     ) {
         val density = LocalDensity.current
         val widthPx = with(density) { maxWidth.toPx() }
@@ -1121,7 +1124,7 @@ private fun DescriptionCommentsStack(
                 onClick = {},
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(196.dp)
+                    .height(148.dp)
                     .graphicsLayer {
                         scaleX = backScale
                         scaleY = backScale
@@ -1144,7 +1147,7 @@ private fun DescriptionCommentsStack(
                 onClick = { onExpand(frontCard) },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(196.dp)
+                    .height(148.dp)
                     .graphicsLayer {
                         translationX = dragOffset
                     }
@@ -1219,12 +1222,13 @@ private fun DescriptionPreviewCard(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(14.dp)
+                .padding(12.dp)
         ) {
             Text(
                 text = "Giới thiệu",
                 color = colorScheme.onSurface,
-                fontSize = 16.sp,
+                fontSize = 14.sp,
+                lineHeight = 20.sp,
                 fontWeight = FontWeight.Medium
             )
 
@@ -1235,7 +1239,7 @@ private fun DescriptionPreviewCard(
                 color = colorScheme.onSurface,
                 fontSize = 14.sp,
                 lineHeight = 20.sp,
-                maxLines = 4,
+                maxLines = 3,
                 overflow = TextOverflow.Ellipsis
             )
 
@@ -1244,7 +1248,8 @@ private fun DescriptionPreviewCard(
                 Text(
                     text = "Hiện thêm",
                     color = colorScheme.onSurface,
-                    fontSize = 13.sp,
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
                     fontWeight = FontWeight.Medium
                 )
             }
@@ -1277,7 +1282,7 @@ private fun CommentsPreviewCard(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(14.dp)
+                .padding(12.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1286,27 +1291,30 @@ private fun CommentsPreviewCard(
                 Text(
                     text = "Bình luận",
                     color = colorScheme.onSurface,
-                    fontSize = 16.sp,
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
                     fontWeight = FontWeight.Medium
                 )
                 if (count > 0) {
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
                     Text(
                         text = formatCompactCount(count.toLong()),
                         color = colorScheme.onSurfaceVariant,
-                        fontSize = 12.sp
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp
                     )
                 }
                 Spacer(modifier = Modifier.weight(1f))
                 Text(
                     text = "Xem tất cả",
                     color = colorScheme.onSurfaceVariant,
-                    fontSize = 12.sp,
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
                     fontWeight = FontWeight.Medium
                 )
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
             when {
                 disabled -> PreviewNote("Bình luận đã bị tắt cho video này.")
@@ -1317,8 +1325,8 @@ private fun CommentsPreviewCard(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(bottom = 10.dp),
-                        verticalAlignment = Alignment.Top
+                            .padding(bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         ChannelAvatar(
                             name = comment.author,
@@ -1326,39 +1334,17 @@ private fun CommentsPreviewCard(
                             avatarUrl = comment.avatarUrl
                         )
 
-                        Spacer(modifier = Modifier.width(10.dp))
+                        Spacer(modifier = Modifier.width(12.dp))
 
-                        Column(modifier = Modifier.weight(1f)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    text = comment.author,
-                                    color = colorScheme.onSurface,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f, fill = false)
-                                )
-                                if (comment.publishedTime.isNotBlank()) {
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = comment.publishedTime,
-                                        color = colorScheme.onSurfaceVariant,
-                                        fontSize = 11.sp,
-                                        maxLines = 1
-                                    )
-                                }
-                            }
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = comment.text,
-                                color = colorScheme.onSurface,
-                                fontSize = 12.sp,
-                                lineHeight = 16.sp,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
+                        Text(
+                            text = comment.text,
+                            color = colorScheme.onSurface,
+                            fontSize = 14.sp,
+                            lineHeight = 20.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
                     }
                 }
             }
@@ -1371,8 +1357,8 @@ private fun PreviewNote(text: String) {
     Text(
         text = text,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        fontSize = 12.sp,
-        lineHeight = 18.sp
+        fontSize = 14.sp,
+        lineHeight = 20.sp
     )
 }
 
