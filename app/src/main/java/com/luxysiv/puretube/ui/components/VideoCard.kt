@@ -206,7 +206,7 @@ fun VideoCard(
                 .fillMaxWidth()
                 .clickable(onClick = onClick)
                 .testTag("video_card_${video.id}")
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .padding(vertical = 8.dp),
             verticalAlignment = Alignment.Top
         ) {
             Thumbnail(

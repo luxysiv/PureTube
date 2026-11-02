@@ -417,7 +417,7 @@ fun SearchScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f),
-                    contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = 24.dp)
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp)
                 ) {
                     item(key = "filter_chips") {
                         Row(

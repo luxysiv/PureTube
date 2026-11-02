@@ -359,7 +359,8 @@ fun PlayerDetailSheet(
                             onToggleWatchLater = { onToggleWatchLater(relVideo) },
                             isFavorite = favoriteIds.contains(relVideo.id),
                             isWatchLater = watchLaterIds.contains(relVideo.id),
-                            compact = true
+                            compact = true,
+                            modifier = Modifier.padding(horizontal = 16.dp)
                         )
                     }
                 }
@@ -433,7 +434,8 @@ fun PlayerDetailSheet(
                                 onToggleWatchLater = { onToggleWatchLater(relVideo) },
                                 isFavorite = favoriteIds.contains(relVideo.id),
                                 isWatchLater = watchLaterIds.contains(relVideo.id),
-                                compact = true
+                                compact = true,
+                                modifier = Modifier.padding(horizontal = 16.dp)
                             )
                         }
                     }
