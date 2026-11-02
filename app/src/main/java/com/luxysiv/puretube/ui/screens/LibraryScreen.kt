@@ -215,7 +215,7 @@ fun LibraryScreen(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(56.dp)
+                            .size(64.dp)
                             .clip(CircleShape)
                             .background(YouTubeRed),
                         contentAlignment = Alignment.Center
@@ -224,16 +224,16 @@ fun LibraryScreen(
                             text = "P",
                             color = Color.White,
                             fontWeight = FontWeight.Medium,
-                            fontSize = 24.sp
+                            fontSize = 28.sp
                         )
                     }
-                    Spacer(modifier = Modifier.width(14.dp))
+                    Spacer(modifier = Modifier.width(16.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "PureTube",
                             color = colors.onSurface,
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.SemiBold
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold
                         )
                         Text(
                             text = "@puretube • Kênh của bạn",
@@ -333,7 +333,9 @@ fun LibraryScreen(
                                 null
                             },
                             progressFraction = if (selectedTabIndex == 0) progress else 0f,
-                            modifier = Modifier.padding(horizontal = 16.dp)
+                            modifier = Modifier
+                                .animateItem()
+                                .padding(horizontal = 16.dp)
                         )
                     }
                 }

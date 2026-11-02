@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -70,7 +69,7 @@ fun SubscriptionsScreen(
     val widthDp = rememberWindowWidthDp()
     val isCompact = widthClass == WindowWidthClass.Compact
     val columns = videoGridColumnsForWidth(widthDp)
-    val horizontalPadding = if (isCompact) 8.dp else 24.dp
+    val horizontalPadding = if (isCompact) 16.dp else 24.dp
 
     var selectedChannel by remember { mutableStateOf<String?>(null) }
     val channels = remember(videos) {
@@ -112,7 +111,7 @@ fun SubscriptionsScreen(
             }
             Box(
                 modifier = Modifier
-                    .size(28.dp)
+                    .size(32.dp)
                     .clip(CircleShape)
                     .background(YouTubeRed),
                 contentAlignment = Alignment.Center
@@ -120,7 +119,8 @@ fun SubscriptionsScreen(
                 Text(
                     text = "P",
                     color = Color.White,
-                    style = MaterialTheme.typography.labelMedium
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium
                 )
             }
         }
@@ -128,6 +128,30 @@ fun SubscriptionsScreen(
         if (videos.isEmpty()) {
             SubscriptionsEmptyState(onExplore = onExplore)
             return@Column
+        }
+
+        // Dải kênh bám cố định, giống thanh chip của YouTube.
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = horizontalPadding, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            YouTubeChip(
+                text = "Tất cả",
+                selected = selectedChannel == null,
+                onClick = { selectedChannel = null }
+            )
+            channels.forEach { channel ->
+                YouTubeChip(
+                    text = channel,
+                    selected = selectedChannel == channel,
+                    onClick = {
+                        selectedChannel = if (selectedChannel == channel) null else channel
+                    }
+                )
+            }
         }
 
         LazyVerticalGrid(
@@ -142,36 +166,8 @@ fun SubscriptionsScreen(
                 bottom = 32.dp
             ),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp)
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            item(
-                key = "subscriptions_channels",
-                span = { GridItemSpan(maxLineSpan) }
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    YouTubeChip(
-                        text = "Tất cả",
-                        selected = selectedChannel == null,
-                        onClick = { selectedChannel = null }
-                    )
-                    channels.forEach { channel ->
-                        YouTubeChip(
-                            text = channel,
-                            selected = selectedChannel == channel,
-                            onClick = {
-                                selectedChannel = if (selectedChannel == channel) null else channel
-                            }
-                        )
-                    }
-                }
-            }
-
             items(count = filtered.size, key = { index -> filtered[index].id }) { index ->
                 val video = filtered[index]
                 VideoCard(
@@ -180,7 +176,8 @@ fun SubscriptionsScreen(
                     onToggleFavorite = { onToggleFavorite(video) },
                     onToggleWatchLater = { onToggleWatchLater(video) },
                     isFavorite = favoriteIds.contains(video.id),
-                    isWatchLater = watchLaterIds.contains(video.id)
+                    isWatchLater = watchLaterIds.contains(video.id),
+                    modifier = Modifier.animateItem()
                 )
             }
         }

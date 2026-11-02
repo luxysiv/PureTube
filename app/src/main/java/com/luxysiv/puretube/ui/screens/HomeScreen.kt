@@ -35,10 +35,12 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -71,6 +73,7 @@ import com.luxysiv.puretube.ui.theme.YouTubeRed
  * Trang chủ kiểu YouTube: thanh logo + hành động, dải chip danh mục và feed
  * thumbnail tràn viền. Không còn hero/continue-watching để giống app thật.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     trendingVideos: List<VideoItem>,
@@ -94,7 +97,8 @@ fun HomeScreen(
     val widthDp = rememberWindowWidthDp()
     val isCompact = widthClass == WindowWidthClass.Compact
     val columns = videoGridColumnsForWidth(widthDp)
-    val horizontalPadding = if (isCompact) 8.dp else 24.dp
+    // YouTube dùng lề 16dp cho thumbnail trên điện thoại.
+    val horizontalPadding = if (isCompact) 16.dp else 24.dp
 
     val historyById = remember(history) { history.associateBy { it.videoId } }
 
@@ -115,78 +119,82 @@ fun HomeScreen(
             onYouClick = onYouClick
         )
 
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(columns),
+        // Dải chip danh mục bám cố định dưới thanh trên, giống YouTube.
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f),
-            contentPadding = PaddingValues(
-                start = horizontalPadding,
-                end = horizontalPadding,
-                top = 0.dp,
-                bottom = 32.dp
-            ),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp)
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = horizontalPadding, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            item(
-                key = "category_chips",
-                span = { GridItemSpan(maxLineSpan) }
+            VideoCategory.entries.forEach { category ->
+                YouTubeChip(
+                    text = category.displayName,
+                    selected = category == selectedCategory,
+                    onClick = { onSelectCategory(category) }
+                )
+            }
+        }
+
+        // Kéo xuống để làm mới, đúng thao tác quen thuộc của YouTube.
+        PullToRefreshBox(
+            isRefreshing = isLoading && trendingVideos.isNotEmpty(),
+            onRefresh = onRefresh,
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+        ) {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(columns),
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    start = horizontalPadding,
+                    end = horizontalPadding,
+                    top = 0.dp,
+                    bottom = 32.dp
+                ),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    VideoCategory.entries.forEach { category ->
-                        YouTubeChip(
-                            text = category.displayName,
-                            selected = category == selectedCategory,
-                            onClick = { onSelectCategory(category) }
-                        )
-                    }
-                }
-            }
-
-            if (!isOnline && !isLoading) {
-                item(
-                    key = "offline_banner",
-                    span = { GridItemSpan(maxLineSpan) }
-                ) {
-                    OfflineBanner(onRetry = onRefresh)
-                }
-            }
-
-            when {
-                isLoading && trendingVideos.isEmpty() -> {
-                    items(count = columns * 3) {
-                        SkeletonCard()
-                    }
-                }
-
-                trendingVideos.isEmpty() -> {
+                if (!isOnline && !isLoading) {
                     item(
-                        key = "empty_feed",
+                        key = "offline_banner",
                         span = { GridItemSpan(maxLineSpan) }
                     ) {
-                        EmptyFeed(onRetry = onRefresh)
+                        OfflineBanner(onRetry = onRefresh)
                     }
                 }
 
-                else -> {
-                    trendingVideos.forEach { video ->
-                        item(key = "video_${video.id}") {
-                            VideoCard(
-                                video = video,
-                                onClick = { onVideoClick(video) },
-                                onToggleFavorite = { onToggleFavorite(video) },
-                                onToggleWatchLater = { onToggleWatchLater(video) },
-                                isFavorite = favoriteIds.contains(video.id),
-                                isWatchLater = watchLaterIds.contains(video.id),
-                                progressFraction = progressFor(video)
-                            )
+                when {
+                    isLoading && trendingVideos.isEmpty() -> {
+                        items(count = columns * 3) {
+                            SkeletonCard()
+                        }
+                    }
+
+                    trendingVideos.isEmpty() -> {
+                        item(
+                            key = "empty_feed",
+                            span = { GridItemSpan(maxLineSpan) }
+                        ) {
+                            EmptyFeed(onRetry = onRefresh)
+                        }
+                    }
+
+                    else -> {
+                        trendingVideos.forEach { video ->
+                            item(key = "video_${video.id}") {
+                                VideoCard(
+                                    video = video,
+                                    onClick = { onVideoClick(video) },
+                                    onToggleFavorite = { onToggleFavorite(video) },
+                                    onToggleWatchLater = { onToggleWatchLater(video) },
+                                    isFavorite = favoriteIds.contains(video.id),
+                                    isWatchLater = watchLaterIds.contains(video.id),
+                                    progressFraction = progressFor(video),
+                                    modifier = Modifier.animateItem()
+                                )
+                            }
                         }
                     }
                 }
@@ -223,25 +231,25 @@ private fun HomeTopBar(
             icon = Icons.Default.Cast,
             contentDescription = "Truyền phát",
             onClick = {},
-            modifier = Modifier.size(38.dp)
+            modifier = Modifier.size(42.dp)
         )
         YouTubeIconButton(
             icon = Icons.Default.NotificationsNone,
             contentDescription = "Thông báo",
             onClick = {},
-            modifier = Modifier.size(38.dp)
+            modifier = Modifier.size(42.dp)
         )
         YouTubeIconButton(
             icon = Icons.Default.Search,
             contentDescription = "Tìm kiếm",
             onClick = onSearchClick,
             modifier = Modifier
-                .size(38.dp)
+                .size(42.dp)
                 .testTag("home_search_pill")
         )
         Box(
             modifier = Modifier
-                .size(38.dp)
+                .size(40.dp)
                 .padding(4.dp)
                 .clip(CircleShape)
                 .background(YouTubeRed)

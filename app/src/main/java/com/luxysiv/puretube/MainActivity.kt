@@ -16,6 +16,10 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
@@ -29,6 +33,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.core.view.WindowCompat
@@ -122,6 +127,8 @@ class MainActivity : ComponentActivity() {
 
                 val snackbarHostState = remember { SnackbarHostState() }
                 val backgroundColor = MaterialTheme.colorScheme.background
+                // Giữ vị trí cuộn của từng tab khi quay lại, giống YouTube.
+                val tabStateHolder = rememberSaveableStateHolder()
 
                 LaunchedEffect(message) {
                     val text = message ?: return@LaunchedEffect
@@ -179,7 +186,14 @@ class MainActivity : ComponentActivity() {
                                     .fillMaxSize()
                                     .padding(innerPadding)
                             ) {
-                                when (currentTab) {
+                                // Chuyển tab mượt nhẹ, không gây cảm giác "giật" như đổi tức thì.
+                                Crossfade(
+                                    targetState = currentTab,
+                                    animationSpec = tween(durationMillis = 180),
+                                    label = "tab_content"
+                                ) { tab ->
+                                tabStateHolder.SaveableStateProvider(tab.name) {
+                                when (tab) {
                                     AppTab.HOME -> HomeScreen(
                                         trendingVideos = trendingVideos,
                                         history = history,
@@ -280,6 +294,8 @@ class MainActivity : ComponentActivity() {
                                         onBack = { viewModel.selectTab(AppTab.LIBRARY) }
                                     )
                                 }
+                                }
+                                }
                             }
                         }
                     }
@@ -288,8 +304,14 @@ class MainActivity : ComponentActivity() {
                     AnimatedVisibility(
                         visible = (isPlayerExpanded || isInPiP) &&
                             playerState.currentVideo != null,
-                        enter = slideInVertically(initialOffsetY = { it }),
-                        exit = slideOutVertically(targetOffsetY = { it }),
+                        enter = slideInVertically(
+                            animationSpec = tween(260),
+                            initialOffsetY = { it }
+                        ) + fadeIn(tween(200)),
+                        exit = slideOutVertically(
+                            animationSpec = tween(200),
+                            targetOffsetY = { it }
+                        ) + fadeOut(tween(140)),
                         modifier = Modifier.fillMaxSize()
                     ) {
                         PlayerDetailSheet(

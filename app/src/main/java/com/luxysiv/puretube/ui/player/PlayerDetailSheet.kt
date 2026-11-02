@@ -3,7 +3,13 @@ package com.luxysiv.puretube.ui.player
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -375,7 +381,9 @@ fun PlayerDetailSheet(
                             isFavorite = favoriteIds.contains(relVideo.id),
                             isWatchLater = watchLaterIds.contains(relVideo.id),
                             compact = true,
-                            modifier = Modifier.padding(horizontal = 16.dp)
+                            modifier = Modifier
+                                .animateItem()
+                                .padding(horizontal = 16.dp)
                         )
                     }
                 }
@@ -532,7 +540,9 @@ fun PlayerDetailSheet(
                                     isFavorite = favoriteIds.contains(relVideo.id),
                                     isWatchLater = watchLaterIds.contains(relVideo.id),
                                     compact = true,
-                                    modifier = Modifier.padding(horizontal = 16.dp)
+                                    modifier = Modifier
+                                        .animateItem()
+                                        .padding(horizontal = 16.dp)
                                 )
                             }
                         }
@@ -565,12 +575,18 @@ private fun VideoInfoSection(
     val colorScheme = MaterialTheme.colorScheme
 
     val likeText = formatCompactCount(details?.likeCount ?: 0)
-    val likeLabel = when {
-        playerState.isFavorite && likeText.isNotBlank() -> "Đã thích · $likeText"
-        playerState.isFavorite -> "Đã thích"
-        likeText.isNotBlank() -> likeText
-        else -> "Thích"
-    }
+    // YouTube giữ nguyên con số lượt thích; trạng thái đã thích thể hiện qua
+    // icon được tô đầy và nền pill đảo màu.
+    val likeLabel = likeText.ifBlank { "Thích" }
+    val views = details?.viewCount
+        ?.takeIf { it > 0 }
+        ?.let { "${formatCompactCount(it)} lượt xem" }
+        ?: video.viewCount
+    val published = details?.publishedTime?.takeIf { it.isNotBlank() }
+        ?: video.publishedTime
+    val meta = listOf(views, published)
+        .filter { it.isNotBlank() }
+        .joinToString(" • ")
 
     Column(modifier = Modifier.fillMaxWidth()) {
         Text(
@@ -578,10 +594,21 @@ private fun VideoInfoSection(
             color = colorScheme.onSurface,
             fontSize = 18.sp,
             lineHeight = 26.sp,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.SemiBold,
             maxLines = 3,
             overflow = TextOverflow.Ellipsis
         )
+
+        // YouTube đặt lượt xem • thời gian ngay dưới tiêu đề, trên hàng kênh.
+        if (meta.isNotBlank()) {
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = meta,
+                color = colorScheme.onSurfaceVariant,
+                fontSize = 14.sp,
+                lineHeight = 20.sp
+            )
+        }
 
         Spacer(modifier = Modifier.height(12.dp))
 
@@ -592,7 +619,7 @@ private fun VideoInfoSection(
         ) {
             ChannelAvatar(
                 name = video.channelTitle,
-                size = 40.dp,
+                size = 36.dp,
                 avatarUrl = details?.channelAvatarUrl.orEmpty()
             )
 
@@ -638,8 +665,8 @@ private fun VideoInfoSection(
                             )
                         }
                     },
-                color = YouTubeRed,
-                contentColor = Color.White,
+                color = colorScheme.onSurface,
+                contentColor = colorScheme.surface,
                 shape = CircleShape
             ) {
                 Text(
@@ -733,14 +760,30 @@ private fun WatchLikeDislikePill(
     onDislike: () -> Unit
 ) {
     val colorScheme = MaterialTheme.colorScheme
-    val container = if (active) {
-        colorScheme.onSurface
-    } else if (isSystemInDarkTheme()) {
-        colorScheme.surfaceContainerHighest
-    } else {
-        colorScheme.surfaceContainer
-    }
-    val content = if (active) colorScheme.surface else colorScheme.onSurface
+    val container by animateColorAsState(
+        targetValue = if (active) {
+            colorScheme.onSurface
+        } else if (isSystemInDarkTheme()) {
+            colorScheme.surfaceContainerHighest
+        } else {
+            colorScheme.surfaceContainer
+        },
+        animationSpec = tween(durationMillis = 180),
+        label = "like_container"
+    )
+    val content by animateColorAsState(
+        targetValue = if (active) colorScheme.surface else colorScheme.onSurface,
+        animationSpec = tween(durationMillis = 180),
+        label = "like_content"
+    )
+    val likeScale by animateFloatAsState(
+        targetValue = if (active) 1.14f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessLow
+        ),
+        label = "like_scale"
+    )
 
     Surface(
         modifier = Modifier.clip(CircleShape),
@@ -763,7 +806,9 @@ private fun WatchLikeDislikePill(
                         Icons.Outlined.ThumbUpOffAlt
                     },
                     contentDescription = if (active) "Bỏ thích" else "Thích",
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier
+                        .size(18.dp)
+                        .scale(likeScale)
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
@@ -806,19 +851,28 @@ private fun WatchActionPill(
     active: Boolean = false
 ) {
     val colorScheme = MaterialTheme.colorScheme
-    val container = if (active) {
-        colorScheme.onSurface
-    } else if (isSystemInDarkTheme()) {
-        colorScheme.surfaceContainerHighest
-    } else {
-        colorScheme.surfaceContainer
-    }
+    val container by animateColorAsState(
+        targetValue = if (active) {
+            colorScheme.onSurface
+        } else if (isSystemInDarkTheme()) {
+            colorScheme.surfaceContainerHighest
+        } else {
+            colorScheme.surfaceContainer
+        },
+        animationSpec = tween(durationMillis = 180),
+        label = "action_container"
+    )
+    val content by animateColorAsState(
+        targetValue = if (active) colorScheme.surface else colorScheme.onSurface,
+        animationSpec = tween(durationMillis = 180),
+        label = "action_content"
+    )
     Surface(
         modifier = modifier
             .clip(CircleShape)
             .clickable(onClick = onClick),
         color = container,
-        contentColor = if (active) colorScheme.surface else colorScheme.onSurface,
+        contentColor = content,
         shape = CircleShape
     ) {
         Row(
@@ -853,15 +907,6 @@ private fun DescriptionCard(
     onToggleExpanded: () -> Unit
 ) {
     val colorScheme = MaterialTheme.colorScheme
-    val views = details?.viewCount
-        ?.takeIf { it > 0 }
-        ?.let { "${formatCompactCount(it)} lượt xem" }
-        ?: video.viewCount
-    val published = details?.publishedTime?.takeIf { it.isNotBlank() }
-        ?: video.publishedTime
-    val meta = listOf(views, published)
-        .filter { it.isNotBlank() }
-        .joinToString(" • ")
     val description = details?.description
         ?.takeIf { it.isNotBlank() }
         ?: video.description.takeIf { it.isNotBlank() }
@@ -884,16 +929,6 @@ private fun DescriptionCard(
                 .animateContentSize()
                 .padding(12.dp)
         ) {
-            if (meta.isNotBlank()) {
-                Text(
-                    text = meta,
-                    color = colorScheme.onSurfaceVariant,
-                    fontSize = 14.sp,
-                    lineHeight = 20.sp
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-            }
-
             Text(
                 text = description,
                 color = colorScheme.onSurface,
@@ -1001,7 +1036,11 @@ private fun DescriptionCommentsCard(
                 color = colorScheme.outlineVariant.copy(alpha = 0.6f)
             )
 
-            val pageHeight = if (pagerState.currentPage == 0) 184.dp else 224.dp
+            val pageHeight by animateDpAsState(
+                targetValue = if (pagerState.currentPage == 0) 160.dp else 224.dp,
+                animationSpec = tween(durationMillis = 220),
+                label = "meta_page_height"
+            )
             HorizontalPager(
                 state = pagerState,
                 modifier = Modifier
@@ -1032,6 +1071,11 @@ private fun MetaTabLabel(
     onClick: () -> Unit
 ) {
     val colorScheme = MaterialTheme.colorScheme
+    val underlineWidth by animateDpAsState(
+        targetValue = if (selected) 20.dp else 0.dp,
+        animationSpec = tween(durationMillis = 180),
+        label = "meta_underline"
+    )
     Column(
         modifier = Modifier
             .clip(RoundedCornerShape(4.dp))
@@ -1050,7 +1094,7 @@ private fun MetaTabLabel(
         Box(
             modifier = Modifier
                 .height(2.dp)
-                .width(if (selected) 20.dp else 0.dp)
+                .width(underlineWidth)
                 .background(
                     if (selected) colorScheme.onSurface else Color.Transparent,
                     RoundedCornerShape(1.dp)
@@ -1065,15 +1109,6 @@ private fun DescriptionPreview(
     details: VideoDetails?
 ) {
     val colorScheme = MaterialTheme.colorScheme
-    val views = details?.viewCount
-        ?.takeIf { it > 0 }
-        ?.let { "${formatCompactCount(it)} lượt xem" }
-        ?: video.viewCount
-    val published = details?.publishedTime?.takeIf { it.isNotBlank() }
-        ?: video.publishedTime
-    val meta = listOf(views, published)
-        .filter { it.isNotBlank() }
-        .joinToString(" • ")
     val description = details?.description
         ?.takeIf { it.isNotBlank() }
         ?: video.description.takeIf { it.isNotBlank() }
@@ -1084,16 +1119,6 @@ private fun DescriptionPreview(
             .fillMaxSize()
             .padding(horizontal = 12.dp, vertical = 10.dp)
     ) {
-        if (meta.isNotBlank()) {
-            Text(
-                text = meta,
-                color = colorScheme.onSurfaceVariant,
-                fontSize = 14.sp,
-                lineHeight = 20.sp
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-        }
-
         Text(
             text = description,
             color = colorScheme.onSurface,
@@ -1230,31 +1255,12 @@ private fun ExpandedDescription(
     details: VideoDetails?
 ) {
     val colorScheme = MaterialTheme.colorScheme
-    val views = details?.viewCount
-        ?.takeIf { it > 0 }
-        ?.let { "${formatCompactCount(it)} lượt xem" }
-        ?: video.viewCount
-    val published = details?.publishedTime?.takeIf { it.isNotBlank() }
-        ?: video.publishedTime
-    val meta = listOf(views, published)
-        .filter { it.isNotBlank() }
-        .joinToString(" • ")
     val description = details?.description
         ?.takeIf { it.isNotBlank() }
         ?: video.description.takeIf { it.isNotBlank() }
         ?: "Không có mô tả cho video này."
 
     Column(modifier = Modifier.fillMaxWidth()) {
-        if (meta.isNotBlank()) {
-            Text(
-                text = meta,
-                color = colorScheme.onSurfaceVariant,
-                fontSize = 14.sp,
-                lineHeight = 20.sp
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-        }
-
         Text(
             text = description,
             color = colorScheme.onSurface,

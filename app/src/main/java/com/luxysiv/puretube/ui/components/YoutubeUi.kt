@@ -1,7 +1,10 @@
 package com.luxysiv.puretube.ui.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,6 +21,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,7 +58,21 @@ fun YouTubeIconButton(
     }
 }
 
-/** Chip danh mục: chip đang chọn đảo màu đen/trắng giống YouTube. */
+/** Màu nền chip chưa chọn: #F2F2F2 ở nền sáng, #272727 ở nền tối như YouTube. */
+@Composable
+internal fun youtubeChipContainerColor(): Color {
+    val colors = MaterialTheme.colorScheme
+    return if (isSystemInDarkTheme()) {
+        colors.surfaceContainerHighest
+    } else {
+        colors.surfaceContainer
+    }
+}
+
+/**
+ * Chip danh mục: chip đang chọn đảo màu đen/trắng giống YouTube.
+ * Màu nền và màu chữ chuyển mượt khi chọn.
+ */
 @Composable
 fun YouTubeChip(
     text: String,
@@ -63,16 +81,27 @@ fun YouTubeChip(
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
+    val container by animateColorAsState(
+        targetValue = if (selected) colors.onSurface else youtubeChipContainerColor(),
+        animationSpec = tween(durationMillis = 180),
+        label = "chip_container"
+    )
+    val content by animateColorAsState(
+        targetValue = if (selected) colors.surface else colors.onSurface,
+        animationSpec = tween(durationMillis = 180),
+        label = "chip_content"
+    )
     Surface(
         modifier = modifier
             .clip(CircleShape)
             .clickable(onClick = onClick),
-        color = if (selected) colors.onSurface else colors.surfaceContainerHigh,
-        contentColor = if (selected) colors.surface else colors.onSurface,
+        color = container,
+        contentColor = content,
         shape = CircleShape
     ) {
         Text(
             text = text,
+            color = content,
             style = MaterialTheme.typography.labelLarge,
             fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
             maxLines = 1,

@@ -6,6 +6,10 @@
 package com.luxysiv.puretube.ui.player
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
@@ -835,6 +839,16 @@ private fun PlayerTimeline(
     onSeekEnd: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    // Nội suy giữa các lần ticker cập nhật để vạch đỏ chạy mượt như YouTube.
+    val played by animateFloatAsState(
+        targetValue = if (isSeeking) seekFraction else position.progressFraction,
+        animationSpec = if (isSeeking) {
+            snap()
+        } else {
+            tween(durationMillis = 500, easing = LinearEasing)
+        },
+        label = "timeline_progress"
+    )
     Canvas(
         modifier = modifier
             .fillMaxWidth()
@@ -871,7 +885,6 @@ private fun PlayerTimeline(
     ) {
         val trackHeight = 3.dp.toPx()
         val centerY = size.height / 2f
-        val played = if (isSeeking) seekFraction else position.progressFraction
         val buffered = position.bufferedFraction.coerceIn(0f, 1f)
 
         drawRoundRect(

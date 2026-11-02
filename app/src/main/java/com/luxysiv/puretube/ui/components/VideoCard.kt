@@ -1,8 +1,10 @@
 package com.luxysiv.puretube.ui.components
 
 import android.content.Intent
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -70,10 +72,12 @@ fun VideoCard(
     isWatchLater: Boolean = false,
     compact: Boolean = false,
     progressFraction: Float = 0f,
+    showSnippet: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
+    val interactionSource = remember { MutableInteractionSource() }
     var menuExpanded by remember { mutableStateOf(false) }
 
     val shareAction: () -> Unit = onShare ?: {
@@ -204,7 +208,12 @@ fun VideoCard(
         Row(
             modifier = modifier
                 .fillMaxWidth()
-                .clickable(onClick = onClick)
+                .pressScale(interactionSource)
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = LocalIndication.current,
+                    onClick = onClick
+                )
                 .testTag("video_card_${video.id}")
                 .padding(vertical = 8.dp),
             verticalAlignment = Alignment.Top
@@ -233,29 +242,59 @@ fun VideoCard(
                     videoMenu()
                 }
                 Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = video.channelTitle,
-                    color = colors.onSurfaceVariant,
-                    fontSize = 12.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = listOf(video.viewCount, video.publishedTime)
-                        .filter { it.isNotBlank() }
-                        .joinToString(" • "),
-                    color = colors.onSurfaceVariant,
-                    fontSize = 12.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                if (showSnippet) {
+                    // Kết quả tìm kiếm của YouTube gộp kênh + lượt xem + thời gian
+                    // vào một dòng, rồi mới đến đoạn mô tả.
+                    Text(
+                        text = listOf(video.channelTitle, video.viewCount, video.publishedTime)
+                            .filter { it.isNotBlank() }
+                            .joinToString(" • "),
+                        color = colors.onSurfaceVariant,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (video.description.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = video.description,
+                            color = colors.onSurfaceVariant,
+                            fontSize = 12.sp,
+                            lineHeight = 18.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                } else {
+                    Text(
+                        text = video.channelTitle,
+                        color = colors.onSurfaceVariant,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = listOf(video.viewCount, video.publishedTime)
+                            .filter { it.isNotBlank() }
+                            .joinToString(" • "),
+                        color = colors.onSurfaceVariant,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
     } else {
         Column(
             modifier = modifier
                 .fillMaxWidth()
-                .clickable(onClick = onClick)
+                .pressScale(interactionSource)
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = LocalIndication.current,
+                    onClick = onClick
+                )
                 .testTag("video_card_${video.id}")
         ) {
             Thumbnail(
@@ -284,9 +323,17 @@ fun VideoCard(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Spacer(modifier = Modifier.height(3.dp))
+                    Spacer(modifier = Modifier.height(2.dp))
+                    // YouTube tách tên kênh và "lượt xem • thời gian" thành hai dòng.
                     Text(
-                        text = listOf(video.channelTitle, video.viewCount, video.publishedTime)
+                        text = video.channelTitle,
+                        color = colors.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = listOf(video.viewCount, video.publishedTime)
                             .filter { it.isNotBlank() }
                             .joinToString(" • "),
                         color = colors.onSurfaceVariant,

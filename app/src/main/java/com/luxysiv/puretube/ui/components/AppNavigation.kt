@@ -1,5 +1,14 @@
 package com.luxysiv.puretube.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -20,15 +29,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.VideoLibrary
+import androidx.compose.material.icons.filled.Subscriptions
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.VideoLibrary
+import androidx.compose.material.icons.outlined.Subscriptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -37,9 +47,11 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -72,8 +84,8 @@ private val navDestinations = listOf(
     NavDestination(
         tab = AppTab.SUBSCRIPTIONS,
         label = "Đăng ký",
-        filledIcon = null,
-        outlinedIcon = null,
+        filledIcon = Icons.Filled.Subscriptions,
+        outlinedIcon = Icons.Outlined.Subscriptions,
         testTag = "nav_subscriptions"
     ),
     NavDestination(
@@ -87,31 +99,47 @@ private val navDestinations = listOf(
 
 @Composable
 private fun NavIcon(tab: AppTab, selected: Boolean) {
-    when (tab) {
-        AppTab.SUBSCRIPTIONS -> {
-            Icon(
-                imageVector = if (selected) {
-                    Icons.Filled.VideoLibrary
-                } else {
-                    Icons.Outlined.VideoLibrary
-                },
-                contentDescription = null,
-                modifier = Modifier.size(24.dp)
+    val destination = navDestinations.firstOrNull { it.tab == tab }
+    if (tab == AppTab.LIBRARY) {
+        // YouTube dùng ảnh đại diện của bạn làm biểu tượng tab "Bạn".
+        Box(
+            modifier = Modifier
+                .size(24.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primary),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = "P",
+                color = MaterialTheme.colorScheme.onPrimary,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium
             )
         }
-
-        else -> {
-            val destination = navDestinations.firstOrNull { it.tab == tab }
-            Icon(
-                imageVector = if (selected) {
-                    destination?.filledIcon ?: Icons.Filled.Home
-                } else {
-                    destination?.outlinedIcon ?: Icons.Outlined.Home
-                },
-                contentDescription = null,
-                modifier = Modifier.size(24.dp)
-            )
-        }
+        return
+    }
+    val scale by animateFloatAsState(
+        targetValue = if (selected) 1f else 0.94f,
+        animationSpec = tween(durationMillis = 180),
+        label = "nav_icon_scale"
+    )
+    // Biểu tượng đổi mượt giữa bản viền và bản đặc khi chọn tab.
+    Crossfade(
+        targetState = selected,
+        animationSpec = tween(durationMillis = 160),
+        label = "nav_icon"
+    ) { isSelected ->
+        Icon(
+            imageVector = if (isSelected) {
+                destination?.filledIcon ?: Icons.Filled.Home
+            } else {
+                destination?.outlinedIcon ?: Icons.Outlined.Home
+            },
+            contentDescription = null,
+            modifier = Modifier
+                .size(24.dp)
+                .scale(scale)
+        )
     }
 }
 
@@ -139,8 +167,20 @@ fun PureTubeScaffold(
     val hasVideo = playerState.currentVideo != null
     val showPlayer = showMiniPlayer && hasVideo
 
+    // Mini player trượt lên/xuống thay vì xuất hiện đột ngột. Dùng expand/shrink
+    // để chiều cao thanh dưới cũng giãn ra mượt, không bị "nhảy" một nhịp.
     val miniPlayer: @Composable (Modifier) -> Unit = { playerModifier ->
-        if (showPlayer) {
+        AnimatedVisibility(
+            visible = showPlayer,
+            enter = expandVertically(
+                animationSpec = tween(220),
+                expandFrom = Alignment.Bottom
+            ) + fadeIn(tween(160)),
+            exit = shrinkVertically(
+                animationSpec = tween(180),
+                shrinkTowards = Alignment.Bottom
+            ) + fadeOut(tween(120))
+        ) {
             MiniPlayerBar(
                 playerState = playerState,
                 positionFlow = positionFlow,
@@ -243,25 +283,34 @@ private fun RowScope.BottomNavItem(
     onClick: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
+    // Tab chưa chọn dùng màu xám, tab đang chọn đậm hơn — giống YouTube.
+    val tint by animateColorAsState(
+        targetValue = if (selected) colors.onSurface else colors.onSurfaceVariant,
+        animationSpec = tween(durationMillis = 180),
+        label = "nav_tint"
+    )
     Column(
         modifier = Modifier
             .weight(1f)
             .fillMaxHeight()
+            .padding(horizontal = 4.dp, vertical = 3.dp)
+            .clip(RoundedCornerShape(12.dp))
             .testTag(destination.testTag)
             .clickable(onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
         androidx.compose.runtime.CompositionLocalProvider(
-            androidx.compose.material3.LocalContentColor provides colors.onSurface
+            androidx.compose.material3.LocalContentColor provides tint
         ) {
             NavIcon(tab = destination.tab, selected = selected)
         }
         Spacer(modifier = Modifier.height(2.dp))
         Text(
             text = destination.label,
-            color = colors.onSurface,
+            color = tint,
             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+            fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
             maxLines = 1
         )
     }
@@ -299,6 +348,11 @@ private fun YouTubeRail(
 
             navDestinations.forEach { destination ->
                 val selected = currentTab == destination.tab
+                val tint by animateColorAsState(
+                    targetValue = if (selected) colors.onSurface else colors.onSurfaceVariant,
+                    animationSpec = tween(durationMillis = 180),
+                    label = "rail_tint"
+                )
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -309,16 +363,16 @@ private fun YouTubeRail(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     androidx.compose.runtime.CompositionLocalProvider(
-                        androidx.compose.material3.LocalContentColor provides
-                            if (selected) colors.onSurface else colors.onSurfaceVariant
+                        androidx.compose.material3.LocalContentColor provides tint
                     ) {
                         NavIcon(tab = destination.tab, selected = selected)
                     }
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         text = destination.label,
-                        color = if (selected) colors.onSurface else colors.onSurfaceVariant,
+                        color = tint,
                         style = MaterialTheme.typography.labelSmall,
+                        fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -388,28 +442,35 @@ private fun YouTubeDrawer(
 
             navDestinations.forEach { destination ->
                 val selected = currentTab == destination.tab
+                val tint by animateColorAsState(
+                    targetValue = if (selected) colors.onSurface else colors.onSurfaceVariant,
+                    animationSpec = tween(durationMillis = 180),
+                    label = "drawer_tint"
+                )
+                val rowBackground by animateColorAsState(
+                    targetValue = if (selected) colors.surfaceContainerHigh else colors.background,
+                    animationSpec = tween(durationMillis = 180),
+                    label = "drawer_background"
+                )
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(10.dp))
-                        .background(
-                            if (selected) colors.surfaceContainerHigh else colors.background
-                        )
+                        .background(rowBackground)
                         .clickable { onSelectTab(destination.tab) }
                         .padding(horizontal = 12.dp, vertical = 10.dp)
                         .testTag(destination.testTag),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     androidx.compose.runtime.CompositionLocalProvider(
-                        androidx.compose.material3.LocalContentColor provides
-                            if (selected) colors.onSurface else colors.onSurfaceVariant
+                        androidx.compose.material3.LocalContentColor provides tint
                     ) {
                         NavIcon(tab = destination.tab, selected = selected)
                     }
                     Spacer(modifier = Modifier.width(20.dp))
                     Text(
                         text = destination.label,
-                        color = if (selected) colors.onSurface else colors.onSurfaceVariant,
+                        color = tint,
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal
                     )

@@ -1,7 +1,9 @@
 package com.luxysiv.puretube.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -22,6 +24,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -35,6 +38,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
@@ -43,8 +47,8 @@ import com.luxysiv.puretube.player.PurePlayerState
 import kotlinx.coroutines.flow.StateFlow
 
 /**
- * Mini player kiểu YouTube: thanh phẳng sát trên thanh điều hướng, ảnh thu nhỏ
- * bên trái, tiêu đề + tên kênh, nút phát / chuyển bài / đóng và vạch tiến độ đỏ.
+ * Mini player kiểu YouTube hiện tại: một thẻ bo tròn nổi phía trên thanh điều
+ * hướng, có bóng đổ nhẹ, ảnh thu nhỏ, tiêu đề/kênh và vạch tiến độ đỏ.
  */
 @Composable
 fun MiniPlayerBar(
@@ -61,129 +65,151 @@ fun MiniPlayerBar(
     val position by positionFlow.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
+    val dark = isSystemInDarkTheme()
 
-    Column(
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .background(colors.surfaceContainer)
-            .testTag("mini_player_bar")
+            .padding(horizontal = 8.dp, vertical = 6.dp)
     ) {
-        Row(
+        Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(64.dp)
-                .clickable(onClick = onExpand)
-                .padding(start = 8.dp, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .testTag("mini_player_bar"),
+            shape = RoundedCornerShape(12.dp),
+            color = if (dark) colors.surfaceContainerHigh else colors.surface,
+            contentColor = colors.onSurface,
+            shadowElevation = if (dark) 0.dp else 8.dp,
+            border = if (dark) {
+                BorderStroke(0.5.dp, colors.outlineVariant.copy(alpha = 0.55f))
+            } else {
+                null
+            }
         ) {
-            Box(
-                modifier = Modifier
-                    .width(96.dp)
-                    .height(54.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(Color.Black)
-            ) {
-                AsyncImage(
-                    model = ImageRequest.Builder(context)
-                        .data(video.thumbnailUrl)
-                        .crossfade(true)
-                        .build(),
-                    contentDescription = video.title,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop
-                )
-
-                if (playerState.isBuffering) {
-                    CircularProgressIndicator(
-                        color = Color.White,
-                        strokeWidth = 2.dp,
+            Column {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(58.dp)
+                        .clickable(onClick = onExpand)
+                        .padding(start = 8.dp, end = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
                         modifier = Modifier
-                            .align(Alignment.Center)
-                            .size(20.dp)
+                            .width(84.dp)
+                            .height(47.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color.Black)
+                    ) {
+                        AsyncImage(
+                            model = ImageRequest.Builder(context)
+                                .data(video.thumbnailUrl)
+                                .crossfade(true)
+                                .build(),
+                            contentDescription = video.title,
+                            modifier = Modifier.fillMaxSize(),
+                            contentScale = ContentScale.Crop
+                        )
+
+                        if (playerState.isBuffering) {
+                            CircularProgressIndicator(
+                                color = Color.White,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier
+                                    .align(Alignment.Center)
+                                    .size(18.dp)
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.width(12.dp))
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = video.title,
+                            color = colors.onSurface,
+                            fontSize = 14.sp,
+                            lineHeight = 19.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = video.channelTitle,
+                            color = colors.onSurfaceVariant,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    IconButton(
+                        onClick = onTogglePlayPause,
+                        modifier = Modifier
+                            .size(40.dp)
+                            .testTag("mini_player_play_pause")
+                    ) {
+                        Icon(
+                            imageVector = if (playerState.isPlaying) {
+                                Icons.Default.Pause
+                            } else {
+                                Icons.Default.PlayArrow
+                            },
+                            contentDescription = if (playerState.isPlaying) {
+                                "Tạm dừng"
+                            } else {
+                                "Phát"
+                            },
+                            tint = colors.onSurface,
+                            modifier = Modifier.size(26.dp)
+                        )
+                    }
+
+                    IconButton(
+                        onClick = onNext,
+                        modifier = Modifier
+                            .size(40.dp)
+                            .testTag("mini_player_next")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.SkipNext,
+                            contentDescription = "Video tiếp theo",
+                            tint = colors.onSurface,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+
+                    IconButton(
+                        onClick = onClose,
+                        modifier = Modifier
+                            .size(40.dp)
+                            .testTag("mini_player_close")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Đóng",
+                            tint = colors.onSurface,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                }
+
+                // Vạch tiến độ mảnh giống YouTube, nằm sát đáy thẻ.
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(2.dp)
+                        .background(colors.onSurface.copy(alpha = 0.14f))
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(position.progressFraction.coerceIn(0f, 1f))
+                            .height(2.dp)
+                            .background(colors.primary)
                     )
                 }
             }
-
-            Spacer(modifier = Modifier.width(12.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = video.title,
-                    color = colors.onSurface,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = video.channelTitle,
-                    color = colors.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodySmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            IconButton(
-                onClick = onTogglePlayPause,
-                modifier = Modifier
-                    .size(40.dp)
-                    .testTag("mini_player_play_pause")
-            ) {
-                Icon(
-                    imageVector = if (playerState.isPlaying) {
-                        Icons.Default.Pause
-                    } else {
-                        Icons.Default.PlayArrow
-                    },
-                    contentDescription = if (playerState.isPlaying) "Tạm dừng" else "Phát",
-                    tint = colors.onSurface,
-                    modifier = Modifier.size(26.dp)
-                )
-            }
-
-            IconButton(
-                onClick = onNext,
-                modifier = Modifier
-                    .size(40.dp)
-                    .testTag("mini_player_next")
-            ) {
-                Icon(
-                    imageVector = Icons.Default.SkipNext,
-                    contentDescription = "Video tiếp theo",
-                    tint = colors.onSurface,
-                    modifier = Modifier.size(24.dp)
-                )
-            }
-
-            IconButton(
-                onClick = onClose,
-                modifier = Modifier
-                    .size(40.dp)
-                    .testTag("mini_player_close")
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Close,
-                    contentDescription = "Đóng",
-                    tint = colors.onSurface,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
-        }
-
-        // Vạch tiến độ mảnh giống YouTube, không có slider.
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(3.dp)
-                .background(colors.onSurface.copy(alpha = 0.18f))
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(position.progressFraction.coerceIn(0f, 1f))
-                    .height(3.dp)
-                    .background(colors.primary)
-            )
         }
     }
 }

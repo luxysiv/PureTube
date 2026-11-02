@@ -6,6 +6,11 @@ import android.speech.RecognizerIntent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -25,7 +30,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -70,6 +74,7 @@ import androidx.compose.ui.unit.dp
 import com.luxysiv.puretube.data.model.VideoItem
 import com.luxysiv.puretube.ui.components.VideoCard
 import com.luxysiv.puretube.ui.components.YouTubeChip
+import com.luxysiv.puretube.ui.components.youtubeChipContainerColor
 import com.luxysiv.puretube.ui.theme.YouTubeRed
 import kotlinx.coroutines.delay
 
@@ -77,6 +82,13 @@ private enum class SearchSort(val label: String) {
     RELEVANCE("Liên quan"),
     NEWEST("Mới nhất"),
     VIEWS("Lượt xem")
+}
+
+private enum class SearchViewState {
+    LOADING,
+    IDLE,
+    SUGGESTIONS,
+    RESULTS
 }
 
 /**
@@ -171,7 +183,7 @@ fun SearchScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(56.dp)
-                .padding(start = 4.dp, end = 8.dp),
+                .padding(start = 4.dp, end = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(
@@ -186,12 +198,13 @@ fun SearchScreen(
                 )
             }
 
+            // Ô tìm kiếm bo tròn hoàn toàn, nền xám nhạt giống YouTube.
             Row(
                 modifier = Modifier
                     .weight(1f)
                     .height(40.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(colors.surfaceContainerHigh)
+                    .clip(CircleShape)
+                    .background(youtubeChipContainerColor())
                     .padding(start = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -266,30 +279,29 @@ fun SearchScreen(
                     )
                 }
             }
-
-            Spacer(modifier = Modifier.width(8.dp))
-
-            Box(
-                modifier = Modifier
-                    .size(28.dp)
-                    .clip(CircleShape)
-                    .background(YouTubeRed),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = "P",
-                    color = Color.White,
-                    style = MaterialTheme.typography.labelMedium
-                )
-            }
         }
 
-        when {
-            isSearching -> {
+        val viewState = when {
+            isSearching -> SearchViewState.LOADING
+            searchQuery.isBlank() -> SearchViewState.IDLE
+            !isShowingResults -> SearchViewState.SUGGESTIONS
+            else -> SearchViewState.RESULTS
+        }
+
+        AnimatedContent(
+            targetState = viewState,
+            transitionSpec = {
+                fadeIn(tween(180)) togetherWith fadeOut(tween(120))
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+            label = "search_state"
+        ) { state ->
+            when (state) {
+            SearchViewState.LOADING -> {
                 Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
+                    modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center
                 ) {
                     CircularProgressIndicator(
@@ -300,11 +312,9 @@ fun SearchScreen(
                 }
             }
 
-            searchQuery.isBlank() -> {
+            SearchViewState.IDLE -> {
                 LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
+                    modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(bottom = 24.dp)
                 ) {
                     if (recentSearches.isNotEmpty()) {
@@ -369,11 +379,9 @@ fun SearchScreen(
                 }
             }
 
-            !isShowingResults -> {
+            SearchViewState.SUGGESTIONS -> {
                 LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
+                    modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(bottom = 24.dp)
                 ) {
                     if (suggestions.isEmpty()) {
@@ -404,7 +412,7 @@ fun SearchScreen(
                 }
             }
 
-            else -> {
+            SearchViewState.RESULTS -> {
                 val sortedResults = remember(searchResults, sort) {
                     when (sort) {
                         1 -> searchResults.sortedBy { parseAgeHours(it.publishedTime) }
@@ -414,9 +422,7 @@ fun SearchScreen(
                 }
 
                 LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
+                    modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp)
                 ) {
                     item(key = "filter_chips") {
@@ -456,10 +462,13 @@ fun SearchScreen(
                             onToggleWatchLater = { onToggleWatchLater(video) },
                             isFavorite = favoriteIds.contains(video.id),
                             isWatchLater = watchLaterIds.contains(video.id),
-                            compact = true
+                            compact = true,
+                            showSnippet = true,
+                            modifier = Modifier.animateItem()
                         )
                     }
                 }
+            }
             }
         }
     }
