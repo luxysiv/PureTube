@@ -9,8 +9,10 @@ PureTube lấy dữ liệu công khai từ YouTube thông qua [NewPipe Extractor
 ### Xem video
 - Tìm kiếm video, gợi ý từ khóa thật từ YouTube, tìm bằng giọng nói.
 - Trình phát DASH/HLS/MP4 với tự động chuyển nguồn khi một nguồn lỗi.
-- Chọn chất lượng tối đa (Tự động, 1080p, 720p, 480p, 360p...), tốc độ phát 0.5x–2x.
-- Tua 10 giây bằng double-tap trái/phải (kiểu YouTube), double-tap giữa để phát/tạm dừng; kéo thanh tua, xem trực tiếp (live) có nhãn riêng.
+- Chọn chất lượng tối đa (Tự động, 1080p, 720p, 480p, 360p...), tốc độ phát 0.5x–2x, bật/tắt phụ đề có sẵn của video.
+- Trình phát kiểu YouTube: nút play/pause lớn, tua 10 giây, video kế tiếp, thanh tiến trình đỏ kèm thời gian còn lại, khóa điều khiển khi xem toàn màn hình, tự ẩn HUD và chạm để hiện lại.
+- Tua 10 giây bằng double-tap trái/phải (kiểu YouTube), double-tap giữa để phát/tạm dừng; kéo ngang trên video hoặc kéo thanh tua để tìm vị trí; xem trực tiếp (live) có nhãn riêng.
+- Bảng cài đặt trong trình phát gồm chất lượng, tốc độ phát, phụ đề, hẹn giờ tắt và PiP.
 - Tự bỏ qua đoạn tài trợ/quảng cáo trong video bằng dữ liệu cộng đồng SponsorBlock (sponsor, self-promo, tương tác...; hiện thông báo khi tua và có thể tắt trong Cài đặt).
 - Tự phát video liên quan khi hết video (có thể tắt trong Cài đặt).
 - Tiếp tục xem từ vị trí đã dừng, thanh tiến độ hiển thị trên thẻ video và trong Thư viện.
@@ -34,7 +36,7 @@ PureTube lấy dữ liệu công khai từ YouTube thông qua [NewPipe Extractor
 - Toàn bộ giao diện được thiết kế lại theo bố cục ứng dụng YouTube: thanh logo và hành động trên cùng, dải chip danh mục, feed thumbnail tràn viền, thẻ video kèm avatar kênh, mini player phẳng với vạch tiến độ đỏ.
 - Bảng màu cố định giống YouTube — nền trắng/đen, chữ đen/trắng, điểm nhấn đỏ `#FF0000`, liên kết xanh (`#065FD4` ở nền sáng, `#3EA6FF` ở nền tối). Không dùng Material You động để giao diện luôn đồng nhất.
 - Tự theo chế độ Sáng/Tối của hệ thống, không có công tắc giao diện riêng.
-- Thanh điều hướng dưới gồm **Trang chủ · + · Đăng ký · Bạn**; tab Đăng ký dùng video đã lưu làm nguồn feed.
+- Thanh điều hướng dưới gồm **Trang chủ · Đăng ký · Bạn**; tab Đăng ký dùng video đã lưu làm nguồn feed.
 - Trang tìm kiếm toàn màn hình với ô tìm bo tròn, mic, gợi ý, lịch sử và bộ lọc sắp xếp.
 - Trang "Bạn" có hồ sơ, chip bộ sưu tập (Lịch sử / Đã thích / Xem sau) và danh sách nhóm theo ngày; Cài đặt mở từ biểu tượng bánh răng.
 - Ba lớp kích thước cửa sổ:

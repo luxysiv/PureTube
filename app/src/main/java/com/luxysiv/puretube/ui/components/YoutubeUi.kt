@@ -1,6 +1,5 @@
 package com.luxysiv.puretube.ui.components
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -14,7 +13,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -22,9 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -114,36 +110,6 @@ fun ChannelAvatar(
             color = Color.White,
             fontWeight = FontWeight.Medium,
             fontSize = (size.value * 0.42f).sp
-        )
-    }
-}
-
-/** Biểu tượng dấu cộng trong vòng tròn của thanh điều hướng. */
-@Composable
-fun CreateGlyph(
-    modifier: Modifier = Modifier,
-    size: Dp = 26.dp
-) {
-    val color = LocalContentColor.current
-    Canvas(modifier = modifier.size(size)) {
-        val stroke = this.size.minDimension * 0.075f
-        drawCircle(
-            color = color,
-            radius = this.size.minDimension / 2f - stroke,
-            style = Stroke(width = stroke)
-        )
-        val arm = this.size.minDimension * 0.22f
-        drawLine(
-            color = color,
-            start = Offset(this.size.width / 2f - arm, this.size.height / 2f),
-            end = Offset(this.size.width / 2f + arm, this.size.height / 2f),
-            strokeWidth = stroke
-        )
-        drawLine(
-            color = color,
-            start = Offset(this.size.width / 2f, this.size.height / 2f - arm),
-            end = Offset(this.size.width / 2f, this.size.height / 2f + arm),
-            strokeWidth = stroke
         )
     }
 }

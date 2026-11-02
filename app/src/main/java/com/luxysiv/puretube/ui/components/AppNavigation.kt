@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
@@ -30,21 +29,14 @@ import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.VideoLibrary
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -125,7 +117,7 @@ private fun NavIcon(tab: AppTab, selected: Boolean) {
 
 /**
  * Khung ứng dụng kiểu YouTube:
- * - Điện thoại: thanh điều hướng dưới gồm Trang chủ, +, Đăng ký, Bạn.
+ * - Điện thoại: thanh điều hướng dưới gồm Trang chủ, Đăng ký, Bạn.
  * - Tablet: rail/drawer bên trái, mini player vẫn nằm dưới cùng.
  */
 @Composable
@@ -146,7 +138,6 @@ fun PureTubeScaffold(
     val widthClass = rememberWindowWidthClass()
     val hasVideo = playerState.currentVideo != null
     val showPlayer = showMiniPlayer && hasVideo
-    var showCreateSheet by remember { mutableStateOf(false) }
 
     val miniPlayer: @Composable (Modifier) -> Unit = { playerModifier ->
         if (showPlayer) {
@@ -163,10 +154,6 @@ fun PureTubeScaffold(
         }
     }
 
-    if (showCreateSheet) {
-        CreateSheet(onDismiss = { showCreateSheet = false })
-    }
-
     when (widthClass) {
         WindowWidthClass.Compact -> {
             Scaffold(
@@ -178,8 +165,7 @@ fun PureTubeScaffold(
                         miniPlayer(Modifier)
                         YouTubeBottomBar(
                             currentTab = currentTab,
-                            onSelectTab = onSelectTab,
-                            onCreateClick = { showCreateSheet = true }
+                            onSelectTab = onSelectTab
                         )
                     }
                 }
@@ -197,14 +183,12 @@ fun PureTubeScaffold(
                 if (widthClass == WindowWidthClass.Medium) {
                     YouTubeRail(
                         currentTab = currentTab,
-                        onSelectTab = onSelectTab,
-                        onCreateClick = { showCreateSheet = true }
+                        onSelectTab = onSelectTab
                     )
                 } else {
                     YouTubeDrawer(
                         currentTab = currentTab,
-                        onSelectTab = onSelectTab,
-                        onCreateClick = { showCreateSheet = true }
+                        onSelectTab = onSelectTab
                     )
                 }
                 Scaffold(
@@ -225,8 +209,7 @@ fun PureTubeScaffold(
 @Composable
 private fun YouTubeBottomBar(
     currentTab: AppTab,
-    onSelectTab: (AppTab) -> Unit,
-    onCreateClick: () -> Unit
+    onSelectTab: (AppTab) -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
     Column(
@@ -243,19 +226,6 @@ private fun YouTubeBottomBar(
             verticalAlignment = Alignment.CenterVertically
         ) {
             navDestinations.forEach { destination ->
-                if (destination.tab == AppTab.SUBSCRIPTIONS) {
-                    // Nút "+" nằm chính giữa, giống YouTube.
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .testTag("nav_create")
-                            .clickable(onClick = onCreateClick),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        CreateGlyph(size = 30.dp)
-                    }
-                }
                 BottomNavItem(
                     destination = destination,
                     selected = currentTab == destination.tab,
@@ -300,8 +270,7 @@ private fun RowScope.BottomNavItem(
 @Composable
 private fun YouTubeRail(
     currentTab: AppTab,
-    onSelectTab: (AppTab) -> Unit,
-    onCreateClick: () -> Unit
+    onSelectTab: (AppTab) -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
     Surface(
@@ -356,37 +325,35 @@ private fun YouTubeRail(
                 }
             }
 
+            Spacer(modifier = Modifier.weight(1f))
+
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable(onClick = onCreateClick)
-                    .padding(vertical = 14.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                CreateGlyph(size = 28.dp)
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "Tạo",
-                    color = colors.onSurface,
-                    style = MaterialTheme.typography.labelSmall
-                )
-            }
-
-            Spacer(modifier = Modifier.weight(1f))
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
                     .clickable { onSelectTab(AppTab.SETTINGS) }
                     .padding(vertical = 14.dp),
-                contentAlignment = Alignment.Center
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Icon(
                     imageVector = Icons.Filled.Settings,
                     contentDescription = "Cài đặt",
-                    tint = colors.onSurfaceVariant,
+                    tint = if (currentTab == AppTab.SETTINGS) {
+                        colors.onSurface
+                    } else {
+                        colors.onSurfaceVariant
+                    },
                     modifier = Modifier.size(24.dp)
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "Cài đặt",
+                    color = if (currentTab == AppTab.SETTINGS) {
+                        colors.onSurface
+                    } else {
+                        colors.onSurfaceVariant
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1
                 )
             }
         }
@@ -396,8 +363,7 @@ private fun YouTubeRail(
 @Composable
 private fun YouTubeDrawer(
     currentTab: AppTab,
-    onSelectTab: (AppTab) -> Unit,
-    onCreateClick: () -> Unit
+    onSelectTab: (AppTab) -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
     Surface(
@@ -450,22 +416,7 @@ private fun YouTubeDrawer(
                 }
             }
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
-                    .clickable(onClick = onCreateClick)
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                CreateGlyph(size = 24.dp)
-                Spacer(modifier = Modifier.width(20.dp))
-                Text(
-                    text = "Tạo",
-                    color = colors.onSurface,
-                    style = MaterialTheme.typography.titleSmall
-                )
-            }
+            Spacer(modifier = Modifier.weight(1f))
 
             YouTubeDivider(modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp))
 
@@ -491,76 +442,12 @@ private fun YouTubeDrawer(
                 )
             }
 
-            Spacer(modifier = Modifier.weight(1f))
-
             Text(
                 text = "PureTube • giao diện YouTube",
                 color = colors.onSurfaceVariant,
                 style = MaterialTheme.typography.labelSmall,
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
             )
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun CreateSheet(onDismiss: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    val sheetState = rememberModalBottomSheetState()
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = colors.surfaceContainer,
-        contentColor = colors.onSurface
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(start = 20.dp, end = 20.dp, bottom = 24.dp)
-        ) {
-            Text(
-                text = "Tạo",
-                color = colors.onSurface,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = "PureTube chưa hỗ trợ đăng tải video. Các lựa chọn dưới đây mô phỏng giao diện YouTube.",
-                color = colors.onSurfaceVariant,
-                style = MaterialTheme.typography.bodySmall
-            )
-            Spacer(modifier = Modifier.height(16.dp))
-
-            listOf(
-                Icons.Outlined.VideoLibrary to "Tạo video",
-                Icons.Outlined.AccountCircle to "Phát trực tiếp",
-                Icons.Outlined.Home to "Tạo bài đăng"
-            ).forEach { (icon, label) ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable(onClick = onDismiss)
-                        .padding(vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = colors.onSurface,
-                        modifier = Modifier.size(24.dp)
-                    )
-                    Spacer(modifier = Modifier.width(16.dp))
-                    Text(
-                        text = label,
-                        color = colors.onSurface,
-                        style = MaterialTheme.typography.bodyLarge
-                    )
-                }
-            }
         }
     }
 }

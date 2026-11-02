@@ -145,6 +145,7 @@ fun PlayerDetailSheet(
             onRewind10 = onRewind10,
             onSetPlaybackSpeed = onSetPlaybackSpeed,
             onSetQuality = onSetQuality,
+            onSetSleepTimer = onSetSleepTimer,
             onToggleFullscreen = onToggleFullscreen,
             onClose = {
                 // Nút X trên HUD: thoát toàn màn hình hoặc thu nhỏ (giữ phát),

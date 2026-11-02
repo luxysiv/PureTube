@@ -12,7 +12,6 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
-import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -236,14 +235,14 @@ class PlaybackEngine(context: Context) {
      * `null` hoặc <= 0 = tự động.
      */
     fun setQualityHeight(height: Int?) {
-        val parameters = if (height == null || height <= 0) {
-            TrackSelectionParameters.Builder().build()
+        // Giữ nguyên các lựa chọn track khác (phụ đề, ngôn ngữ...) khi đổi chất lượng.
+        val builder = player.trackSelectionParameters.buildUpon()
+        if (height == null || height <= 0) {
+            builder.clearVideoSizeConstraints()
         } else {
-            TrackSelectionParameters.Builder()
-                .setMaxVideoSize(Int.MAX_VALUE, height)
-                .build()
+            builder.setMaxVideoSize(Int.MAX_VALUE, height)
         }
-        player.setTrackSelectionParameters(parameters)
+        player.setTrackSelectionParameters(builder.build())
     }
 
     fun stop() {

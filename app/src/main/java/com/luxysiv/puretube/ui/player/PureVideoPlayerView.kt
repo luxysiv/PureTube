@@ -1,15 +1,22 @@
-@file:OptIn(androidx.media3.common.util.UnstableApi::class)
+@file:OptIn(
+    androidx.media3.common.util.UnstableApi::class,
+    androidx.compose.material3.ExperimentalMaterial3Api::class
+)
 
 package com.luxysiv.puretube.ui.player
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,30 +25,42 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Forward10
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardDoubleArrowLeft
 import androidx.compose.material.icons.filled.KeyboardDoubleArrowRight
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Replay10
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -51,7 +70,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -60,11 +84,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.media3.common.C
 import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.Tracks
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.luxysiv.puretube.player.PlaybackPosition
 import com.luxysiv.puretube.player.PurePlayerState
+import com.luxysiv.puretube.ui.theme.YouTubeRed
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 
@@ -75,7 +103,16 @@ import kotlinx.coroutines.flow.StateFlow
  * trình phát (Composable bị remove) audio vẫn tiếp tục. View này chỉ gắn player
  * vào `PlayerView`, vẽ HUD điều khiển và báo thao tác ngược lên ViewModel.
  *
- * [position] được truyền riêng để chỉ phần HUD recompose mỗi 500 ms, không kéo
+ * HUD được thiết kế theo trình phát YouTube:
+ *  - lớp mờ gradient trên/dưới, nút play/pause lớn ở giữa;
+ *  - thanh tiến trình đỏ, thời gian hiện tại/tổng và thời gian còn lại;
+ *  - play/pause, tua 10 giây, video kế tiếp, phụ đề, cài đặt, toàn màn hình, PiP;
+ *  - cài đặt chất lượng, tốc độ phát, phụ đề và hẹn giờ tắt;
+ *  - khóa điều khiển khi xem toàn màn hình, tự ẩn HUD, chạm để hiện lại;
+ *  - chạm đúp bên trái/phải để tua 10 giây, chạm đúp giữa để play/pause;
+ *  - kéo ngang trên video để tua nhanh (có xem trước thời gian).
+ *
+ * [positionFlow] được truyền riêng để chỉ phần HUD recompose mỗi 500 ms, không kéo
  * theo toàn bộ màn hình.
  */
 @Composable
@@ -91,6 +128,7 @@ fun PureVideoPlayerView(
     onRewind10: () -> Unit,
     onSetPlaybackSpeed: (Float) -> Unit,
     onSetQuality: (Int?) -> Unit,
+    onSetSleepTimer: (Int) -> Unit,
     onToggleFullscreen: () -> Unit,
     onClose: () -> Unit,
     onEnterPiP: () -> Unit,
@@ -100,17 +138,19 @@ fun PureVideoPlayerView(
     modifier: Modifier = Modifier
 ) {
     val video = playerState.currentVideo
-    val colorScheme = MaterialTheme.colorScheme
     val position by positionFlow.collectAsStateWithLifecycle()
-    var isControlsVisible by remember { mutableStateOf(true) }
-    var speedMenuExpanded by remember { mutableStateOf(false) }
-    var qualityMenuExpanded by remember { mutableStateOf(false) }
+    val latestPosition by rememberUpdatedState(position)
+
+    var controlsVisible by remember { mutableStateOf(true) }
+    var interactionTick by remember { mutableStateOf(0) }
+    var settingsOpen by remember { mutableStateOf(false) }
+    var isLocked by remember { mutableStateOf(false) }
 
     // Kéo thanh tua: giữ vị trí đang kéo để thanh không bị ticker giật lại.
     var isSeeking by remember { mutableStateOf(false) }
     var seekFraction by remember { mutableStateOf(0f) }
 
-    // Phản hồi double-tap kiểu YouTube (tua 10 giây / play-pause)
+    // Phản hồi double-tap kiểu YouTube (tua 10 giây / play-pause).
     var tapFlash by remember { mutableStateOf(TapFlash.Rewind) }
     var tapFlashId by remember { mutableStateOf(0) }
     var tapFlashVisible by remember { mutableStateOf(false) }
@@ -122,52 +162,155 @@ fun PureVideoPlayerView(
         }
     }
 
-    val currentOnRewind10 by rememberUpdatedState(onRewind10)
-    val currentOnForward10 by rememberUpdatedState(onForward10)
-    val currentOnTogglePlayPause by rememberUpdatedState(onTogglePlayPause)
+    // Phụ đề: dùng track text của Media3, không mô phỏng.
+    var hasCaptions by remember(player) {
+        mutableStateOf(player.currentTracks.isTypeSupported(C.TRACK_TYPE_TEXT))
+    }
+    var captionsEnabled by remember(player) {
+        mutableStateOf(player.currentTracks.isTypeSelected(C.TRACK_TYPE_TEXT))
+    }
+    DisposableEffect(player) {
+        val listener = object : Player.Listener {
+            override fun onTracksChanged(tracks: Tracks) {
+                hasCaptions = tracks.isTypeSupported(C.TRACK_TYPE_TEXT)
+            }
+        }
+        player.addListener(listener)
+        onDispose { player.removeListener(listener) }
+    }
 
-    // Tự ẩn HUD sau 4 giây khi đang phát (giống YouTube).
-    LaunchedEffect(isControlsVisible, playerState.isPlaying) {
-        if (isControlsVisible && playerState.isPlaying) {
-            delay(4000)
-            isControlsVisible = false
+    fun touchControls() {
+        controlsVisible = true
+        interactionTick++
+    }
+
+    fun applyCaptions(enabled: Boolean) {
+        captionsEnabled = enabled
+        val builder = player.trackSelectionParameters.buildUpon()
+            .setSelectTextByDefault(enabled)
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !enabled)
+            .setPreferredTextLanguageAndRoleFlagsToCaptioningManagerSettings()
+
+        val group = player.currentTracks.groups.firstOrNull {
+            it.type == C.TRACK_TYPE_TEXT && it.isSupported
+        }
+        if (enabled && group != null) {
+            val trackIndex = (0 until group.length).firstOrNull { group.isTrackSupported(it) }
+            if (trackIndex != null) {
+                builder.setOverrideForType(
+                    TrackSelectionOverride(group.mediaTrackGroup, trackIndex)
+                )
+            }
+        } else if (!enabled) {
+            builder.clearOverridesOfType(C.TRACK_TYPE_TEXT)
+        }
+        player.trackSelectionParameters = builder.build()
+    }
+
+    // Tự ẩn HUD sau 3,5 giây khi đang phát (giống YouTube).
+    LaunchedEffect(
+        controlsVisible,
+        playerState.isPlaying,
+        settingsOpen,
+        isLocked,
+        interactionTick
+    ) {
+        if (controlsVisible && playerState.isPlaying && !settingsOpen && !isLocked) {
+            delay(3500)
+            controlsVisible = false
         }
     }
 
-    Box(
+    // Video dừng (hết bài, mất focus...) thì luôn hiện lại điều khiển.
+    LaunchedEffect(playerState.isPlaying) {
+        if (!playerState.isPlaying) controlsVisible = true
+    }
+
+    // Khóa chỉ dành cho toàn màn hình; thoát toàn màn hình thì tự mở khóa.
+    LaunchedEffect(playerState.isFullscreen) {
+        if (!playerState.isFullscreen) isLocked = false
+    }
+
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .background(Color.Black)
-            .pointerInput(isLive, playbackFailed) {
+            .pointerInput(isLive, playbackFailed, isLocked) {
                 detectTapGestures(
-                    onTap = { isControlsVisible = !isControlsVisible },
+                    onTap = {
+                        if (!playbackFailed && !isLocked) {
+                            if (controlsVisible) {
+                                controlsVisible = false
+                            } else {
+                                touchControls()
+                            }
+                        }
+                    },
                     onDoubleTap = { offset ->
-                        if (!playbackFailed) {
+                        if (!playbackFailed && !isLocked) {
                             val third = size.width / 3f
                             when {
                                 offset.x < third && !isLive -> {
-                                    currentOnRewind10()
+                                    onRewind10()
                                     tapFlash = TapFlash.Rewind
                                     tapFlashId++
+                                    touchControls()
                                 }
 
                                 offset.x > third * 2 && !isLive -> {
-                                    currentOnForward10()
+                                    onForward10()
                                     tapFlash = TapFlash.Forward
                                     tapFlashId++
+                                    touchControls()
                                 }
 
                                 offset.x in third..(third * 2) -> {
-                                    currentOnTogglePlayPause()
+                                    onTogglePlayPause()
                                     tapFlash = TapFlash.Toggle
                                     tapFlashId++
+                                    touchControls()
                                 }
                             }
                         }
                     }
                 )
             }
+            // Kéo ngang trên video để tua, giống thao tác vuốt của YouTube.
+            .pointerInput(isLive, playbackFailed, isLocked, position.durationSeconds) {
+                if (!isLive && !playbackFailed && !isLocked) {
+                    var dragSeconds = 0f
+                    detectHorizontalDragGestures(
+                        onDragStart = {
+                            dragSeconds = latestPosition.currentSeconds
+                            isSeeking = true
+                            seekFraction = latestPosition.progressFraction
+                            touchControls()
+                        },
+                        onHorizontalDrag = { change, dragAmount ->
+                            change.consume()
+                            val duration = latestPosition.durationSeconds
+                            if (duration > 0f) {
+                                dragSeconds = (dragSeconds + dragAmount / size.width * duration)
+                                    .coerceIn(0f, duration)
+                                seekFraction = dragSeconds / duration
+                            }
+                        },
+                        onDragEnd = {
+                            if (latestPosition.durationSeconds > 0f) {
+                                onSeekTo(dragSeconds)
+                            }
+                            isSeeking = false
+                        },
+                        onDragCancel = { isSeeking = false }
+                    )
+                }
+            }
     ) {
+        // Ở khung 16:9 trên điện thoại dọc, nút play/pause lớn sẽ chồng lên
+        // thanh tiến trình nên chỉ hiện khi trình phát đủ cao. Khi đang đệm,
+        // nhường chỗ cho vòng xoay để không chồng hình.
+        val showCenterPlayButton = maxHeight >= 240.dp && !playerState.isBuffering
+
         // ------------------------------------------------------------------
         // Surface: gắn player dùng chung. Không release ở đây.
         // ------------------------------------------------------------------
@@ -187,7 +330,7 @@ fun PureVideoPlayerView(
             modifier = Modifier.fillMaxSize()
         )
 
-        // Phản hồi khi double-tap: ‹‹‹ 10 giây / ››› 10 giây / play-pause
+        // Phản hồi khi double-tap: ‹‹‹ 10 giây / ››› 10 giây / play-pause.
         AnimatedVisibility(
             visible = tapFlashVisible,
             enter = fadeIn(),
@@ -217,12 +360,7 @@ fun PureVideoPlayerView(
             }
         }
 
-        if (playbackFailed) {
-            PlaybackError(onRetry = onRetry, detail = failureDetail)
-        }
-
-        // Vòng xoay đệm dữ liệu luôn hiển thị (kể cả khi HUD đang ẩn), để lúc
-        // chuyển bài người dùng thấy đang tải thay vì màn hình trống.
+        // Vòng xoay đệm dữ liệu luôn hiển thị (kể cả khi HUD đang ẩn).
         if (playerState.isBuffering && !playbackFailed) {
             CircularProgressIndicator(
                 color = Color.White,
@@ -237,17 +375,47 @@ fun PureVideoPlayerView(
         // HUD điều khiển
         // ------------------------------------------------------------------
         AnimatedVisibility(
-            visible = isControlsVisible || playbackFailed,
+            visible = controlsVisible && !isLocked && !playbackFailed,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier.fillMaxSize()
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color(0x33000000))
-            ) {
-                // Hàng trên: đóng • tiêu đề • chất lượng • PiP • toàn màn hình
+            Box(modifier = Modifier.fillMaxSize()) {
+                // Lớp mờ trên: đảm bảo tiêu đề/nút luôn đọc được trên video sáng.
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .height(104.dp)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    Color.Black.copy(alpha = 0.78f),
+                                    Color.Black.copy(alpha = 0.32f),
+                                    Color.Transparent
+                                )
+                            )
+                        )
+                )
+
+                // Lớp mờ dưới: nền cho thanh tiến trình và cụm điều khiển.
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .height(168.dp)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    Color.Transparent,
+                                    Color.Black.copy(alpha = 0.5f),
+                                    Color.Black.copy(alpha = 0.86f)
+                                )
+                            )
+                        )
+                )
+
+                // Hàng trên: thu nhỏ • tiêu đề • PiP
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -256,148 +424,229 @@ fun PureVideoPlayerView(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(
-                        onClick = onClose,
-                        modifier = Modifier.testTag("player_close_btn")
+                        onClick = {
+                            touchControls()
+                            onClose()
+                        },
+                        modifier = Modifier
+                            .size(44.dp)
+                            .testTag("player_close_btn")
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = "Đóng trình phát",
-                            tint = Color.White
+                            imageVector = if (playerState.isFullscreen) {
+                                Icons.AutoMirrored.Filled.ArrowBack
+                            } else {
+                                Icons.Default.KeyboardArrowDown
+                            },
+                            contentDescription = "Thu nhỏ trình phát",
+                            tint = Color.White,
+                            modifier = Modifier.size(24.dp)
                         )
                     }
 
-                    Text(
-                        text = video?.title ?: "Đang phát",
-                        color = Color.White.copy(alpha = 0.92f),
-                        fontSize = 13.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                    Column(
                         modifier = Modifier
                             .weight(1f)
-                            .padding(start = 4.dp)
-                    )
-
-                    // Chất lượng
-                    Box {
+                            .padding(start = 4.dp, end = 8.dp)
+                    ) {
                         Text(
-                            text = playerState.selectedQuality,
+                            text = video?.title ?: "Đang phát",
                             color = Color.White,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .clickable { qualityMenuExpanded = true }
-                                .padding(horizontal = 8.dp, vertical = 6.dp)
-                                .testTag("player_quality_btn")
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
-                        DropdownMenu(
-                            expanded = qualityMenuExpanded,
-                            onDismissRequest = { qualityMenuExpanded = false }
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text("Tự động") },
-                                onClick = {
-                                    onSetQuality(null)
-                                    qualityMenuExpanded = false
-                                }
+                        if (!video?.channelTitle.isNullOrBlank()) {
+                            Text(
+                                text = video?.channelTitle.orEmpty(),
+                                color = Color.White.copy(alpha = 0.7f),
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
-                            playerState.availableQualities.forEach { height ->
-                                DropdownMenuItem(
-                                    text = { Text("${height}p") },
-                                    onClick = {
-                                        onSetQuality(height)
-                                        qualityMenuExpanded = false
-                                    }
-                                )
-                            }
                         }
                     }
 
                     IconButton(
-                        onClick = onEnterPiP,
+                        onClick = {
+                            touchControls()
+                            onEnterPiP()
+                        },
                         modifier = Modifier
-                            .size(40.dp)
+                            .size(44.dp)
                             .testTag("player_pip_btn")
                     ) {
                         Icon(
                             imageVector = Icons.Default.PictureInPictureAlt,
                             contentDescription = "Hình trong hình",
                             tint = Color.White,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-
-                    IconButton(
-                        onClick = onToggleFullscreen,
-                        modifier = Modifier
-                            .size(40.dp)
-                            .testTag("player_fullscreen_btn")
-                    ) {
-                        Icon(
-                            imageVector = if (playerState.isFullscreen) {
-                                Icons.Default.FullscreenExit
-                            } else {
-                                Icons.Default.Fullscreen
-                            },
-                            contentDescription = "Toàn màn hình",
-                            tint = Color.White,
                             modifier = Modifier.size(22.dp)
                         )
                     }
                 }
 
-                // Nút play lớn giữa màn hình đã bỏ: double-tap giữa để play/pause
-                // giống YouTube, tránh trùng với nút play ở thanh điều khiển dưới.
+                // Nút play/pause lớn ở giữa.
+                if (showCenterPlayButton) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .size(64.dp)
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.42f))
+                            .pointerInput(playerState.isPlaying) {
+                                detectTapGestures(
+                                    onTap = {
+                                        touchControls()
+                                        onTogglePlayPause()
+                                    },
+                                    onDoubleTap = {
+                                        touchControls()
+                                        onTogglePlayPause()
+                                    }
+                                )
+                            }
+                            .testTag("player_center_play_btn"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = if (playerState.isPlaying) {
+                                Icons.Default.Pause
+                            } else {
+                                Icons.Default.PlayArrow
+                            },
+                            contentDescription = if (playerState.isPlaying) {
+                                "Tạm dừng"
+                            } else {
+                                "Phát"
+                            },
+                            tint = Color.White,
+                            modifier = Modifier.size(38.dp)
+                        )
+                    }
+                }
 
                 // Cụm điều khiển dưới
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .align(Alignment.BottomCenter)
-                        .background(Color(0x77000000))
                         .padding(horizontal = 12.dp, vertical = 6.dp)
                 ) {
-                    if (isLive) {
-                        Row(
-                            modifier = Modifier.padding(bottom = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (isLive) {
                             Box(
                                 modifier = Modifier
                                     .size(8.dp)
                                     .clip(CircleShape)
-                                    .background(colorScheme.primary)
+                                    .background(YouTubeRed)
                             )
                             Spacer(modifier = Modifier.size(6.dp))
                             Text(
                                 text = "TRỰC TIẾP",
-                                color = colorScheme.primary,
+                                color = YouTubeRed,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold
                             )
+                        } else {
+                            Text(
+                                text = if (isSeeking) {
+                                    PlaybackPosition.formatTime(
+                                        (seekFraction * position.durationSeconds).toLong()
+                                    )
+                                } else {
+                                    position.formattedCurrentTime
+                                },
+                                color = Color.White,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                text = " / ${position.formattedDuration}",
+                                color = Color.White.copy(alpha = 0.64f),
+                                fontSize = 12.sp
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.weight(1f))
+
+                        if (!isLive && position.durationSeconds > 0f) {
+                            val remaining = (
+                                position.durationSeconds -
+                                    if (isSeeking) {
+                                        seekFraction * position.durationSeconds
+                                    } else {
+                                        position.currentSeconds
+                                    }
+                                ).coerceAtLeast(0f)
+                            Text(
+                                text = "-${PlaybackPosition.formatTime(remaining.toLong())}",
+                                color = Color.White.copy(alpha = 0.64f),
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(2.dp))
+
+                    if (isLive) {
+                        // Thanh "live edge": không tua được, giống YouTube.
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(16.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(3.dp)
+                                    .clip(RoundedCornerShape(2.dp))
+                                    .background(Color.White.copy(alpha = 0.28f))
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .width(64.dp)
+                                        .height(3.dp)
+                                        .clip(RoundedCornerShape(2.dp))
+                                        .background(YouTubeRed)
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(9.dp)
+                                        .clip(CircleShape)
+                                        .background(YouTubeRed)
+                                )
+                            }
                         }
                     } else {
-                        Slider(
-                            value = if (isSeeking) seekFraction else position.progressFraction,
-                            onValueChange = { fraction ->
+                        PlayerTimeline(
+                            position = position,
+                            isSeeking = isSeeking,
+                            seekFraction = seekFraction,
+                            onSeekStart = { fraction ->
                                 isSeeking = true
                                 seekFraction = fraction
+                                touchControls()
                             },
-                            onValueChangeFinished = {
+                            onSeekChange = { fraction ->
+                                seekFraction = fraction
+                            },
+                            onSeekEnd = {
                                 if (position.durationSeconds > 0f) {
                                     onSeekTo(seekFraction * position.durationSeconds)
                                 }
                                 isSeeking = false
-                            },
-                            colors = SliderDefaults.colors(
-                                thumbColor = colorScheme.primary,
-                                activeTrackColor = colorScheme.primary,
-                                inactiveTrackColor = Color.White.copy(alpha = 0.3f)
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(24.dp)
-                                .testTag("player_seekbar")
+                                touchControls()
+                            }
                         )
                     }
 
@@ -405,85 +654,508 @@ fun PureVideoPlayerView(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = if (isLive) {
-                                "Trực tiếp"
+                        PlayerIconButton(
+                            icon = if (playerState.isPlaying) {
+                                Icons.Default.Pause
                             } else {
-                                "${position.formattedCurrentTime} / ${position.formattedDuration}"
+                                Icons.Default.PlayArrow
                             },
-                            color = Color.White,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium
+                            contentDescription = if (playerState.isPlaying) {
+                                "Tạm dừng"
+                            } else {
+                                "Phát"
+                            },
+                            testTag = "player_play_pause_btn",
+                            onClick = {
+                                touchControls()
+                                onTogglePlayPause()
+                            }
+                        )
+
+                        PlayerIconButton(
+                            icon = Icons.Default.Replay10,
+                            contentDescription = "Tua lại 10 giây",
+                            onClick = {
+                                touchControls()
+                                onRewind10()
+                            }
+                        )
+
+                        PlayerIconButton(
+                            icon = Icons.Default.Forward10,
+                            contentDescription = "Tua tới 10 giây",
+                            onClick = {
+                                touchControls()
+                                onForward10()
+                            }
+                        )
+
+                        PlayerIconButton(
+                            icon = Icons.Default.SkipNext,
+                            contentDescription = "Video tiếp theo",
+                            testTag = "player_next_btn",
+                            onClick = {
+                                touchControls()
+                                onNext()
+                            }
                         )
 
                         Spacer(modifier = Modifier.weight(1f))
 
-                        IconButton(
-                            onClick = onTogglePlayPause,
-                            modifier = Modifier
-                                .size(44.dp)
-                                .testTag("player_play_pause_btn")
-                        ) {
-                            Icon(
-                                imageVector = if (playerState.isPlaying) {
-                                    Icons.Default.Pause
+                        if (hasCaptions) {
+                            PlayerIconButton(
+                                icon = Icons.Default.Subtitles,
+                                contentDescription = if (captionsEnabled) {
+                                    "Tắt phụ đề"
                                 } else {
-                                    Icons.Default.PlayArrow
+                                    "Bật phụ đề"
                                 },
-                                contentDescription = if (playerState.isPlaying) "Tạm dừng" else "Phát",
-                                tint = Color.White,
-                                modifier = Modifier.size(32.dp)
-                            )
-                        }
-
-                        IconButton(
-                            onClick = onNext,
-                            modifier = Modifier
-                                .size(40.dp)
-                                .testTag("player_next_btn")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.SkipNext,
-                                contentDescription = "Video tiếp theo",
-                                tint = Color.White,
-                                modifier = Modifier.size(26.dp)
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.weight(1f))
-
-                        Box {
-                            Text(
-                                text = "${formatSpeed(playerState.playbackSpeed)}x",
-                                color = Color.White,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .clickable { speedMenuExpanded = true }
-                                    .padding(horizontal = 8.dp, vertical = 6.dp)
-                                    .testTag("player_speed_btn")
-                            )
-
-                            DropdownMenu(
-                                expanded = speedMenuExpanded,
-                                onDismissRequest = { speedMenuExpanded = false }
-                            ) {
-                                listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f).forEach { speed ->
-                                    DropdownMenuItem(
-                                        text = { Text("${formatSpeed(speed)}x") },
-                                        onClick = {
-                                            onSetPlaybackSpeed(speed)
-                                            speedMenuExpanded = false
-                                        }
-                                    )
+                                tint = if (captionsEnabled) YouTubeRed else Color.White,
+                                testTag = "player_captions_btn",
+                                onClick = {
+                                    touchControls()
+                                    applyCaptions(!captionsEnabled)
                                 }
-                            }
+                            )
                         }
+
+                        PlayerIconButton(
+                            icon = Icons.Default.Settings,
+                            contentDescription = "Cài đặt trình phát",
+                            testTag = "player_settings_btn",
+                            onClick = {
+                                touchControls()
+                                settingsOpen = true
+                            }
+                        )
+
+                        PlayerIconButton(
+                            icon = if (playerState.isFullscreen) {
+                                Icons.Default.FullscreenExit
+                            } else {
+                                Icons.Default.Fullscreen
+                            },
+                            contentDescription = if (playerState.isFullscreen) {
+                                "Thoát toàn màn hình"
+                            } else {
+                                "Toàn màn hình"
+                            },
+                            testTag = "player_fullscreen_btn",
+                            onClick = {
+                                touchControls()
+                                onToggleFullscreen()
+                            }
+                        )
+                    }
+                }
+
+                // Khóa điều khiển chỉ xuất hiện khi xem toàn màn hình.
+                if (playerState.isFullscreen) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(start = 16.dp, bottom = 88.dp)
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.42f))
+                            .clickable {
+                                isLocked = true
+                                controlsVisible = false
+                            }
+                            .testTag("player_lock_btn"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Lock,
+                            contentDescription = "Khóa điều khiển",
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp)
+                        )
                     }
                 }
             }
         }
+
+        // Khi khóa: chỉ còn nút mở khóa, tránh chạm nhầm.
+        if (isLocked) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = 16.dp, bottom = 20.dp)
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.56f))
+                    .clickable {
+                        isLocked = false
+                        touchControls()
+                    }
+                    .testTag("player_unlock_btn"),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.LockOpen,
+                    contentDescription = "Mở khóa điều khiển",
+                    tint = Color.White,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+        }
+
+        if (playbackFailed) {
+            PlaybackError(onRetry = onRetry, detail = failureDetail)
+        }
+    }
+
+    if (settingsOpen) {
+        PlayerSettingsSheet(
+            playerState = playerState,
+            hasCaptions = hasCaptions,
+            captionsEnabled = captionsEnabled,
+            onToggleCaptions = { applyCaptions(!captionsEnabled) },
+            onSetQuality = onSetQuality,
+            onSetPlaybackSpeed = onSetPlaybackSpeed,
+            onSetSleepTimer = onSetSleepTimer,
+            onEnterPiP = onEnterPiP,
+            onDismiss = { settingsOpen = false }
+        )
+    }
+}
+
+/* ------------------------------------------------------------------------- */
+/* Thanh tiến trình                                                           */
+/* ------------------------------------------------------------------------- */
+
+@Composable
+private fun PlayerTimeline(
+    position: PlaybackPosition,
+    isSeeking: Boolean,
+    seekFraction: Float,
+    onSeekStart: (Float) -> Unit,
+    onSeekChange: (Float) -> Unit,
+    onSeekEnd: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Canvas(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(28.dp)
+            .testTag("player_seekbar")
+            .pointerInput(position.durationSeconds) {
+                if (position.durationSeconds > 0f) {
+                    detectTapGestures { offset ->
+                        val fraction = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
+                        onSeekStart(fraction)
+                        onSeekEnd()
+                    }
+                }
+            }
+            .pointerInput(position.durationSeconds) {
+                if (position.durationSeconds > 0f) {
+                    detectHorizontalDragGestures(
+                        onDragStart = { offset ->
+                            onSeekStart(
+                                (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
+                            )
+                        },
+                        onHorizontalDrag = { change, _ ->
+                            change.consume()
+                            onSeekChange(
+                                (change.position.x / size.width.toFloat()).coerceIn(0f, 1f)
+                            )
+                        },
+                        onDragEnd = { onSeekEnd() },
+                        onDragCancel = { onSeekEnd() }
+                    )
+                }
+            }
+    ) {
+        val trackHeight = 3.dp.toPx()
+        val centerY = size.height / 2f
+        val played = if (isSeeking) seekFraction else position.progressFraction
+        val buffered = position.bufferedFraction.coerceIn(0f, 1f)
+
+        drawRoundRect(
+            color = Color.White.copy(alpha = 0.28f),
+            topLeft = Offset(0f, centerY - trackHeight / 2f),
+            size = Size(size.width, trackHeight),
+            cornerRadius = CornerRadius(trackHeight / 2f)
+        )
+        if (buffered > 0f) {
+            drawRoundRect(
+                color = Color.White.copy(alpha = 0.44f),
+                topLeft = Offset(0f, centerY - trackHeight / 2f),
+                size = Size(size.width * buffered, trackHeight),
+                cornerRadius = CornerRadius(trackHeight / 2f)
+            )
+        }
+        drawRoundRect(
+            color = YouTubeRed,
+            topLeft = Offset(0f, centerY - trackHeight / 2f),
+            size = Size(size.width * played.coerceIn(0f, 1f), trackHeight),
+            cornerRadius = CornerRadius(trackHeight / 2f)
+        )
+        drawCircle(
+            color = YouTubeRed,
+            radius = if (isSeeking) 8.dp.toPx() else 6.dp.toPx(),
+            center = Offset(size.width * played.coerceIn(0f, 1f), centerY)
+        )
+    }
+}
+
+/* ------------------------------------------------------------------------- */
+/* Bảng cài đặt trình phát                                                    */
+/* ------------------------------------------------------------------------- */
+
+private val speedOptions = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
+
+@Composable
+private fun PlayerSettingsSheet(
+    playerState: PurePlayerState,
+    hasCaptions: Boolean,
+    captionsEnabled: Boolean,
+    onToggleCaptions: () -> Unit,
+    onSetQuality: (Int?) -> Unit,
+    onSetPlaybackSpeed: (Float) -> Unit,
+    onSetSleepTimer: (Int) -> Unit,
+    onEnterPiP: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = Color(0xFF212121),
+        contentColor = Color.White,
+        scrimColor = Color.Black.copy(alpha = 0.5f)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 20.dp, end = 20.dp, bottom = 24.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Cài đặt trình phát",
+                    color = Color.White,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(onClick = onDismiss) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = "Đóng cài đặt",
+                        tint = Color.White
+                    )
+                }
+            }
+
+            SettingsSectionTitle("Chất lượng")
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                val qualityOptions = listOf<Int?>(null) + playerState.availableQualities
+                qualityOptions.forEach { height ->
+                    val label = if (height == null) "Tự động" else "${height}p"
+                    SettingsChip(
+                        label = label,
+                        selected = playerState.selectedQuality == label,
+                        onClick = { onSetQuality(height) }
+                    )
+                }
+            }
+
+            SettingsSectionTitle("Tốc độ phát")
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                speedOptions.forEach { speed ->
+                    SettingsChip(
+                        label = "${formatSpeed(speed)}x",
+                        selected = playerState.playbackSpeed == speed,
+                        onClick = { onSetPlaybackSpeed(speed) }
+                    )
+                }
+            }
+
+            SettingsSectionTitle("Phụ đề")
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable(enabled = hasCaptions, onClick = onToggleCaptions)
+                    .padding(vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Subtitles,
+                    contentDescription = null,
+                    tint = if (captionsEnabled) YouTubeRed else Color.White.copy(alpha = 0.85f),
+                    modifier = Modifier.size(22.dp)
+                )
+                Spacer(modifier = Modifier.width(14.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Phụ đề",
+                        color = Color.White,
+                        fontSize = 14.sp
+                    )
+                    Text(
+                        text = when {
+                            !hasCaptions -> "Video này không có phụ đề"
+                            captionsEnabled -> "Đang bật"
+                            else -> "Đang tắt"
+                        },
+                        color = Color.White.copy(alpha = 0.6f),
+                        fontSize = 12.sp
+                    )
+                }
+                Switch(
+                    checked = captionsEnabled,
+                    onCheckedChange = { onToggleCaptions() },
+                    enabled = hasCaptions,
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = Color.White,
+                        checkedTrackColor = YouTubeRed,
+                        uncheckedThumbColor = Color.White.copy(alpha = 0.85f),
+                        uncheckedTrackColor = Color.White.copy(alpha = 0.24f),
+                        disabledCheckedThumbColor = Color.White.copy(alpha = 0.4f),
+                        disabledUncheckedThumbColor = Color.White.copy(alpha = 0.3f),
+                        disabledUncheckedTrackColor = Color.White.copy(alpha = 0.12f)
+                    )
+                )
+            }
+
+            SettingsSectionTitle("Hẹn giờ tắt")
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf(0, 15, 30, 45, 60).forEach { minutes ->
+                    SettingsChip(
+                        label = if (minutes == 0) "Tắt" else "${minutes} phút",
+                        selected = playerState.sleepTimerMinutes == minutes,
+                        onClick = { onSetSleepTimer(minutes) }
+                    )
+                }
+            }
+
+            SettingsSectionTitle("Khác")
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable {
+                        onDismiss()
+                        onEnterPiP()
+                    }
+                    .padding(vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Default.PictureInPictureAlt,
+                    contentDescription = null,
+                    tint = Color.White.copy(alpha = 0.85f),
+                    modifier = Modifier.size(22.dp)
+                )
+                Spacer(modifier = Modifier.width(14.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Hình trong hình",
+                        color = Color.White,
+                        fontSize = 14.sp
+                    )
+                    Text(
+                        text = "Thu nhỏ video khi rời ứng dụng",
+                        color = Color.White.copy(alpha = 0.6f),
+                        fontSize = 12.sp
+                    )
+                }
+                Icon(
+                    imageVector = Icons.Default.KeyboardArrowDown,
+                    contentDescription = null,
+                    tint = Color.White.copy(alpha = 0.5f),
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsSectionTitle(text: String) {
+    Text(
+        text = text,
+        color = Color.White.copy(alpha = 0.66f),
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Medium,
+        modifier = Modifier.padding(top = 18.dp, bottom = 8.dp)
+    )
+}
+
+@Composable
+private fun SettingsChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Surface(
+        modifier = Modifier
+            .clip(CircleShape)
+            .clickable(onClick = onClick),
+        color = if (selected) Color.White else Color.White.copy(alpha = 0.12f),
+        contentColor = if (selected) Color.Black else Color.White,
+        shape = CircleShape
+    ) {
+        Text(
+            text = label,
+            fontSize = 13.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+        )
+    }
+}
+
+/* ------------------------------------------------------------------------- */
+/* Thành phần phụ                                                             */
+/* ------------------------------------------------------------------------- */
+
+@Composable
+private fun PlayerIconButton(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    tint: Color = Color.White,
+    testTag: String? = null
+) {
+    IconButton(
+        onClick = onClick,
+        modifier = modifier
+            .size(40.dp)
+            .then(
+                if (testTag != null) Modifier.testTag(testTag) else Modifier
+            )
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = tint,
+            modifier = Modifier.size(24.dp)
+        )
     }
 }
 
