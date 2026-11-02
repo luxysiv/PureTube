@@ -1,8 +1,9 @@
 package com.luxysiv.puretube.data.repository
 
+import com.luxysiv.puretube.data.model.CommentPage
 import com.luxysiv.puretube.data.model.PlaybackData
-import com.luxysiv.puretube.data.model.PlaybackPlan
 import com.luxysiv.puretube.data.model.VideoCategory
+import com.luxysiv.puretube.data.model.VideoDetails
 import com.luxysiv.puretube.data.model.VideoItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -265,11 +266,22 @@ object YouTubeDataRepository {
      */
     suspend fun getPlaybackData(video: VideoItem): PlaybackData? = withContext(Dispatchers.IO) {
         runCatching {
-            val (plan, related) = NewPipeDataSource.playbackAndRelatedBlocking(video.id)
-                ?: return@runCatching null
-            PlaybackData(plan = plan, related = related)
+            NewPipeDataSource.playbackAndRelatedBlocking(video.id)
         }.getOrNull()
     }
+
+    /** Thông tin chi tiết của video (mô tả đầy đủ...) khi khôi phục phiên xem. */
+    suspend fun getVideoDetails(videoId: String): VideoDetails? = withContext(Dispatchers.IO) {
+        runCatching { NewPipeDataSource.videoDetailsBlocking(videoId) }.getOrNull()
+    }
+
+    /** Một trang bình luận thật; null nghĩa là lỗi mạng/extractor. */
+    suspend fun getComments(videoId: String, loadMore: Boolean): CommentPage? =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                NewPipeDataSource.commentsBlocking(videoId, loadMore)
+            }.getOrNull()
+        }
 
     /** Tìm kiếm online: NewPipe Extractor trước, InnerTube (parse trang) làm dự phòng. */
     private suspend fun searchOnline(query: String): List<VideoItem> {

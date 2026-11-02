@@ -13,6 +13,8 @@ PureTube lấy dữ liệu công khai từ YouTube thông qua [NewPipe Extractor
 - Trình phát kiểu YouTube: nút play/pause lớn, tua 10 giây, video kế tiếp, thanh tiến trình đỏ kèm thời gian còn lại, khóa điều khiển khi xem toàn màn hình, tự ẩn HUD và chạm để hiện lại.
 - Tua 10 giây bằng double-tap trái/phải (kiểu YouTube), double-tap giữa để phát/tạm dừng; kéo ngang trên video hoặc kéo thanh tua để tìm vị trí; xem trực tiếp (live) có nhãn riêng.
 - Bảng cài đặt trong trình phát gồm chất lượng, tốc độ phát, phụ đề, hẹn giờ tắt và PiP.
+- Trang xem kiểu YouTube: mô tả đầy đủ lấy thật từ video, lượt xem/thích, avatar và số người đăng ký của kênh.
+- Bình luận thật từ YouTube (kể cả bình luận ghim, tác giả, lượt thích, phản hồi), tải thêm theo trang và có nút thử lại khi lỗi mạng.
 - Tự bỏ qua đoạn tài trợ/quảng cáo trong video bằng dữ liệu cộng đồng SponsorBlock (sponsor, self-promo, tương tác...; hiện thông báo khi tua và có thể tắt trong Cài đặt).
 - Tự phát video liên quan khi hết video (có thể tắt trong Cài đặt).
 - Tiếp tục xem từ vị trí đã dừng, thanh tiến độ hiển thị trên thẻ video và trong Thư viện.

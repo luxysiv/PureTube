@@ -1,14 +1,21 @@
 package com.luxysiv.puretube.data.repository
 
+import com.luxysiv.puretube.data.model.CommentItem
+import com.luxysiv.puretube.data.model.CommentPage
+import com.luxysiv.puretube.data.model.PlaybackData
 import com.luxysiv.puretube.data.model.PlaybackPlan
 import com.luxysiv.puretube.data.model.PlaybackSource
+import com.luxysiv.puretube.data.model.VideoDetails
 import com.luxysiv.puretube.data.model.VideoItem
 import okhttp3.OkHttpClient
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.RequestBody.Companion.toRequestBody
+import org.schabi.newpipe.extractor.Image
 import org.schabi.newpipe.extractor.NewPipe
 import org.schabi.newpipe.extractor.ServiceList
+import org.schabi.newpipe.extractor.comments.CommentsInfo
+import org.schabi.newpipe.extractor.comments.CommentsInfoItem
 import org.schabi.newpipe.extractor.downloader.Downloader
 import org.schabi.newpipe.extractor.downloader.Request
 import org.schabi.newpipe.extractor.downloader.Response
@@ -17,6 +24,7 @@ import org.schabi.newpipe.extractor.localization.ContentCountry
 import org.schabi.newpipe.extractor.localization.Localization
 import org.schabi.newpipe.extractor.search.SearchInfo
 import org.schabi.newpipe.extractor.services.youtube.linkHandler.YoutubeSearchQueryHandlerFactory
+import org.schabi.newpipe.extractor.stream.Description
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
 import org.schabi.newpipe.extractor.stream.StreamType
@@ -206,10 +214,10 @@ object NewPipeDataSource {
     }
 
     /**
-     * Lấy CẢ kế hoạch phát LẪN danh sách video liên quan THẬT trong một lần gọi
-     * extractor (StreamInfo đã chứa sẵn relatedItems, không cần request thêm).
+     * Lấy kế hoạch phát, danh sách video liên quan THẬT và thông tin chi tiết
+     * (mô tả đầy đủ, lượt xem/thích, avatar kênh) trong một lần gọi extractor.
      */
-    fun playbackAndRelatedBlocking(videoId: String): Pair<PlaybackPlan?, List<VideoItem>>? {
+    fun playbackAndRelatedBlocking(videoId: String): PlaybackData? {
         val info = streams(videoId) ?: return null
         val plan = buildPlaybackPlan(info)
         val related = info.relatedItems
@@ -218,12 +226,133 @@ object NewPipeDataSource {
             .mapNotNull { it.toVideoItem() }
             .filter { it.id != videoId }
             .distinctBy { it.id }
-        return plan to related
+        return PlaybackData(
+            plan = plan,
+            related = related,
+            details = info.toVideoDetails()
+        )
+    }
+
+    /** Chỉ lấy thông tin chi tiết (dùng khi khôi phục phiên đang phát). */
+    fun videoDetailsBlocking(videoId: String): VideoDetails? =
+        streams(videoId)?.toVideoDetails()
+
+    // ------------------------------------------------------------------
+    // Bình luận (CommentsExtractor của NewPipe)
+    // ------------------------------------------------------------------
+
+    private class CommentsSession(val videoId: String, val info: CommentsInfo)
+
+    private val commentsLock = Any()
+    private var commentsSession: CommentsSession? = null
+
+    /**
+     * Tải một trang bình luận thật của video.
+     *
+     * [loadMore] = false: tải trang đầu (đồng thời tạo phiên mới).
+     * [loadMore] = true: lấy trang kế tiếp của phiên hiện tại.
+     * Trả về null khi extractor lỗi để UI hiện nút thử lại.
+     */
+    fun commentsBlocking(videoId: String, loadMore: Boolean): CommentPage? {
+        if (videoId.isBlank()) return null
+        return try {
+            ensureInit()
+            val service = ServiceList.YouTube
+            synchronized(commentsLock) {
+                val info = if (!loadMore || commentsSession?.videoId != videoId) {
+                    CommentsInfo.getInfo(
+                        service,
+                        "https://www.youtube.com/watch?v=$videoId"
+                    ).also { commentsSession = CommentsSession(videoId, it) }
+                } else {
+                    commentsSession!!.info
+                }
+
+                if (info.isCommentsDisabled) {
+                    return CommentPage(isDisabled = true)
+                }
+
+                val items: List<CommentsInfoItem>
+                val hasMore: Boolean
+                if (!loadMore) {
+                    items = info.relatedItems.orEmpty()
+                        .filterIsInstance<CommentsInfoItem>()
+                    hasMore = info.hasNextPage()
+                } else {
+                    val nextPage = info.nextPage
+                        ?: return CommentPage(totalCount = info.commentsCount.coerceAtLeast(0))
+                    val page = CommentsInfo.getMoreItems(service, info, nextPage)
+                    info.nextPage = page.nextPage
+                    items = page.items.orEmpty()
+                        .filterIsInstance<CommentsInfoItem>()
+                    hasMore = page.hasNextPage()
+                }
+
+                CommentPage(
+                    comments = items.mapNotNull { it.toCommentItem() }
+                        .distinctBy { it.id },
+                    hasMore = hasMore,
+                    totalCount = info.commentsCount.coerceAtLeast(0)
+                )
+            }
+        } catch (_: Exception) {
+            null
+        }
     }
 
     // ------------------------------------------------------------------
     // Ánh xạ & định dạng
     // ------------------------------------------------------------------
+
+    private fun StreamInfo.toVideoDetails(): VideoDetails = VideoDetails(
+        description = description.toPlainText(),
+        viewCount = viewCount.coerceAtLeast(0),
+        likeCount = likeCount.coerceAtLeast(0),
+        publishedTime = textualUploadDate.orEmpty(),
+        subscriberCount = uploaderSubscriberCount.coerceAtLeast(0),
+        channelAvatarUrl = uploaderAvatars.bestAvatarUrl()
+    )
+
+    private fun CommentsInfoItem.toCommentItem(): CommentItem? {
+        val text = commentText.toPlainText()
+        if (text.isBlank()) return null
+        return CommentItem(
+            id = commentId ?: "${uploaderUrl.orEmpty()}#$text".hashCode().toString(),
+            author = uploaderName?.takeIf { it.isNotBlank() } ?: "Người xem",
+            avatarUrl = uploaderAvatars.bestAvatarUrl(),
+            text = text,
+            publishedTime = textualUploadDate.orEmpty(),
+            likeCount = likeCount.coerceAtLeast(0),
+            likeText = textualLikeCount.orEmpty(),
+            replyCount = replyCount.coerceAtLeast(0),
+            isPinned = isPinned,
+            isHeartedByUploader = isHeartedByUploader,
+            isVerified = isUploaderVerified,
+            isChannelOwner = isChannelOwner
+        )
+    }
+
+    /** Avatar kênh/bình luận: chọn ảnh có kích thước lớn nhất extractor trả về. */
+    private fun List<Image>?.bestAvatarUrl(): String =
+        this.orEmpty()
+            .filter { it.url.isNotBlank() }
+            .maxByOrNull { it.height }
+            ?.url
+            .orEmpty()
+
+    /** Chuyển Description (HTML/markdown) của NewPipe sang văn bản thuần để hiển thị. */
+    private fun Description?.toPlainText(): String {
+        if (this == null) return ""
+        val raw = content.orEmpty()
+        if (raw.isBlank()) return ""
+        val plain = if (type == Description.HTML) {
+            android.text.Html.fromHtml(raw, android.text.Html.FROM_HTML_MODE_LEGACY)
+                .toString()
+        } else {
+            raw
+        }
+        return plain.trim().replace(Regex("\n{3,}"), "\n\n")
+    }
 
     private fun StreamInfoItem.toVideoItem(): VideoItem? {
         val id = extractVideoId(url) ?: return null

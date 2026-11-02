@@ -85,6 +85,13 @@ class MainActivity : ComponentActivity() {
                     applyKeepScreenOn()
                 }
                 val relatedVideos by viewModel.relatedVideos.collectAsStateWithLifecycle()
+                val videoDetails by viewModel.videoDetails.collectAsStateWithLifecycle()
+                val comments by viewModel.comments.collectAsStateWithLifecycle()
+                val commentsLoading by viewModel.commentsLoading.collectAsStateWithLifecycle()
+                val commentsHasMore by viewModel.commentsHasMore.collectAsStateWithLifecycle()
+                val commentsTotal by viewModel.commentsTotal.collectAsStateWithLifecycle()
+                val commentsDisabled by viewModel.commentsDisabled.collectAsStateWithLifecycle()
+                val commentsError by viewModel.commentsError.collectAsStateWithLifecycle()
                 val trendingVideos by viewModel.trendingVideos.collectAsStateWithLifecycle()
                 val selectedCategory by viewModel.selectedCategory.collectAsStateWithLifecycle()
                 val isLoadingFeed by viewModel.isLoadingFeed.collectAsStateWithLifecycle()
@@ -290,6 +297,15 @@ class MainActivity : ComponentActivity() {
                             },
                             positionFlow = viewModel.position,
                             relatedVideos = relatedVideos,
+                            videoDetails = videoDetails,
+                            comments = comments,
+                            commentsLoading = commentsLoading,
+                            commentsHasMore = commentsHasMore,
+                            commentsTotal = commentsTotal,
+                            commentsDisabled = commentsDisabled,
+                            commentsError = commentsError,
+                            onLoadMoreComments = viewModel::loadMoreComments,
+                            onRetryComments = viewModel::retryComments,
                             playbackPlan = playbackPlan,
                             playbackFailed = playbackFailed,
                             failureDetail = playbackFailureDetail,

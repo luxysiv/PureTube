@@ -10,8 +10,10 @@ import com.luxysiv.puretube.data.database.VideoEntity
 import com.luxysiv.puretube.data.local.AppSettings
 import com.luxysiv.puretube.data.local.SearchHistoryStore
 import com.luxysiv.puretube.data.local.SettingsStore
+import com.luxysiv.puretube.data.model.CommentItem
 import com.luxysiv.puretube.data.model.PlaybackPlan
 import com.luxysiv.puretube.data.model.VideoCategory
+import com.luxysiv.puretube.data.model.VideoDetails
 import com.luxysiv.puretube.data.model.VideoItem
 import com.luxysiv.puretube.data.model.parseDurationSeconds
 import com.luxysiv.puretube.data.repository.FeedResult
@@ -157,6 +159,33 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _relatedVideos = MutableStateFlow<List<VideoItem>>(emptyList())
     val relatedVideos: StateFlow<List<VideoItem>> = _relatedVideos.asStateFlow()
 
+    /** Mô tả đầy đủ + lượt xem/thích/avatar kênh thật của video đang xem. */
+    private val _videoDetails = MutableStateFlow<VideoDetails?>(null)
+    val videoDetails: StateFlow<VideoDetails?> = _videoDetails.asStateFlow()
+
+    // Bình luận thật của video đang xem (phân trang qua CommentsExtractor)
+    private val _comments = MutableStateFlow<List<CommentItem>>(emptyList())
+    val comments: StateFlow<List<CommentItem>> = _comments.asStateFlow()
+
+    private val _commentsLoading = MutableStateFlow(false)
+    val commentsLoading: StateFlow<Boolean> = _commentsLoading.asStateFlow()
+
+    private val _commentsHasMore = MutableStateFlow(false)
+    val commentsHasMore: StateFlow<Boolean> = _commentsHasMore.asStateFlow()
+
+    private val _commentsTotal = MutableStateFlow(0)
+    val commentsTotal: StateFlow<Int> = _commentsTotal.asStateFlow()
+
+    private val _commentsDisabled = MutableStateFlow(false)
+    val commentsDisabled: StateFlow<Boolean> = _commentsDisabled.asStateFlow()
+
+    private val _commentsError = MutableStateFlow(false)
+    val commentsError: StateFlow<Boolean> = _commentsError.asStateFlow()
+
+    // Job tải bình luận + video id đang sở hữu kết quả (chống ghi đè khi đổi video nhanh)
+    private var commentsJob: Job? = null
+    private var commentsVideoId: String? = null
+
     // Job trích URL stream cho video đang phát
     private var playbackResolveJob: Job? = null
 
@@ -248,6 +277,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (playbackEngine.player.isPlaying) startTicker()
             // ViewModel mới (process sống tiếp) vẫn cần dữ liệu SponsorBlock.
             loadSponsorSegments(video.id)
+            // Và mô tả/bình luận thật cho trang xem đang mở.
+            startComments(video.id)
+            loadVideoDetails(video)
         }
 
         loadTrendingFeed(VideoCategory.ALL)
@@ -414,6 +446,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
 
+        // Trang xem mới: xóa mô tả/bình luận của video trước rồi tải lại thật.
+        _videoDetails.value = null
+        startComments(video.id)
+
         _playerState.update {
             it.copy(
                 currentVideo = video,
@@ -474,6 +510,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
             if (data?.plan == null) {
                 _relatedVideos.value = data?.related.orEmpty()
+                _videoDetails.value = data?.details
                 _playbackFailureDetail.value = "Không trích xuất được link phát (NewPipe)"
                 _playbackFailed.value = true
                 _playerState.update { it.copy(isPlaying = false, isBuffering = false) }
@@ -482,6 +519,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
             _playbackPlan.value = data.plan
             _relatedVideos.value = data.related
+            _videoDetails.value = data.details
             _playerState.update {
                 it.copy(availableQualities = data.plan.qualities.sortedDescending())
             }
@@ -499,6 +537,72 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun retryPlayback() {
         _playerState.value.currentVideo?.let { playVideo(it) }
+    }
+
+    // ------------------------------------------------------------------
+    // Bình luận thật của trang xem
+    // ------------------------------------------------------------------
+
+    /** Tải trang bình luận kế tiếp (nút "Xem thêm bình luận"). */
+    fun loadMoreComments() {
+        if (_commentsLoading.value || !_commentsHasMore.value) return
+        val videoId = commentsVideoId ?: return
+        _commentsLoading.value = true
+        _commentsError.value = false
+        commentsJob = viewModelScope.launch {
+            val page = YouTubeDataRepository.getComments(videoId, loadMore = true)
+            if (commentsVideoId != videoId) return@launch
+            if (page == null) {
+                _commentsError.value = true
+            } else {
+                val existingIds = _comments.value.mapTo(mutableSetOf()) { it.id }
+                _comments.value = _comments.value +
+                    page.comments.filter { it.id !in existingIds }
+                _commentsHasMore.value = page.hasMore
+                if (page.totalCount > 0) _commentsTotal.value = page.totalCount
+            }
+            _commentsLoading.value = false
+        }
+    }
+
+    fun retryComments() {
+        val videoId = _playerState.value.currentVideo?.id ?: return
+        startComments(videoId)
+    }
+
+    /** Bắt đầu tải trang bình luận đầu tiên cho [videoId]. */
+    private fun startComments(videoId: String) {
+        commentsJob?.cancel()
+        commentsVideoId = videoId
+        _comments.value = emptyList()
+        _commentsTotal.value = 0
+        _commentsHasMore.value = false
+        _commentsDisabled.value = false
+        _commentsError.value = false
+        _commentsLoading.value = true
+        commentsJob = viewModelScope.launch {
+            val page = YouTubeDataRepository.getComments(videoId, loadMore = false)
+            if (commentsVideoId != videoId) return@launch
+            if (page == null) {
+                _commentsError.value = true
+            } else {
+                _comments.value = page.comments
+                _commentsHasMore.value = page.hasMore
+                _commentsTotal.value = page.totalCount
+                _commentsDisabled.value = page.isDisabled
+            }
+            _commentsLoading.value = false
+        }
+    }
+
+    /** Tải mô tả đầy đủ khi khôi phục phiên đang phát (không chặn phát lại). */
+    private fun loadVideoDetails(video: VideoItem) {
+        viewModelScope.launch {
+            val details = YouTubeDataRepository.getVideoDetails(video.id) ?: return@launch
+            if (_playerState.value.currentVideo?.id == video.id) {
+                _videoDetails.value = details
+            }
+        }
     }
 
     fun closePlayer() {
@@ -867,6 +971,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
         tickerJob?.cancel()
         playbackResolveJob?.cancel()
+        commentsJob?.cancel()
         searchJob?.cancel()
         suggestionJob?.cancel()
         sleepTimerJob?.cancel()

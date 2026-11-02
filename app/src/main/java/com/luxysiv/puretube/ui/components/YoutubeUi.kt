@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -22,10 +23,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
 
 /** Nút icon mặc định của thanh tiêu đề YouTube. */
 @Composable
@@ -88,14 +93,17 @@ private val avatarPalette = listOf(
 )
 
 /**
- * Avatar kênh dạng chữ cái (nguồn video hiện không trả về ảnh đại diện kênh).
- * Màu được chọn ổn định theo tên kênh.
+ * Avatar kênh/người bình luận.
+ *
+ * Nếu có [avatarUrl] thật (NewPipe trả về) thì hiển thị ảnh bằng Coil; trong lúc
+ * tải hoặc khi lỗi, ảnh chữ cái cùng màu ổn định theo tên vẫn nằm phía sau.
  */
 @Composable
 fun ChannelAvatar(
     name: String,
     modifier: Modifier = Modifier,
-    size: Dp = 36.dp
+    size: Dp = 36.dp,
+    avatarUrl: String = ""
 ) {
     val color = avatarPalette[(name.hashCode() and Int.MAX_VALUE) % avatarPalette.size]
     Box(
@@ -111,6 +119,17 @@ fun ChannelAvatar(
             fontWeight = FontWeight.Medium,
             fontSize = (size.value * 0.42f).sp
         )
+        if (avatarUrl.isNotBlank()) {
+            AsyncImage(
+                model = ImageRequest.Builder(LocalContext.current)
+                    .data(avatarUrl)
+                    .crossfade(true)
+                    .build(),
+                contentDescription = name,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
     }
 }
 

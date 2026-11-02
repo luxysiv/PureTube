@@ -26,9 +26,11 @@ data class PlaybackPlan(
 
 /**
  * Dữ liệu phục vụ phát một video, lấy trong CÙNG một lần gọi extractor:
- * kế hoạch phát + danh sách video liên quan thật (để phát tiếp / gợi ý).
+ * kế hoạch phát + danh sách video liên quan thật (để phát tiếp / gợi ý)
+ * + thông tin chi tiết (mô tả đầy đủ, lượt xem/thích...) cho trang xem.
  */
 data class PlaybackData(
     val plan: PlaybackPlan?,
-    val related: List<VideoItem> = emptyList()
+    val related: List<VideoItem> = emptyList(),
+    val details: VideoDetails? = null
 )

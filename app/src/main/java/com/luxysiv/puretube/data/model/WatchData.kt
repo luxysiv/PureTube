@@ -1,0 +1,66 @@
+package com.luxysiv.puretube.data.model
+
+/**
+ * Thông tin chi tiết của một video, trích từ NewPipe Extractor.
+ *
+ * Khác với [VideoItem] (dữ liệu rút gọn dùng cho feed/tìm kiếm), lớp này chứa
+ * mô tả đầy đủ, số lượt xem/thích thật và ảnh đại diện kênh để hiển thị trên
+ * trang xem giống YouTube.
+ */
+data class VideoDetails(
+    val description: String = "",
+    val viewCount: Long = 0,
+    val likeCount: Long = 0,
+    val publishedTime: String = "",
+    val subscriberCount: Long = 0,
+    val channelAvatarUrl: String = ""
+)
+
+/** Một bình luận thật lấy từ YouTube (không mô phỏng). */
+data class CommentItem(
+    val id: String,
+    val author: String,
+    val avatarUrl: String = "",
+    val text: String,
+    val publishedTime: String = "",
+    val likeCount: Int = 0,
+    val likeText: String = "",
+    val replyCount: Int = 0,
+    val isPinned: Boolean = false,
+    val isHeartedByUploader: Boolean = false,
+    val isVerified: Boolean = false,
+    val isChannelOwner: Boolean = false
+)
+
+/**
+ * Một trang bình luận.
+ *
+ * [hasMore] cho biết còn trang kế tiếp; [totalCount] là tổng số bình luận YouTube
+ * báo về (có thể 0 nếu YouTube không trả con số chính xác).
+ */
+data class CommentPage(
+    val comments: List<CommentItem> = emptyList(),
+    val hasMore: Boolean = false,
+    val totalCount: Int = 0,
+    val isDisabled: Boolean = false
+)
+
+/** Định dạng số kiểu YouTube tiếng Việt: 1,2 N · 3,4 tr · 1,2 tỷ. */
+fun formatCompactCount(value: Long): String {
+    if (value <= 0) return ""
+    fun compact(divisor: Long, suffix: String): String {
+        val scaled = value.toDouble() / divisor
+        val text = if (scaled >= 100) {
+            String.format(java.util.Locale.US, "%.0f", scaled)
+        } else {
+            String.format(java.util.Locale.US, "%.1f", scaled)
+        }
+        return text.replace('.', ',') + " " + suffix
+    }
+    return when {
+        value >= 1_000_000_000L -> compact(1_000_000_000L, "tỷ")
+        value >= 1_000_000L -> compact(1_000_000L, "tr")
+        value >= 1_000L -> compact(1_000L, "N")
+        else -> value.toString()
+    }
+}
