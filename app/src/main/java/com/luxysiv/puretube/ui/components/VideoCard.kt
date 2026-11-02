@@ -40,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -190,41 +191,52 @@ fun VideoCard(
     }
 
     if (compact) {
+        // YouTube 21.44.528: watch_card_list_item_thumbnail_width = 128dp (điện thoại),
+        // 188dp (sw600dp) và 196dp (landscape); compact_video_thumbnail_margin = 16dp.
+        val configuration = LocalConfiguration.current
+        val thumbnailWidth = when {
+            configuration.screenWidthDp >= 600 &&
+                configuration.screenWidthDp > configuration.screenHeightDp -> 196.dp
+            configuration.screenWidthDp >= 600 -> 188.dp
+            else -> 128.dp
+        }
+
         Row(
             modifier = modifier
                 .fillMaxWidth()
                 .clickable(onClick = onClick)
                 .testTag("video_card_${video.id}")
-                .padding(vertical = 8.dp),
+                .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.Top
         ) {
             Thumbnail(
                 video = video,
                 progressFraction = progressFraction,
-                modifier = Modifier.width(160.dp),
+                modifier = Modifier.width(thumbnailWidth),
                 corner = 8.dp
             )
 
-            Spacer(modifier = Modifier.width(12.dp))
+            Spacer(modifier = Modifier.width(16.dp))
 
             Column(modifier = Modifier.weight(1f)) {
                 Row {
                     Text(
                         text = video.title,
                         color = colors.onSurface,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Medium,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Normal,
+                        lineHeight = 20.sp,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
                     videoMenu()
                 }
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = video.channelTitle,
                     color = colors.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodySmall,
+                    fontSize = 12.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -233,7 +245,7 @@ fun VideoCard(
                         .filter { it.isNotBlank() }
                         .joinToString(" • "),
                     color = colors.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodySmall,
+                    fontSize = 12.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
