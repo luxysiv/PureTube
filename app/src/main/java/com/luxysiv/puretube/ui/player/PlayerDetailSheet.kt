@@ -6,7 +6,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -71,7 +70,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -96,7 +94,6 @@ import com.luxysiv.puretube.ui.components.ChannelAvatar
 import com.luxysiv.puretube.ui.components.VideoCard
 import com.luxysiv.puretube.ui.theme.YouTubeRed
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.launch
 
 /**
  * Trang xem video theo đúng thứ tự của ứng dụng YouTube trên điện thoại:
@@ -159,19 +156,24 @@ fun PlayerDetailSheet(
     val video = playerState.currentVideo ?: return
     val context = LocalContext.current
     val colorScheme = MaterialTheme.colorScheme
+    val metaCardColor = if (isSystemInDarkTheme()) {
+        colorScheme.surfaceContainerHighest
+    } else {
+        colorScheme.surfaceContainer
+    }
 
     var isDescExpanded by remember(video.id) { mutableStateOf(false) }
-    // Thẻ giới thiệu + bình luận: thu gọn thì vuốt qua lại, mở rộng thì hiện
-    // đầy đủ cả hai và ẩn "Video tiếp theo" giống YouTube.
-    var isMetaExpanded by remember(video.id) { mutableStateOf(false) }
+    // Hai thẻ riêng biệt: giới thiệu và bình luận. Vuốt ngang để chuyển thẻ,
+    // mở rộng thẻ nào thì chỉ hiện đầy đủ nội dung của thẻ đó.
+    var expandedCard by remember(video.id) { mutableStateOf<MetaCard?>(null) }
     var showSleepTimerDialog by remember { mutableStateOf(false) }
 
-    val metaPagerState = rememberPagerState(pageCount = { 2 })
+    val metaPagerState = rememberPagerState(pageCount = { MetaCard.entries.size })
 
-    // Nút back: thu gọn thẻ thông tin trước, rồi mới thoát toàn màn hình/thu nhỏ.
+    // Nút back: thu gọn thẻ đang mở trước, rồi mới thoát toàn màn hình/thu nhỏ.
     BackHandler {
         when {
-            isMetaExpanded -> isMetaExpanded = false
+            expandedCard != null -> expandedCard = null
             playerState.isFullscreen -> onToggleFullscreen()
             else -> onMinimize()
         }
@@ -404,7 +406,7 @@ fun PlayerDetailSheet(
                 }
 
                 val phoneListState = rememberLazyListState()
-                LaunchedEffect(isMetaExpanded, video.id) {
+                LaunchedEffect(expandedCard, video.id) {
                     phoneListState.scrollToItem(0)
                 }
                 LaunchedEffect(video.id) {
@@ -437,69 +439,109 @@ fun PlayerDetailSheet(
                         }
                     }
 
-                    if (isMetaExpanded) {
-                        // Chế độ mở rộng: giới thiệu đầy đủ + toàn bộ bình luận,
-                        // không hiển thị "Video tiếp theo".
-                        item(key = "meta_expanded_header") {
-                            Row(
+                    val openCard = expandedCard
+                    if (openCard != null) {
+                        // Chế độ mở rộng: chỉ hiện đầy đủ nội dung của thẻ đã chạm
+                        // (giới thiệu hoặc bình luận), ẩn "Video tiếp theo".
+                        item(key = "meta_card_expanded") {
+                            Surface(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(start = 16.dp, end = 8.dp, top = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                                    .padding(start = 16.dp, end = 16.dp, top = 4.dp),
+                                color = metaCardColor,
+                                shape = RoundedCornerShape(12.dp)
                             ) {
-                                Text(
-                                    text = "Giới thiệu và bình luận",
-                                    color = colorScheme.onSurface,
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.Medium
-                                )
-                                Spacer(modifier = Modifier.weight(1f))
-                                TextButton(onClick = { isMetaExpanded = false }) {
-                                    Icon(
-                                        imageVector = Icons.Filled.KeyboardArrowUp,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp)
+                                Column(
+                                    modifier = Modifier.padding(
+                                        start = 16.dp,
+                                        end = 16.dp,
+                                        top = 8.dp,
+                                        bottom = 8.dp
                                     )
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text(
-                                        text = "Thu gọn",
-                                        fontWeight = FontWeight.Medium
-                                    )
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = if (openCard == MetaCard.Description) {
+                                                "Giới thiệu"
+                                            } else {
+                                                "Bình luận"
+                                            },
+                                            color = colorScheme.onSurface,
+                                            fontSize = 16.sp,
+                                            fontWeight = FontWeight.Medium
+                                        )
+
+                                        if (openCard == MetaCard.Comments) {
+                                            val count = if (commentsTotal > 0) {
+                                                commentsTotal
+                                            } else {
+                                                comments.size
+                                            }
+                                            if (count > 0) {
+                                                Spacer(modifier = Modifier.width(8.dp))
+                                                Text(
+                                                    text = formatCompactCount(count.toLong()),
+                                                    color = colorScheme.onSurfaceVariant,
+                                                    fontSize = 14.sp
+                                                )
+                                            }
+                                        }
+
+                                        Spacer(modifier = Modifier.weight(1f))
+
+                                        TextButton(onClick = { expandedCard = null }) {
+                                            Icon(
+                                                imageVector = Icons.Filled.KeyboardArrowUp,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text(
+                                                text = "Thu gọn",
+                                                fontWeight = FontWeight.Medium
+                                            )
+                                        }
+                                    }
+
+                                    when (openCard) {
+                                        MetaCard.Description -> ExpandedDescription(
+                                            video = video,
+                                            details = videoDetails
+                                        )
+
+                                        MetaCard.Comments -> CommentsSection(
+                                            video = video,
+                                            comments = comments,
+                                            totalCount = commentsTotal,
+                                            loading = commentsLoading,
+                                            hasMore = commentsHasMore,
+                                            disabled = commentsDisabled,
+                                            error = commentsError,
+                                            commentReplies = commentReplies,
+                                            replyLoading = replyLoading,
+                                            replyHasMore = replyHasMore,
+                                            replyError = replyError,
+                                            onLoadMore = onLoadMoreComments,
+                                            onRetry = onRetryComments,
+                                            onLoadReplies = onLoadReplies,
+                                            onRetryReplies = onRetryReplies,
+                                            onOpenOnYouTube = openOnYouTube,
+                                            showHeader = false
+                                        )
+                                    }
                                 }
                             }
                         }
-
-                        item(key = "description_expanded") {
-                            Column(modifier = Modifier.padding(horizontal = 16.dp)) {
-                                ExpandedDescription(
-                                    video = video,
-                                    details = videoDetails
-                                )
-                            }
-                        }
-
-                        item(key = "comments") {
-                            Spacer(modifier = Modifier.height(12.dp))
-                            HorizontalDivider(
-                                modifier = Modifier.padding(horizontal = 16.dp),
-                                color = colorScheme.outlineVariant.copy(alpha = 0.5f)
-                            )
-                            Column(modifier = Modifier.padding(horizontal = 16.dp)) {
-                                commentSection()
-                            }
-                        }
                     } else {
-                        // Thẻ chung: vuốt ngang giữa giới thiệu và bình luận,
-                        // chạm vào để mở rộng đầy đủ.
-                        item(key = "meta_card") {
-                            Column(
-                                modifier = Modifier.padding(
-                                    start = 16.dp,
-                                    end = 16.dp,
-                                    top = 4.dp
-                                )
-                            ) {
-                                DescriptionCommentsCard(
+                        // Hai thẻ riêng: vuốt ngang giữa giới thiệu và bình luận,
+                        // chạm vào thẻ nào thì mở rộng đúng nội dung thẻ đó.
+                        item(key = "meta_cards") {
+                            Column {
+                                Spacer(modifier = Modifier.height(4.dp))
+                                DescriptionCommentsPager(
                                     video = video,
                                     details = videoDetails,
                                     comments = comments,
@@ -508,7 +550,7 @@ fun PlayerDetailSheet(
                                     commentsDisabled = commentsDisabled,
                                     commentsError = commentsError,
                                     pagerState = metaPagerState,
-                                    onExpand = { isMetaExpanded = true }
+                                    onExpand = { expandedCard = it }
                                 )
                             }
                         }
@@ -956,15 +998,17 @@ private fun DescriptionCard(
 }
 
 /* ------------------------------------------------------------------------- */
-/* Thẻ chung: Giới thiệu ⇄ Bình luận                                          */
+/* Hai thẻ: Giới thiệu | Bình luận                                            */
 /* ------------------------------------------------------------------------- */
 
+private enum class MetaCard { Description, Comments }
+
 /**
- * Thẻ thông tin kiểu YouTube mới: giới thiệu và bình luận nằm chung một thẻ,
- * vuốt ngang để chuyển trang. Chạm vào thẻ để mở rộng xem đầy đủ cả hai.
+ * Hai thẻ riêng biệt kiểu YouTube mới: thẻ giới thiệu và thẻ bình luận.
+ * Vuốt ngang để chuyển thẻ, chạm vào thẻ để mở rộng đúng nội dung của thẻ đó.
  */
 @Composable
-private fun DescriptionCommentsCard(
+private fun DescriptionCommentsPager(
     video: VideoItem,
     details: VideoDetails?,
     comments: List<CommentItem>,
@@ -973,265 +1017,203 @@ private fun DescriptionCommentsCard(
     commentsDisabled: Boolean,
     commentsError: Boolean,
     pagerState: PagerState,
-    onExpand: () -> Unit
+    onExpand: (MetaCard) -> Unit
 ) {
     val colorScheme = MaterialTheme.colorScheme
-    val scope = rememberCoroutineScope()
     val cardColor = if (isSystemInDarkTheme()) {
         colorScheme.surfaceContainerHighest
     } else {
         colorScheme.surfaceContainer
     }
-    val commentCount = if (totalCount > 0) totalCount else comments.size
 
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        color = cardColor,
-        shape = RoundedCornerShape(12.dp)
-    ) {
-        Column(
-            modifier = Modifier
-                .clickable(onClick = onExpand)
-                .animateContentSize()
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 16.dp, end = 12.dp, top = 10.dp, bottom = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                MetaTabLabel(
-                    text = "Giới thiệu",
-                    selected = pagerState.currentPage == 0,
-                    onClick = {
-                        scope.launch { pagerState.animateScrollToPage(0) }
-                    }
-                )
-
-                Spacer(modifier = Modifier.width(20.dp))
-
-                MetaTabLabel(
-                    text = if (commentCount > 0) {
-                        "Bình luận ${formatCompactCount(commentCount.toLong())}"
-                    } else {
-                        "Bình luận"
-                    },
-                    selected = pagerState.currentPage == 1,
-                    onClick = {
-                        scope.launch { pagerState.animateScrollToPage(1) }
-                    }
-                )
-
-                Spacer(modifier = Modifier.weight(1f))
-
-                Icon(
-                    imageVector = Icons.Filled.KeyboardArrowUp,
-                    contentDescription = "Mở rộng giới thiệu và bình luận",
-                    tint = colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-
-            HorizontalDivider(
-                color = colorScheme.outlineVariant.copy(alpha = 0.6f)
+    HorizontalPager(
+        state = pagerState,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(196.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 60.dp),
+        pageSpacing = 12.dp
+    ) { page ->
+        when (MetaCard.entries[page]) {
+            MetaCard.Description -> DescriptionPreviewCard(
+                video = video,
+                details = details,
+                cardColor = cardColor,
+                onClick = { onExpand(MetaCard.Description) }
             )
 
-            val pageHeight by animateDpAsState(
-                targetValue = if (pagerState.currentPage == 0) 160.dp else 224.dp,
-                animationSpec = tween(durationMillis = 220),
-                label = "meta_page_height"
+            MetaCard.Comments -> CommentsPreviewCard(
+                comments = comments,
+                count = if (totalCount > 0) totalCount else comments.size,
+                loading = commentsLoading,
+                disabled = commentsDisabled,
+                error = commentsError,
+                cardColor = cardColor,
+                onClick = { onExpand(MetaCard.Comments) }
             )
-            HorizontalPager(
-                state = pagerState,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(pageHeight)
-                    .animateContentSize()
-            ) { page ->
-                if (page == 0) {
-                    DescriptionPreview(video = video, details = details)
-                } else {
-                    CommentsPreview(
-                        comments = comments,
-                        count = commentCount,
-                        loading = commentsLoading,
-                        disabled = commentsDisabled,
-                        error = commentsError
-                    )
-                }
-            }
         }
     }
 }
 
 @Composable
-private fun MetaTabLabel(
-    text: String,
-    selected: Boolean,
-    onClick: () -> Unit
-) {
-    val colorScheme = MaterialTheme.colorScheme
-    val underlineWidth by animateDpAsState(
-        targetValue = if (selected) 20.dp else 0.dp,
-        animationSpec = tween(durationMillis = 180),
-        label = "meta_underline"
-    )
-    Column(
-        modifier = Modifier
-            .clip(RoundedCornerShape(4.dp))
-            .clickable(onClick = onClick)
-            .padding(vertical = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Text(
-            text = text,
-            color = if (selected) colorScheme.onSurface else colorScheme.onSurfaceVariant,
-            fontSize = 14.sp,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            maxLines = 1
-        )
-        Spacer(modifier = Modifier.height(3.dp))
-        Box(
-            modifier = Modifier
-                .height(2.dp)
-                .width(underlineWidth)
-                .background(
-                    if (selected) colorScheme.onSurface else Color.Transparent,
-                    RoundedCornerShape(1.dp)
-                )
-        )
-    }
-}
-
-@Composable
-private fun DescriptionPreview(
+private fun DescriptionPreviewCard(
     video: VideoItem,
-    details: VideoDetails?
+    details: VideoDetails?,
+    cardColor: Color,
+    onClick: () -> Unit
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val description = details?.description
         ?.takeIf { it.isNotBlank() }
         ?: video.description.takeIf { it.isNotBlank() }
         ?: "Không có mô tả cho video này."
+    val canExpand = description.length > 120 || description.count { it == '\n' } > 2
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 12.dp, vertical = 10.dp)
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.fillMaxSize(),
+        color = cardColor,
+        shape = RoundedCornerShape(12.dp)
     ) {
-        Text(
-            text = description,
-            color = colorScheme.onSurface,
-            fontSize = 14.sp,
-            lineHeight = 20.sp,
-            maxLines = 3,
-            overflow = TextOverflow.Ellipsis
-        )
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(14.dp)
+        ) {
+            Text(
+                text = "Giới thiệu",
+                color = colorScheme.onSurface,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Medium
+            )
 
-        Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
-        Text(
-            text = "Hiện thêm",
-            color = colorScheme.onSurface,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Medium
-        )
+            Text(
+                text = description,
+                color = colorScheme.onSurface,
+                fontSize = 14.sp,
+                lineHeight = 20.sp,
+                maxLines = 4,
+                overflow = TextOverflow.Ellipsis
+            )
+
+            if (canExpand) {
+                Spacer(modifier = Modifier.weight(1f))
+                Text(
+                    text = "Hiện thêm",
+                    color = colorScheme.onSurface,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium
+                )
+            }
+        }
     }
 }
 
 @Composable
-private fun CommentsPreview(
+private fun CommentsPreviewCard(
     comments: List<CommentItem>,
     count: Int,
     loading: Boolean,
     disabled: Boolean,
-    error: Boolean
+    error: Boolean,
+    cardColor: Color,
+    onClick: () -> Unit
 ) {
     val colorScheme = MaterialTheme.colorScheme
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 12.dp, vertical = 10.dp)
+
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.fillMaxSize(),
+        color = cardColor,
+        shape = RoundedCornerShape(12.dp)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(14.dp)
         ) {
-            Text(
-                text = "Bình luận",
-                color = colorScheme.onSurface,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium
-            )
-            if (count > 0) {
-                Spacer(modifier = Modifier.width(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Text(
-                    text = formatCompactCount(count.toLong()),
+                    text = "Bình luận",
+                    color = colorScheme.onSurface,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Medium
+                )
+                if (count > 0) {
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = formatCompactCount(count.toLong()),
+                        color = colorScheme.onSurfaceVariant,
+                        fontSize = 12.sp
+                    )
+                }
+                Spacer(modifier = Modifier.weight(1f))
+                Text(
+                    text = "Xem tất cả",
                     color = colorScheme.onSurfaceVariant,
-                    fontSize = 12.sp
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium
                 )
             }
-            Spacer(modifier = Modifier.weight(1f))
-            Text(
-                text = "Xem tất cả",
-                color = colorScheme.onSurfaceVariant,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium
-            )
-        }
 
-        Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
-        when {
-            disabled -> PreviewNote("Bình luận đã bị tắt cho video này.")
-            loading && comments.isEmpty() -> PreviewNote("Đang tải bình luận…")
-            error && comments.isEmpty() -> PreviewNote("Không tải được bình luận.")
-            comments.isEmpty() -> PreviewNote("Chưa có bình luận nào.")
-            else -> comments.take(2).forEach { comment ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 10.dp),
-                    verticalAlignment = Alignment.Top
-                ) {
-                    ChannelAvatar(
-                        name = comment.author,
-                        size = 24.dp,
-                        avatarUrl = comment.avatarUrl
-                    )
+            when {
+                disabled -> PreviewNote("Bình luận đã bị tắt cho video này.")
+                loading && comments.isEmpty() -> PreviewNote("Đang tải bình luận…")
+                error && comments.isEmpty() -> PreviewNote("Không tải được bình luận.")
+                comments.isEmpty() -> PreviewNote("Chưa có bình luận nào.")
+                else -> comments.take(2).forEach { comment ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 10.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        ChannelAvatar(
+                            name = comment.author,
+                            size = 24.dp,
+                            avatarUrl = comment.avatarUrl
+                        )
 
-                    Spacer(modifier = Modifier.width(10.dp))
+                        Spacer(modifier = Modifier.width(10.dp))
 
-                    Column(modifier = Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = comment.author,
+                                    color = colorScheme.onSurface,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                                if (comment.publishedTime.isNotBlank()) {
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = comment.publishedTime,
+                                        color = colorScheme.onSurfaceVariant,
+                                        fontSize = 11.sp,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(2.dp))
                             Text(
-                                text = comment.author,
+                                text = comment.text,
                                 color = colorScheme.onSurface,
                                 fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false)
+                                lineHeight = 16.sp,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
                             )
-                            if (comment.publishedTime.isNotBlank()) {
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = comment.publishedTime,
-                                    color = colorScheme.onSurfaceVariant,
-                                    fontSize = 11.sp,
-                                    maxLines = 1
-                                )
-                            }
                         }
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = comment.text,
-                            color = colorScheme.onSurface,
-                            fontSize = 12.sp,
-                            lineHeight = 16.sp,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
                     }
                 }
             }
@@ -1337,31 +1319,34 @@ private fun CommentsSection(
     onRetry: () -> Unit,
     onLoadReplies: (String) -> Unit,
     onRetryReplies: (String) -> Unit,
-    onOpenOnYouTube: (String?) -> Unit
+    onOpenOnYouTube: (String?) -> Unit,
+    showHeader: Boolean = true
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val count = if (totalCount > 0) totalCount else comments.size
 
     Column(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 16.dp, bottom = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "Bình luận",
-                color = colorScheme.onSurface,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Medium
-            )
-            if (count > 0) {
-                Spacer(modifier = Modifier.width(8.dp))
+        if (showHeader) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 16.dp, bottom = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Text(
-                    text = formatCompactCount(count.toLong()),
-                    color = colorScheme.onSurfaceVariant,
-                    fontSize = 14.sp
+                    text = "Bình luận",
+                    color = colorScheme.onSurface,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Medium
                 )
+                if (count > 0) {
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = formatCompactCount(count.toLong()),
+                        color = colorScheme.onSurfaceVariant,
+                        fontSize = 14.sp
+                    )
+                }
             }
         }
 
