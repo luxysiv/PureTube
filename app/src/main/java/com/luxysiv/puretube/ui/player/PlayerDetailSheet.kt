@@ -27,6 +27,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -38,6 +42,7 @@ import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.ThumbUp
@@ -56,9 +61,11 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -83,14 +90,16 @@ import com.luxysiv.puretube.ui.components.ChannelAvatar
 import com.luxysiv.puretube.ui.components.VideoCard
 import com.luxysiv.puretube.ui.theme.YouTubeRed
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 
 /**
  * Trang xem video theo đúng thứ tự của ứng dụng YouTube trên điện thoại:
  *  - trình phát 16:9;
  *  - tiêu đề, lượt xem/thời gian, hàng kênh và hàng nút hành động;
- *  - hộp mô tả đầy đủ lấy thật từ NewPipe Extractor;
+ *  - thẻ chung cho giới thiệu và bình luận: vuốt ngang để chuyển, chạm để mở
+ *    rộng xem đầy đủ (lúc mở rộng sẽ ẩn "Video tiếp theo");
  *  - "Video tiếp theo" với thẻ thumbnail rộng + nút tự động phát;
- *  - bình luận thật ở cuối trang, có phản hồi mở rộng được.
+ *  - bình luận thật lấy từ NewPipe Extractor, có phản hồi mở rộng được.
  *
  * Tablet dùng hai cột giống YouTube: nội dung chính bên trái, video tiếp theo
  * bên phải. Toàn bộ trạng thái phát nằm trong ViewModel; Composable này chỉ
@@ -146,14 +155,19 @@ fun PlayerDetailSheet(
     val colorScheme = MaterialTheme.colorScheme
 
     var isDescExpanded by remember(video.id) { mutableStateOf(false) }
+    // Thẻ giới thiệu + bình luận: thu gọn thì vuốt qua lại, mở rộng thì hiện
+    // đầy đủ cả hai và ẩn "Video tiếp theo" giống YouTube.
+    var isMetaExpanded by remember(video.id) { mutableStateOf(false) }
     var showSleepTimerDialog by remember { mutableStateOf(false) }
 
-    // Nút back: thoát toàn màn hình trước, rồi thu nhỏ trình phát.
+    val metaPagerState = rememberPagerState(pageCount = { 2 })
+
+    // Nút back: thu gọn thẻ thông tin trước, rồi mới thoát toàn màn hình/thu nhỏ.
     BackHandler {
-        if (playerState.isFullscreen) {
-            onToggleFullscreen()
-        } else {
-            onMinimize()
+        when {
+            isMetaExpanded -> isMetaExpanded = false
+            playerState.isFullscreen -> onToggleFullscreen()
+            else -> onMinimize()
         }
     }
 
@@ -381,11 +395,20 @@ fun PlayerDetailSheet(
                     playerContent()
                 }
 
+                val phoneListState = rememberLazyListState()
+                LaunchedEffect(isMetaExpanded, video.id) {
+                    phoneListState.scrollToItem(0)
+                }
+                LaunchedEffect(video.id) {
+                    metaPagerState.scrollToPage(0)
+                }
+
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
                         .navigationBarsPadding(),
+                    state = phoneListState,
                     contentPadding = PaddingValues(
                         start = 0.dp,
                         end = 0.dp,
@@ -406,54 +429,112 @@ fun PlayerDetailSheet(
                         }
                     }
 
-                    item(key = "description") {
-                        Column(modifier = Modifier.padding(horizontal = 16.dp)) {
-                            descriptionSection()
-                        }
-                        Spacer(modifier = Modifier.height(8.dp))
-                    }
-
-                    // YouTube mới đưa bình luận lên ngay dưới mô tả, trước "Video tiếp theo".
-                    item(key = "comments") {
-                        Spacer(modifier = Modifier.height(12.dp))
-                        HorizontalDivider(
-                            modifier = Modifier.padding(horizontal = 16.dp),
-                            color = colorScheme.outlineVariant.copy(alpha = 0.5f)
-                        )
-                        Column(modifier = Modifier.padding(horizontal = 16.dp)) {
-                            commentSection()
-                        }
-                    }
-
-                    if (related.isNotEmpty()) {
-                        item(key = "up_next_header") {
-                            Column(modifier = Modifier.padding(horizontal = 16.dp)) {
-                                Spacer(modifier = Modifier.height(4.dp))
-                                HorizontalDivider(
-                                    color = colorScheme.outlineVariant.copy(alpha = 0.5f)
+                    if (isMetaExpanded) {
+                        // Chế độ mở rộng: giới thiệu đầy đủ + toàn bộ bình luận,
+                        // không hiển thị "Video tiếp theo".
+                        item(key = "meta_expanded_header") {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 16.dp, end = 8.dp, top = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Giới thiệu và bình luận",
+                                    color = colorScheme.onSurface,
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Medium
                                 )
-                                UpNextHeader(
-                                    isAutoNextEnabled = playerState.isAutoNextEnabled,
-                                    onToggleAutoNext = onToggleAutoNext
+                                Spacer(modifier = Modifier.weight(1f))
+                                TextButton(onClick = { isMetaExpanded = false }) {
+                                    Icon(
+                                        imageVector = Icons.Filled.KeyboardArrowUp,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = "Thu gọn",
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                }
+                            }
+                        }
+
+                        item(key = "description_expanded") {
+                            Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+                                ExpandedDescription(
+                                    video = video,
+                                    details = videoDetails
                                 )
                             }
                         }
 
-                        items(
-                            count = related.size,
-                            key = { index -> related[index].id }
-                        ) { index ->
-                            val relVideo = related[index]
-                            VideoCard(
-                                video = relVideo,
-                                onClick = { onSelectRelatedVideo(relVideo) },
-                                onToggleFavorite = { onToggleFavorite(relVideo) },
-                                onToggleWatchLater = { onToggleWatchLater(relVideo) },
-                                isFavorite = favoriteIds.contains(relVideo.id),
-                                isWatchLater = watchLaterIds.contains(relVideo.id),
-                                compact = true,
-                                modifier = Modifier.padding(horizontal = 16.dp)
+                        item(key = "comments") {
+                            Spacer(modifier = Modifier.height(12.dp))
+                            HorizontalDivider(
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                                color = colorScheme.outlineVariant.copy(alpha = 0.5f)
                             )
+                            Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+                                commentSection()
+                            }
+                        }
+                    } else {
+                        // Thẻ chung: vuốt ngang giữa giới thiệu và bình luận,
+                        // chạm vào để mở rộng đầy đủ.
+                        item(key = "meta_card") {
+                            Column(
+                                modifier = Modifier.padding(
+                                    start = 16.dp,
+                                    end = 16.dp,
+                                    top = 4.dp
+                                )
+                            ) {
+                                DescriptionCommentsCard(
+                                    video = video,
+                                    details = videoDetails,
+                                    comments = comments,
+                                    totalCount = commentsTotal,
+                                    commentsLoading = commentsLoading,
+                                    commentsDisabled = commentsDisabled,
+                                    commentsError = commentsError,
+                                    pagerState = metaPagerState,
+                                    onExpand = { isMetaExpanded = true }
+                                )
+                            }
+                        }
+
+                        if (related.isNotEmpty()) {
+                            item(key = "up_next_header") {
+                                Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    HorizontalDivider(
+                                        color = colorScheme.outlineVariant.copy(alpha = 0.5f)
+                                    )
+                                    UpNextHeader(
+                                        isAutoNextEnabled = playerState.isAutoNextEnabled,
+                                        onToggleAutoNext = onToggleAutoNext
+                                    )
+                                }
+                            }
+
+                            items(
+                                count = related.size,
+                                key = { index -> related[index].id }
+                            ) { index ->
+                                val relVideo = related[index]
+                                VideoCard(
+                                    video = relVideo,
+                                    onClick = { onSelectRelatedVideo(relVideo) },
+                                    onToggleFavorite = { onToggleFavorite(relVideo) },
+                                    onToggleWatchLater = { onToggleWatchLater(relVideo) },
+                                    isFavorite = favoriteIds.contains(relVideo.id),
+                                    isWatchLater = watchLaterIds.contains(relVideo.id),
+                                    compact = true,
+                                    modifier = Modifier.padding(horizontal = 16.dp)
+                                )
+                            }
                         }
                     }
 
@@ -836,6 +917,350 @@ private fun DescriptionCard(
                 )
             }
         }
+    }
+}
+
+/* ------------------------------------------------------------------------- */
+/* Thẻ chung: Giới thiệu ⇄ Bình luận                                          */
+/* ------------------------------------------------------------------------- */
+
+/**
+ * Thẻ thông tin kiểu YouTube mới: giới thiệu và bình luận nằm chung một thẻ,
+ * vuốt ngang để chuyển trang. Chạm vào thẻ để mở rộng xem đầy đủ cả hai.
+ */
+@Composable
+private fun DescriptionCommentsCard(
+    video: VideoItem,
+    details: VideoDetails?,
+    comments: List<CommentItem>,
+    totalCount: Int,
+    commentsLoading: Boolean,
+    commentsDisabled: Boolean,
+    commentsError: Boolean,
+    pagerState: PagerState,
+    onExpand: () -> Unit
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val scope = rememberCoroutineScope()
+    val cardColor = if (isSystemInDarkTheme()) {
+        colorScheme.surfaceContainerHighest
+    } else {
+        colorScheme.surfaceContainer
+    }
+    val commentCount = if (totalCount > 0) totalCount else comments.size
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = cardColor,
+        shape = RoundedCornerShape(12.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .clickable(onClick = onExpand)
+                .animateContentSize()
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 12.dp, top = 10.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                MetaTabLabel(
+                    text = "Giới thiệu",
+                    selected = pagerState.currentPage == 0,
+                    onClick = {
+                        scope.launch { pagerState.animateScrollToPage(0) }
+                    }
+                )
+
+                Spacer(modifier = Modifier.width(20.dp))
+
+                MetaTabLabel(
+                    text = if (commentCount > 0) {
+                        "Bình luận ${formatCompactCount(commentCount.toLong())}"
+                    } else {
+                        "Bình luận"
+                    },
+                    selected = pagerState.currentPage == 1,
+                    onClick = {
+                        scope.launch { pagerState.animateScrollToPage(1) }
+                    }
+                )
+
+                Spacer(modifier = Modifier.weight(1f))
+
+                Icon(
+                    imageVector = Icons.Filled.KeyboardArrowUp,
+                    contentDescription = "Mở rộng giới thiệu và bình luận",
+                    tint = colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+
+            HorizontalDivider(
+                color = colorScheme.outlineVariant.copy(alpha = 0.6f)
+            )
+
+            val pageHeight = if (pagerState.currentPage == 0) 184.dp else 224.dp
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(pageHeight)
+                    .animateContentSize()
+            ) { page ->
+                if (page == 0) {
+                    DescriptionPreview(video = video, details = details)
+                } else {
+                    CommentsPreview(
+                        comments = comments,
+                        count = commentCount,
+                        loading = commentsLoading,
+                        disabled = commentsDisabled,
+                        error = commentsError
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MetaTabLabel(
+    text: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    Column(
+        modifier = Modifier
+            .clip(RoundedCornerShape(4.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            text = text,
+            color = if (selected) colorScheme.onSurface else colorScheme.onSurfaceVariant,
+            fontSize = 14.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            maxLines = 1
+        )
+        Spacer(modifier = Modifier.height(3.dp))
+        Box(
+            modifier = Modifier
+                .height(2.dp)
+                .width(if (selected) 20.dp else 0.dp)
+                .background(
+                    if (selected) colorScheme.onSurface else Color.Transparent,
+                    RoundedCornerShape(1.dp)
+                )
+        )
+    }
+}
+
+@Composable
+private fun DescriptionPreview(
+    video: VideoItem,
+    details: VideoDetails?
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val views = details?.viewCount
+        ?.takeIf { it > 0 }
+        ?.let { "${formatCompactCount(it)} lượt xem" }
+        ?: video.viewCount
+    val published = details?.publishedTime?.takeIf { it.isNotBlank() }
+        ?: video.publishedTime
+    val meta = listOf(views, published)
+        .filter { it.isNotBlank() }
+        .joinToString(" • ")
+    val description = details?.description
+        ?.takeIf { it.isNotBlank() }
+        ?: video.description.takeIf { it.isNotBlank() }
+        ?: "Không có mô tả cho video này."
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+    ) {
+        if (meta.isNotBlank()) {
+            Text(
+                text = meta,
+                color = colorScheme.onSurfaceVariant,
+                fontSize = 14.sp,
+                lineHeight = 20.sp
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+        }
+
+        Text(
+            text = description,
+            color = colorScheme.onSurface,
+            fontSize = 14.sp,
+            lineHeight = 20.sp,
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis
+        )
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        Text(
+            text = "Hiện thêm",
+            color = colorScheme.onSurface,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Medium
+        )
+    }
+}
+
+@Composable
+private fun CommentsPreview(
+    comments: List<CommentItem>,
+    count: Int,
+    loading: Boolean,
+    disabled: Boolean,
+    error: Boolean
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Bình luận",
+                color = colorScheme.onSurface,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium
+            )
+            if (count > 0) {
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = formatCompactCount(count.toLong()),
+                    color = colorScheme.onSurfaceVariant,
+                    fontSize = 12.sp
+                )
+            }
+            Spacer(modifier = Modifier.weight(1f))
+            Text(
+                text = "Xem tất cả",
+                color = colorScheme.onSurfaceVariant,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium
+            )
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        when {
+            disabled -> PreviewNote("Bình luận đã bị tắt cho video này.")
+            loading && comments.isEmpty() -> PreviewNote("Đang tải bình luận…")
+            error && comments.isEmpty() -> PreviewNote("Không tải được bình luận.")
+            comments.isEmpty() -> PreviewNote("Chưa có bình luận nào.")
+            else -> comments.take(2).forEach { comment ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 10.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    ChannelAvatar(
+                        name = comment.author,
+                        size = 24.dp,
+                        avatarUrl = comment.avatarUrl
+                    )
+
+                    Spacer(modifier = Modifier.width(10.dp))
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = comment.author,
+                                color = colorScheme.onSurface,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                            if (comment.publishedTime.isNotBlank()) {
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = comment.publishedTime,
+                                    color = colorScheme.onSurfaceVariant,
+                                    fontSize = 11.sp,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = comment.text,
+                            color = colorScheme.onSurface,
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PreviewNote(text: String) {
+    Text(
+        text = text,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        fontSize = 12.sp,
+        lineHeight = 18.sp
+    )
+}
+
+@Composable
+private fun ExpandedDescription(
+    video: VideoItem,
+    details: VideoDetails?
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val views = details?.viewCount
+        ?.takeIf { it > 0 }
+        ?.let { "${formatCompactCount(it)} lượt xem" }
+        ?: video.viewCount
+    val published = details?.publishedTime?.takeIf { it.isNotBlank() }
+        ?: video.publishedTime
+    val meta = listOf(views, published)
+        .filter { it.isNotBlank() }
+        .joinToString(" • ")
+    val description = details?.description
+        ?.takeIf { it.isNotBlank() }
+        ?: video.description.takeIf { it.isNotBlank() }
+        ?: "Không có mô tả cho video này."
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        if (meta.isNotBlank()) {
+            Text(
+                text = meta,
+                color = colorScheme.onSurfaceVariant,
+                fontSize = 14.sp,
+                lineHeight = 20.sp
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+        }
+
+        Text(
+            text = description,
+            color = colorScheme.onSurface,
+            fontSize = 14.sp,
+            lineHeight = 20.sp
+        )
     }
 }
 
