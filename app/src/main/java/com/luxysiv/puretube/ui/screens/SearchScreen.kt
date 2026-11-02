@@ -127,11 +127,17 @@ fun SearchScreen(
 
     var sort by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(Unit) {
-        if (autoFocus) {
+    // Chỉ tự bật bàn phím khi thực sự mở màn tìm kiếm. Khi trình phát đang mở
+    // (autoFocus = false) hoặc đang xem kết quả, bỏ focus để IME không tự hiện
+    // lại sau khi vào toàn màn hình / xoay màn hình.
+    LaunchedEffect(autoFocus) {
+        if (autoFocus && !isShowingResults) {
             delay(150)
             runCatching { focusRequester.requestFocus() }
             keyboardController?.show()
+        } else {
+            focusManager.clearFocus(force = true)
+            keyboardController?.hide()
         }
     }
 
@@ -457,7 +463,11 @@ fun SearchScreen(
                         val video = sortedResults[index]
                         VideoCard(
                             video = video,
-                            onClick = { onVideoClick(video) },
+                            onClick = {
+                                focusManager.clearFocus(force = true)
+                                keyboardController?.hide()
+                                onVideoClick(video)
+                            },
                             onToggleFavorite = { onToggleFavorite(video) },
                             onToggleWatchLater = { onToggleWatchLater(video) },
                             isFavorite = favoriteIds.contains(video.id),

@@ -442,13 +442,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun playVideo(video: VideoItem, addToBackStack: Boolean = true) {
-        // Dừng NGAY video cũ. Nếu để ExoPlayer tiếp tục chạy trong lúc trích URL
+        // Tạm dừng NGAY video cũ. Nếu để ExoPlayer tiếp tục chạy trong lúc trích URL
         // cho video mới (1-3 giây), người dùng sẽ nghe thấy bài cũ phát tiếp
-        // trước khi bài mới bắt đầu.
-        playbackEngine.stop()
+        // trước khi bài mới bắt đầu. Chỉ pause (không stop/xoá media item) để
+        // MediaSession + service phát nền còn sống trong lúc chờ URL; nếu xoá
+        // item ở đây, chế độ nền có thể dừng và video kế tiếp không tự phát.
+        playbackEngine.pauseForSwitch()
+        PlaybackService.start(appContext)
 
         // Chuẩn bị kế hoạch phát mới (trích URL stream cho ExoPlayer)
         playbackResolveJob?.cancel()
+        // Ticker cũ đọc vị trí của media item đang tạm dừng; dừng nó để không
+        // ghi nhầm tiến độ cho video mới trong lúc chờ URL.
+        tickerJob?.cancel()
         stoppedBySleepTimer = false
         _playbackPlan.value = null
         _playbackFailed.value = false
@@ -476,7 +482,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
         _position.value = PlaybackPosition()
-        startTicker()
 
         // SponsorBlock: bỏ dữ liệu của video cũ và tải đoạn tài trợ của video mới.
         sponsorSegments = emptyList()
@@ -525,6 +530,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (_playerState.value.currentVideo?.id != video.id) return@launch
 
             if (data?.plan == null) {
+                // Không phát được: xoá media item cũ đang tạm dừng để tránh
+                // notification/MediaSession trỏ nhầm sang video trước.
+                playbackEngine.stop()
                 _relatedVideos.value = data?.related.orEmpty()
                 _videoDetails.value = data?.details
                 _playbackFailureDetail.value = "Không trích xuất được link phát (NewPipe)"
@@ -548,6 +556,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 startPositionMs = resumeSeconds * 1000L,
                 autoPlay = true
             )
+            startTicker()
         }
     }
 

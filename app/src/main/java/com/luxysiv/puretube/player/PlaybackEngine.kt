@@ -208,6 +208,23 @@ class PlaybackEngine(context: Context) {
         if (startPositionMs > 0L) player.seekTo(startPositionMs)
         player.playWhenReady = autoPlay
         player.prepare()
+        // Gọi play() sau prepare để chắc chắn video kế tiếp tự phát, kể cả khi
+        // MediaSession/service vừa được dựng lại lúc ứng dụng ở nền.
+        if (autoPlay) player.play()
+    }
+
+    /**
+     * Tạm dừng video hiện tại để chuyển sang video khác mà **không** xoá media item.
+     *
+     * Giữ item trong player để MediaSession/foreground service và notification
+     * không bị huỷ trong lúc trích URL cho video kế tiếp (1-3 giây). Nếu gọi
+     * [stop] ở đây, service phát nền có thể dừng theo; khi đó video mới nạp
+     * xong nhưng không được phát (đặc biệt khi đang chạy ở chế độ nền).
+     */
+    fun pauseForSwitch() {
+        if (player.mediaItemCount > 0) player.pause()
+        _failed.value = false
+        _failureDetail.value = null
     }
 
     fun play() {

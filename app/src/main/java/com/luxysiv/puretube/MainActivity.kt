@@ -36,6 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -127,8 +128,21 @@ class MainActivity : ComponentActivity() {
 
                 val snackbarHostState = remember { SnackbarHostState() }
                 val backgroundColor = MaterialTheme.colorScheme.background
+                val focusManager = LocalFocusManager.current
                 // Giữ vị trí cuộn của từng tab khi quay lại, giống YouTube.
                 val tabStateHolder = rememberSaveableStateHolder()
+
+                // Mở trình phát hoặc đổi toàn màn hình (kéo theo xoay ngang) thì
+                // bỏ focus ô tìm kiếm và đóng bàn phím. Nếu chỉ ẩn bàn phím mà
+                // BasicTextField vẫn giữ focus, IME sẽ tự bật lại sau khi Compose
+                // dựng lại màn hình tìm kiếm do đổi kích thước cửa sổ.
+                LaunchedEffect(isPlayerExpanded, playerState.isFullscreen) {
+                    if (isPlayerExpanded || playerState.isFullscreen) {
+                        focusManager.clearFocus(force = true)
+                        WindowCompat.getInsetsController(window, window.decorView)
+                            .hide(WindowInsetsCompat.Type.ime())
+                    }
+                }
 
                 LaunchedEffect(message) {
                     val text = message ?: return@LaunchedEffect
@@ -252,6 +266,8 @@ class MainActivity : ComponentActivity() {
                                         },
                                         onToggleFavorite = viewModel::toggleFavorite,
                                         onToggleWatchLater = viewModel::toggleWatchLater,
+                                        autoFocus = !isPlayerExpanded &&
+                                            !playerState.isFullscreen,
                                         onBack = { viewModel.selectTab(AppTab.HOME) }
                                     )
 
