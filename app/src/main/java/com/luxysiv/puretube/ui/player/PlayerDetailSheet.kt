@@ -5,8 +5,10 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -29,7 +31,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Bookmark
@@ -412,9 +413,25 @@ fun PlayerDetailSheet(
                         Spacer(modifier = Modifier.height(8.dp))
                     }
 
+                    // YouTube mới đưa bình luận lên ngay dưới mô tả, trước "Video tiếp theo".
+                    item(key = "comments") {
+                        Spacer(modifier = Modifier.height(12.dp))
+                        HorizontalDivider(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            color = colorScheme.outlineVariant.copy(alpha = 0.5f)
+                        )
+                        Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+                            commentSection()
+                        }
+                    }
+
                     if (related.isNotEmpty()) {
                         item(key = "up_next_header") {
                             Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+                                Spacer(modifier = Modifier.height(4.dp))
+                                HorizontalDivider(
+                                    color = colorScheme.outlineVariant.copy(alpha = 0.5f)
+                                )
                                 UpNextHeader(
                                     isAutoNextEnabled = playerState.isAutoNextEnabled,
                                     onToggleAutoNext = onToggleAutoNext
@@ -437,17 +454,6 @@ fun PlayerDetailSheet(
                                 compact = true,
                                 modifier = Modifier.padding(horizontal = 16.dp)
                             )
-                        }
-                    }
-
-                    item(key = "comments") {
-                        Spacer(modifier = Modifier.height(12.dp))
-                        HorizontalDivider(
-                            modifier = Modifier.padding(horizontal = 16.dp),
-                            color = colorScheme.outlineVariant.copy(alpha = 0.5f)
-                        )
-                        Column(modifier = Modifier.padding(horizontal = 16.dp)) {
-                            commentSection()
                         }
                     }
 
@@ -477,17 +483,6 @@ private fun VideoInfoSection(
     val context = LocalContext.current
     val colorScheme = MaterialTheme.colorScheme
 
-    val views = details?.viewCount
-        ?.takeIf { it > 0 }
-        ?.let { "${formatCompactCount(it)} lượt xem" }
-        ?: video.viewCount
-    val published = details?.publishedTime?.takeIf { it.isNotBlank() }
-        ?: video.publishedTime
-    val meta = listOf(views, published)
-        .filter { it.isNotBlank() }
-        .joinToString(" • ")
-        .ifBlank { video.channelTitle }
-
     val likeText = formatCompactCount(details?.likeCount ?: 0)
     val likeLabel = when {
         playerState.isFavorite && likeText.isNotBlank() -> "Đã thích · $likeText"
@@ -500,20 +495,10 @@ private fun VideoInfoSection(
         Text(
             text = video.title,
             color = colorScheme.onSurface,
-            fontSize = 16.sp,
-            lineHeight = 22.sp,
-            fontWeight = FontWeight.Medium,
+            fontSize = 18.sp,
+            lineHeight = 26.sp,
+            fontWeight = FontWeight.Bold,
             maxLines = 3,
-            overflow = TextOverflow.Ellipsis
-        )
-
-        Spacer(modifier = Modifier.height(4.dp))
-
-        Text(
-            text = meta,
-            color = colorScheme.onSurfaceVariant,
-            fontSize = 12.sp,
-            maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
 
@@ -526,7 +511,7 @@ private fun VideoInfoSection(
         ) {
             ChannelAvatar(
                 name = video.channelTitle,
-                size = 32.dp,
+                size = 40.dp,
                 avatarUrl = details?.channelAvatarUrl.orEmpty()
             )
 
@@ -536,7 +521,7 @@ private fun VideoInfoSection(
                 Text(
                     text = video.channelTitle,
                     color = colorScheme.onSurface,
-                    fontSize = 14.sp,
+                    fontSize = 16.sp,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -572,26 +557,16 @@ private fun VideoInfoSection(
                             )
                         }
                     },
-                color = colorScheme.onSurface,
-                contentColor = colorScheme.surface,
+                color = YouTubeRed,
+                contentColor = Color.White,
                 shape = CircleShape
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                        contentDescription = null,
-                        modifier = Modifier.size(15.dp)
-                    )
-                    Spacer(modifier = Modifier.width(5.dp))
-                    Text(
-                        text = "Kênh",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Medium
-                    )
-                }
+                Text(
+                    text = "Đăng ký",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp)
+                )
             }
         }
 
@@ -604,26 +579,17 @@ private fun VideoInfoSection(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            WatchActionPill(
-                icon = if (playerState.isFavorite) {
-                    Icons.Filled.ThumbUp
-                } else {
-                    Icons.Outlined.ThumbUpOffAlt
-                },
+            WatchLikeDislikePill(
                 label = likeLabel,
                 active = playerState.isFavorite,
-                onClick = onToggleFavorite
-            )
-
-            WatchActionPill(
-                icon = if (playerState.isWatchLater) {
-                    Icons.Filled.Bookmark
-                } else {
-                    Icons.Filled.BookmarkBorder
-                },
-                label = if (playerState.isWatchLater) "Đã lưu" else "Lưu",
-                active = playerState.isWatchLater,
-                onClick = onToggleWatchLater
+                onLike = onToggleFavorite,
+                onDislike = {
+                    runCatching {
+                        context.startActivity(
+                            Intent(Intent.ACTION_VIEW, Uri.parse(video.shareUrl))
+                        )
+                    }
+                }
             )
 
             WatchActionPill(
@@ -644,6 +610,17 @@ private fun VideoInfoSection(
                         )
                     }
                 }
+            )
+
+            WatchActionPill(
+                icon = if (playerState.isWatchLater) {
+                    Icons.Filled.Bookmark
+                } else {
+                    Icons.Filled.BookmarkBorder
+                },
+                label = if (playerState.isWatchLater) "Đã lưu" else "Lưu",
+                active = playerState.isWatchLater,
+                onClick = onToggleWatchLater
             )
 
             WatchActionPill(
@@ -668,6 +645,78 @@ private fun VideoInfoSection(
 }
 
 @Composable
+private fun WatchLikeDislikePill(
+    label: String,
+    active: Boolean,
+    onLike: () -> Unit,
+    onDislike: () -> Unit
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val container = if (active) {
+        colorScheme.onSurface
+    } else if (isSystemInDarkTheme()) {
+        colorScheme.surfaceContainerHighest
+    } else {
+        colorScheme.surfaceContainer
+    }
+    val content = if (active) colorScheme.surface else colorScheme.onSurface
+
+    Surface(
+        modifier = Modifier.clip(CircleShape),
+        color = container,
+        contentColor = content,
+        shape = CircleShape
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(topStart = 18.dp, bottomStart = 18.dp))
+                    .clickable(onClick = onLike)
+                    .padding(start = 12.dp, end = 10.dp, top = 9.dp, bottom = 9.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = if (active) {
+                        Icons.Filled.ThumbUp
+                    } else {
+                        Icons.Outlined.ThumbUpOffAlt
+                    },
+                    contentDescription = if (active) "Bỏ thích" else "Thích",
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = label,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .width(1.dp)
+                    .height(20.dp)
+                    .background(colorScheme.outlineVariant.copy(alpha = 0.8f))
+            )
+
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(topEnd = 18.dp, bottomEnd = 18.dp))
+                    .clickable(onClick = onDislike)
+                    .padding(horizontal = 12.dp, vertical = 9.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.ThumbDownOffAlt,
+                    contentDescription = "Không thích trên YouTube",
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun WatchActionPill(
     icon: ImageVector,
     label: String,
@@ -676,11 +725,18 @@ private fun WatchActionPill(
     active: Boolean = false
 ) {
     val colorScheme = MaterialTheme.colorScheme
+    val container = if (active) {
+        colorScheme.onSurface
+    } else if (isSystemInDarkTheme()) {
+        colorScheme.surfaceContainerHighest
+    } else {
+        colorScheme.surfaceContainer
+    }
     Surface(
         modifier = modifier
             .clip(CircleShape)
             .clickable(onClick = onClick),
-        color = if (active) colorScheme.onSurface else colorScheme.secondaryContainer,
+        color = container,
         contentColor = if (active) colorScheme.surface else colorScheme.onSurface,
         shape = CircleShape
     ) {
@@ -716,39 +772,69 @@ private fun DescriptionCard(
     onToggleExpanded: () -> Unit
 ) {
     val colorScheme = MaterialTheme.colorScheme
+    val views = details?.viewCount
+        ?.takeIf { it > 0 }
+        ?.let { "${formatCompactCount(it)} lượt xem" }
+        ?: video.viewCount
+    val published = details?.publishedTime?.takeIf { it.isNotBlank() }
+        ?: video.publishedTime
+    val meta = listOf(views, published)
+        .filter { it.isNotBlank() }
+        .joinToString(" • ")
     val description = details?.description
         ?.takeIf { it.isNotBlank() }
         ?: video.description.takeIf { it.isNotBlank() }
         ?: "Không có mô tả cho video này."
 
     val canExpand = description.length > 140 || description.count { it == '\n' } > 2
+    val cardColor = if (isSystemInDarkTheme()) {
+        colorScheme.surfaceContainerHighest
+    } else {
+        colorScheme.surfaceContainer
+    }
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .animateContentSize()
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = cardColor,
+        shape = RoundedCornerShape(12.dp)
     ) {
-        Text(
-            text = description,
-            color = colorScheme.onSurfaceVariant,
-            fontSize = 14.sp,
-            lineHeight = 19.sp,
-            maxLines = if (expanded) Int.MAX_VALUE else 3,
-            overflow = TextOverflow.Ellipsis
-        )
+        Column(
+            modifier = Modifier
+                .animateContentSize()
+                .padding(12.dp)
+        ) {
+            if (meta.isNotBlank()) {
+                Text(
+                    text = meta,
+                    color = colorScheme.onSurfaceVariant,
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+            }
 
-        if (canExpand) {
-            Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = if (expanded) "Ẩn bớt" else "Hiện thêm",
+                text = description,
                 color = colorScheme.onSurface,
                 fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(4.dp))
-                    .clickable(onClick = onToggleExpanded)
-                    .padding(vertical = 2.dp)
+                lineHeight = 20.sp,
+                maxLines = if (expanded) Int.MAX_VALUE else 3,
+                overflow = TextOverflow.Ellipsis
             )
+
+            if (canExpand) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = if (expanded) "Ẩn bớt" else "Hiện thêm",
+                    color = colorScheme.onSurface,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(4.dp))
+                        .clickable(onClick = onToggleExpanded)
+                        .padding(vertical = 2.dp)
+                )
+            }
         }
     }
 }
@@ -923,7 +1009,11 @@ private fun CommentComposer(onClick: () -> Unit) {
                 .weight(1f)
                 .clip(RoundedCornerShape(18.dp))
                 .clickable(onClick = onClick),
-            color = colorScheme.surfaceContainerHigh,
+            color = Color.Transparent,
+            border = BorderStroke(
+                width = 1.dp,
+                color = colorScheme.outlineVariant
+            ),
             shape = RoundedCornerShape(18.dp)
         ) {
             Text(
@@ -1041,7 +1131,7 @@ private fun CommentRow(
                 text = comment.text,
                 color = colorScheme.onSurface,
                 fontSize = 14.sp,
-                lineHeight = 19.sp
+                lineHeight = 20.sp
             )
 
             Spacer(modifier = Modifier.height(6.dp))
@@ -1123,7 +1213,12 @@ private fun RepliesSection(
 ) {
     val colorScheme = MaterialTheme.colorScheme
 
-    Column(modifier = Modifier.padding(top = 4.dp)) {
+    Column(
+        modifier = Modifier.padding(
+            start = 16.dp,
+            top = 4.dp
+        )
+    ) {
         when {
             replies == null && loading -> CommentsLoading("Đang tải phản hồi…")
             replies == null && error -> TextButton(
@@ -1219,7 +1314,7 @@ private fun ReplyRow(
             avatarUrl = reply.avatarUrl
         )
 
-        Spacer(modifier = Modifier.width(10.dp))
+        Spacer(modifier = Modifier.width(16.dp))
 
         Column(modifier = Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1260,7 +1355,7 @@ private fun ReplyRow(
                     Text(
                         text = reply.publishedTime,
                         color = colorScheme.onSurfaceVariant,
-                        fontSize = 10.sp,
+                        fontSize = 12.sp,
                         maxLines = 1
                     )
                 }
@@ -1271,8 +1366,8 @@ private fun ReplyRow(
             Text(
                 text = reply.text,
                 color = colorScheme.onSurface,
-                fontSize = 13.sp,
-                lineHeight = 18.sp
+                fontSize = 14.sp,
+                lineHeight = 20.sp
             )
 
             Spacer(modifier = Modifier.height(4.dp))
@@ -1289,7 +1384,7 @@ private fun ReplyRow(
                     Text(
                         text = likeLabel,
                         color = colorScheme.onSurfaceVariant,
-                        fontSize = 11.sp
+                        fontSize = 12.sp
                     )
                 }
 

@@ -224,7 +224,7 @@ fun VideoCard(
                         text = video.title,
                         color = colors.onSurface,
                         fontSize = 14.sp,
-                        fontWeight = FontWeight.Normal,
+                        fontWeight = FontWeight.Medium,
                         lineHeight = 20.sp,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
