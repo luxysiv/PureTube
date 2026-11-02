@@ -26,6 +26,8 @@ data class CommentItem(
     val likeCount: Int = 0,
     val likeText: String = "",
     val replyCount: Int = 0,
+    /** Extractor có Page phản hồi cho bình luận này (kể cả khi chưa rõ số lượng). */
+    val hasReplies: Boolean = false,
     val isPinned: Boolean = false,
     val isHeartedByUploader: Boolean = false,
     val isVerified: Boolean = false,

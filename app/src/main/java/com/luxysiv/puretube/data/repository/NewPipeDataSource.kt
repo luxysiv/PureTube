@@ -13,6 +13,7 @@ import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.schabi.newpipe.extractor.Image
 import org.schabi.newpipe.extractor.NewPipe
+import org.schabi.newpipe.extractor.Page
 import org.schabi.newpipe.extractor.ServiceList
 import org.schabi.newpipe.extractor.comments.CommentsInfo
 import org.schabi.newpipe.extractor.comments.CommentsInfoItem
@@ -241,7 +242,15 @@ object NewPipeDataSource {
     // Bình luận (CommentsExtractor của NewPipe)
     // ------------------------------------------------------------------
 
-    private class CommentsSession(val videoId: String, val info: CommentsInfo)
+    private class CommentsSession(
+        val videoId: String,
+        val info: CommentsInfo,
+        /** Trang phản hồi đầu tiên của từng bình luận, lấy từ CommentsInfoItem. */
+        val replyPages: MutableMap<String, Page> = mutableMapOf(),
+        /** Trang phản hồi kế tiếp sau khi đã mở rộng "Xem N câu trả lời". */
+        val replyNextPages: MutableMap<String, Page> = mutableMapOf(),
+        val replyHasMore: MutableMap<String, Boolean> = mutableMapOf()
+    )
 
     private val commentsLock = Any()
     private var commentsSession: CommentsSession? = null
@@ -259,14 +268,17 @@ object NewPipeDataSource {
             ensureInit()
             val service = ServiceList.YouTube
             synchronized(commentsLock) {
-                val info = if (!loadMore || commentsSession?.videoId != videoId) {
+                val session = if (!loadMore || commentsSession?.videoId != videoId) {
                     CommentsInfo.getInfo(
                         service,
                         "https://www.youtube.com/watch?v=$videoId"
-                    ).also { commentsSession = CommentsSession(videoId, it) }
+                    ).let { info ->
+                        CommentsSession(videoId, info).also { commentsSession = it }
+                    }
                 } else {
-                    commentsSession!!.info
+                    commentsSession!!
                 }
+                val info = session.info
 
                 if (info.isCommentsDisabled) {
                     return CommentPage(isDisabled = true)
@@ -289,11 +301,55 @@ object NewPipeDataSource {
                 }
 
                 CommentPage(
-                    comments = items.mapNotNull { it.toCommentItem() }
-                        .distinctBy { it.id },
+                    comments = session.mapComments(items),
                     hasMore = hasMore,
                     totalCount = info.commentsCount.coerceAtLeast(0)
                 )
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /**
+     * Tải phản hồi thật của một bình luận.
+     *
+     * NewPipe trả về một [Page] riêng cho từng bình luận có phản hồi; trang này
+     * được lấy lại bằng [CommentsInfo.getMoreItems] giống trang bình luận thường.
+     * Trả về null khi lỗi mạng/extractor.
+     */
+    fun commentRepliesBlocking(
+        videoId: String,
+        commentId: String,
+        loadMore: Boolean
+    ): CommentPage? {
+        if (videoId.isBlank() || commentId.isBlank()) return null
+        return try {
+            ensureInit()
+            val service = ServiceList.YouTube
+            synchronized(commentsLock) {
+                var session = commentsSession
+                if (session?.videoId != videoId) {
+                    // Chưa có phiên (hoặc đã đổi video): nạp lại trang đầu để có Page phản hồi.
+                    commentsBlocking(videoId, loadMore = false) ?: return null
+                    session = commentsSession
+                }
+                val current = session ?: return null
+                val page = if (loadMore) {
+                    current.replyNextPages[commentId]
+                } else {
+                    current.replyPages[commentId]
+                } ?: return CommentPage()
+
+                val result = CommentsInfo.getMoreItems(service, current.info, page)
+                val replies = current.mapComments(
+                    result.items.orEmpty().filterIsInstance<CommentsInfoItem>()
+                )
+                val hasMore = result.hasNextPage()
+                result.nextPage?.let { current.replyNextPages[commentId] = it }
+                current.replyHasMore[commentId] = hasMore
+
+                CommentPage(comments = replies, hasMore = hasMore)
             }
         } catch (_: Exception) {
             null
@@ -313,6 +369,15 @@ object NewPipeDataSource {
         channelAvatarUrl = uploaderAvatars.bestAvatarUrl()
     )
 
+    private fun CommentsSession.mapComments(
+        items: List<CommentsInfoItem>
+    ): List<CommentItem> = items.mapNotNull { item ->
+        val comment = item.toCommentItem() ?: return@mapNotNull null
+        // Ghi nhớ Page phản hồi để mở rộng "Xem N câu trả lời" sau này.
+        item.replies?.let { replyPages[comment.id] = it }
+        comment
+    }.distinctBy { it.id }
+
     private fun CommentsInfoItem.toCommentItem(): CommentItem? {
         val text = commentText.toPlainText()
         if (text.isBlank()) return null
@@ -325,6 +390,7 @@ object NewPipeDataSource {
             likeCount = likeCount.coerceAtLeast(0),
             likeText = textualLikeCount.orEmpty(),
             replyCount = replyCount.coerceAtLeast(0),
+            hasReplies = replies != null,
             isPinned = isPinned,
             isHeartedByUploader = isHeartedByUploader,
             isVerified = isUploaderVerified,

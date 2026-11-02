@@ -182,9 +182,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _commentsError = MutableStateFlow(false)
     val commentsError: StateFlow<Boolean> = _commentsError.asStateFlow()
 
+    /** Phản hồi thật theo id bình luận cha; chỉ chứa mục đã tải. */
+    private val _commentReplies =
+        MutableStateFlow<Map<String, List<CommentItem>>>(emptyMap())
+    val commentReplies: StateFlow<Map<String, List<CommentItem>>> =
+        _commentReplies.asStateFlow()
+
+    private val _replyLoading = MutableStateFlow<Set<String>>(emptySet())
+    val replyLoading: StateFlow<Set<String>> = _replyLoading.asStateFlow()
+
+    private val _replyHasMore = MutableStateFlow<Set<String>>(emptySet())
+    val replyHasMore: StateFlow<Set<String>> = _replyHasMore.asStateFlow()
+
+    private val _replyError = MutableStateFlow<Set<String>>(emptySet())
+    val replyError: StateFlow<Set<String>> = _replyError.asStateFlow()
+
     // Job tải bình luận + video id đang sở hữu kết quả (chống ghi đè khi đổi video nhanh)
     private var commentsJob: Job? = null
     private var commentsVideoId: String? = null
+    private val replyJobs = mutableMapOf<String, Job>()
 
     // Job trích URL stream cho video đang phát
     private var playbackResolveJob: Job? = null
@@ -570,15 +586,65 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         startComments(videoId)
     }
 
+    /**
+     * Mở rộng "Xem N câu trả lời" (hoặc tải thêm phản hồi) bằng dữ liệu thật.
+     * Gọi lại khi lỗi sẽ thử lại đúng trang đang dở.
+     */
+    fun loadReplies(commentId: String) {
+        val videoId = commentsVideoId ?: return
+        if (commentId in _replyLoading.value) return
+        val alreadyLoaded = _commentReplies.value.containsKey(commentId)
+        if (alreadyLoaded && commentId !in _replyHasMore.value) return
+
+        _replyError.update { it - commentId }
+        _replyLoading.update { it + commentId }
+        val job = viewModelScope.launch {
+            val page = YouTubeDataRepository.getCommentReplies(
+                videoId = videoId,
+                commentId = commentId,
+                loadMore = alreadyLoaded
+            )
+            if (commentsVideoId != videoId) return@launch
+            if (page == null) {
+                _replyError.update { it + commentId }
+            } else {
+                val previous = _commentReplies.value[commentId].orEmpty()
+                val merged = if (alreadyLoaded) {
+                    val existingIds = previous.mapTo(mutableSetOf()) { it.id }
+                    previous + page.comments.filter { it.id !in existingIds }
+                } else {
+                    page.comments
+                }
+                _commentReplies.update { it + (commentId to merged) }
+                _replyHasMore.update {
+                    if (page.hasMore) it + commentId else it - commentId
+                }
+            }
+            _replyLoading.update { it - commentId }
+            replyJobs.remove(commentId)
+        }
+        replyJobs[commentId] = job
+    }
+
+    fun retryReplies(commentId: String) {
+        loadReplies(commentId)
+    }
+
     /** Bắt đầu tải trang bình luận đầu tiên cho [videoId]. */
     private fun startComments(videoId: String) {
         commentsJob?.cancel()
+        replyJobs.values.forEach { it.cancel() }
+        replyJobs.clear()
         commentsVideoId = videoId
         _comments.value = emptyList()
         _commentsTotal.value = 0
         _commentsHasMore.value = false
         _commentsDisabled.value = false
         _commentsError.value = false
+        _replyError.value = emptySet()
+        _replyLoading.value = emptySet()
+        _replyHasMore.value = emptySet()
+        _commentReplies.value = emptyMap()
         _commentsLoading.value = true
         commentsJob = viewModelScope.launch {
             val page = YouTubeDataRepository.getComments(videoId, loadMore = false)
@@ -972,6 +1038,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         tickerJob?.cancel()
         playbackResolveJob?.cancel()
         commentsJob?.cancel()
+        replyJobs.values.forEach { it.cancel() }
+        replyJobs.clear()
         searchJob?.cancel()
         suggestionJob?.cancel()
         sleepTimerJob?.cancel()

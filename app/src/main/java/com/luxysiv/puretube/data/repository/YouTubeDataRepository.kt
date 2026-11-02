@@ -283,6 +283,17 @@ object YouTubeDataRepository {
             }.getOrNull()
         }
 
+    /** Phản hồi thật của một bình luận; null nghĩa là lỗi mạng/extractor. */
+    suspend fun getCommentReplies(
+        videoId: String,
+        commentId: String,
+        loadMore: Boolean
+    ): CommentPage? = withContext(Dispatchers.IO) {
+        runCatching {
+            NewPipeDataSource.commentRepliesBlocking(videoId, commentId, loadMore)
+        }.getOrNull()
+    }
+
     /** Tìm kiếm online: NewPipe Extractor trước, InnerTube (parse trang) làm dự phòng. */
     private suspend fun searchOnline(query: String): List<VideoItem> {
         val fromExtractor = runCatching { NewPipeDataSource.searchBlocking(query) }

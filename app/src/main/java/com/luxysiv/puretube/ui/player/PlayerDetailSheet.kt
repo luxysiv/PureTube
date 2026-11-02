@@ -3,6 +3,7 @@ package com.luxysiv.puretube.ui.player
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -30,21 +31,27 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.AccessTime
+import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Headphones
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Verified
+import androidx.compose.material.icons.outlined.ThumbDownOffAlt
 import androidx.compose.material.icons.outlined.ThumbUpOffAlt
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -55,6 +62,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -76,15 +84,16 @@ import com.luxysiv.puretube.ui.theme.YouTubeRed
 import kotlinx.coroutines.flow.StateFlow
 
 /**
- * Trang xem video theo bố cục YouTube:
- *  - trình phát 16:9 ở trên;
- *  - tiêu đề, lượt xem/thời gian, hàng kênh và các nút hành động;
- *  - hộp mô tả đầy đủ lấy thật từ NewPipe Extractor (mở rộng/thu gọn);
- *  - bình luận thật, tải thêm theo trang;
- *  - danh sách video tiếp theo (điện thoại ở dưới, tablet ở cột phải).
+ * Trang xem video theo đúng thứ tự của ứng dụng YouTube trên điện thoại:
+ *  - trình phát 16:9;
+ *  - tiêu đề, lượt xem/thời gian, hàng kênh và hàng nút hành động;
+ *  - hộp mô tả đầy đủ lấy thật từ NewPipe Extractor;
+ *  - "Video tiếp theo" với thẻ thumbnail rộng + nút tự động phát;
+ *  - bình luận thật ở cuối trang, có phản hồi mở rộng được.
  *
- * Toàn bộ trạng thái phát nằm trong ViewModel; Composable này chỉ nhận player
- * dùng chung và [positionFlow] đã tách riêng.
+ * Tablet dùng hai cột giống YouTube: nội dung chính bên trái, video tiếp theo
+ * bên phải. Toàn bộ trạng thái phát nằm trong ViewModel; Composable này chỉ
+ * nhận player dùng chung và [positionFlow] đã tách riêng.
  */
 @Composable
 fun PlayerDetailSheet(
@@ -100,6 +109,10 @@ fun PlayerDetailSheet(
     commentsTotal: Int,
     commentsDisabled: Boolean,
     commentsError: Boolean,
+    commentReplies: Map<String, List<CommentItem>>,
+    replyLoading: Set<String>,
+    replyHasMore: Set<String>,
+    replyError: Set<String>,
     playbackFailed: Boolean,
     failureDetail: String?,
     favoriteIds: Set<String>,
@@ -121,10 +134,14 @@ fun PlayerDetailSheet(
     onSetSleepTimer: (Int) -> Unit,
     onLoadMoreComments: () -> Unit,
     onRetryComments: () -> Unit,
+    onLoadReplies: (String) -> Unit,
+    onRetryReplies: (String) -> Unit,
+    onToggleAutoNext: () -> Unit,
     onSelectRelatedVideo: (VideoItem) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val video = playerState.currentVideo ?: return
+    val context = LocalContext.current
     val colorScheme = MaterialTheme.colorScheme
 
     var isDescExpanded by remember(video.id) { mutableStateOf(false) }
@@ -151,6 +168,19 @@ fun PlayerDetailSheet(
     }
 
     val related = relatedVideos.filter { it.id != video.id }
+
+    // Mở đúng video/bình luận trên YouTube khi người dùng muốn đăng nhập để
+    // bình luận hoặc trả lời. Không giả lập thao tác ghi bình luận trong app.
+    val openOnYouTube: (String?) -> Unit = { commentId ->
+        val url = if (commentId.isNullOrBlank()) {
+            video.shareUrl
+        } else {
+            "${video.shareUrl}&lc=$commentId"
+        }
+        runCatching {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        }
+    }
 
     val playerContent: @Composable () -> Unit = {
         PureVideoPlayerView(
@@ -180,41 +210,46 @@ fun PlayerDetailSheet(
         )
     }
 
-    val overview: @Composable () -> Unit = {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            VideoInfoSection(
-                video = video,
-                details = videoDetails,
-                playerState = playerState,
-                large = false,
-                onToggleFavorite = { onToggleFavorite(video) },
-                onToggleWatchLater = { onToggleWatchLater(video) },
-                onToggleBackgroundPlay = onToggleBackgroundPlay,
-                onShowSleepTimer = { showSleepTimerDialog = true }
-            )
+    val infoSection: @Composable () -> Unit = {
+        VideoInfoSection(
+            video = video,
+            details = videoDetails,
+            playerState = playerState,
+            onToggleFavorite = { onToggleFavorite(video) },
+            onToggleWatchLater = { onToggleWatchLater(video) },
+            onToggleBackgroundPlay = onToggleBackgroundPlay,
+            onShowSleepTimer = { showSleepTimerDialog = true }
+        )
+    }
 
-            Spacer(modifier = Modifier.height(12.dp))
+    val descriptionSection: @Composable () -> Unit = {
+        DescriptionCard(
+            video = video,
+            details = videoDetails,
+            expanded = isDescExpanded,
+            onToggleExpanded = { isDescExpanded = !isDescExpanded }
+        )
+    }
 
-            DescriptionCard(
-                video = video,
-                details = videoDetails,
-                expanded = isDescExpanded,
-                onToggleExpanded = { isDescExpanded = !isDescExpanded }
-            )
-
-            Spacer(modifier = Modifier.height(20.dp))
-
-            CommentsSection(
-                comments = comments,
-                totalCount = commentsTotal,
-                loading = commentsLoading,
-                hasMore = commentsHasMore,
-                disabled = commentsDisabled,
-                error = commentsError,
-                onLoadMore = onLoadMoreComments,
-                onRetry = onRetryComments
-            )
-        }
+    val commentSection: @Composable () -> Unit = {
+        CommentsSection(
+            video = video,
+            comments = comments,
+            totalCount = commentsTotal,
+            loading = commentsLoading,
+            hasMore = commentsHasMore,
+            disabled = commentsDisabled,
+            error = commentsError,
+            commentReplies = commentReplies,
+            replyLoading = replyLoading,
+            replyHasMore = replyHasMore,
+            replyError = replyError,
+            onLoadMore = onLoadMoreComments,
+            onRetry = onRetryComments,
+            onLoadReplies = onLoadReplies,
+            onRetryReplies = onRetryReplies,
+            onOpenOnYouTube = openOnYouTube
+        )
     }
 
     BoxWithConstraints(
@@ -270,8 +305,17 @@ fun PlayerDetailSheet(
                             bottom = 24.dp
                         )
                     ) {
-                        item(key = "overview") {
-                            overview()
+                        item(key = "info") { infoSection() }
+                        item(key = "description") {
+                            Spacer(modifier = Modifier.height(12.dp))
+                            descriptionSection()
+                        }
+                        item(key = "comments") {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            HorizontalDivider(
+                                color = colorScheme.outlineVariant.copy(alpha = 0.6f)
+                            )
+                            commentSection()
                         }
                     }
                 }
@@ -287,16 +331,17 @@ fun PlayerDetailSheet(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight(),
-                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 20.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    contentPadding = PaddingValues(
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = 12.dp,
+                        bottom = 24.dp
+                    )
                 ) {
-                    item(key = "related_title") {
-                        Text(
-                            text = "Video tiếp theo",
-                            color = colorScheme.onSurface,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier.padding(bottom = 6.dp)
+                    item(key = "up_next_header") {
+                        UpNextHeader(
+                            isAutoNextEnabled = playerState.isAutoNextEnabled,
+                            onToggleAutoNext = onToggleAutoNext
                         )
                     }
 
@@ -312,7 +357,8 @@ fun PlayerDetailSheet(
                             onToggleWatchLater = { onToggleWatchLater(relVideo) },
                             isFavorite = favoriteIds.contains(relVideo.id),
                             isWatchLater = watchLaterIds.contains(relVideo.id),
-                            compact = true
+                            compact = true,
+                            modifier = Modifier.padding(bottom = 8.dp)
                         )
                     }
                 }
@@ -337,42 +383,55 @@ fun PlayerDetailSheet(
                         .fillMaxWidth()
                         .weight(1f)
                         .navigationBarsPadding(),
-                    contentPadding = PaddingValues(horizontal = 16.dp)
+                    contentPadding = PaddingValues(
+                        start = 12.dp,
+                        end = 12.dp,
+                        top = 8.dp,
+                        bottom = 24.dp
+                    )
                 ) {
-                    item(key = "overview") {
-                        overview()
+                    item(key = "info") { infoSection() }
+
+                    item(key = "description") {
+                        Spacer(modifier = Modifier.height(12.dp))
+                        descriptionSection()
                     }
 
-                    item(key = "related_title") {
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = "Video tiếp theo",
-                            color = colorScheme.onSurface,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier.padding(bottom = 10.dp)
-                        )
+                    if (related.isNotEmpty()) {
+                        item(key = "up_next_header") {
+                            UpNextHeader(
+                                isAutoNextEnabled = playerState.isAutoNextEnabled,
+                                onToggleAutoNext = onToggleAutoNext
+                            )
+                        }
+
+                        items(
+                            count = related.size,
+                            key = { index -> related[index].id }
+                        ) { index ->
+                            val relVideo = related[index]
+                            VideoCard(
+                                video = relVideo,
+                                onClick = { onSelectRelatedVideo(relVideo) },
+                                onToggleFavorite = { onToggleFavorite(relVideo) },
+                                onToggleWatchLater = { onToggleWatchLater(relVideo) },
+                                isFavorite = favoriteIds.contains(relVideo.id),
+                                isWatchLater = watchLaterIds.contains(relVideo.id),
+                                modifier = Modifier.padding(bottom = 16.dp)
+                            )
+                        }
                     }
 
-                    items(
-                        count = related.size,
-                        key = { index -> related[index].id }
-                    ) { index ->
-                        val relVideo = related[index]
-                        VideoCard(
-                            video = relVideo,
-                            onClick = { onSelectRelatedVideo(relVideo) },
-                            onToggleFavorite = { onToggleFavorite(relVideo) },
-                            onToggleWatchLater = { onToggleWatchLater(relVideo) },
-                            isFavorite = favoriteIds.contains(relVideo.id),
-                            isWatchLater = watchLaterIds.contains(relVideo.id),
-                            compact = true,
-                            modifier = Modifier.padding(bottom = 10.dp)
+                    item(key = "comments") {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        HorizontalDivider(
+                            color = colorScheme.outlineVariant.copy(alpha = 0.6f)
                         )
+                        commentSection()
                     }
 
                     item(key = "bottom_spacer") {
-                        Spacer(modifier = Modifier.height(28.dp))
+                        Spacer(modifier = Modifier.height(20.dp))
                     }
                 }
             }
@@ -389,7 +448,6 @@ private fun VideoInfoSection(
     video: VideoItem,
     details: VideoDetails?,
     playerState: PurePlayerState,
-    large: Boolean,
     onToggleFavorite: () -> Unit,
     onToggleWatchLater: () -> Unit,
     onToggleBackgroundPlay: () -> Unit,
@@ -421,11 +479,7 @@ private fun VideoInfoSection(
         Text(
             text = video.title,
             color = colorScheme.onSurface,
-            style = if (large) {
-                MaterialTheme.typography.headlineSmall
-            } else {
-                MaterialTheme.typography.titleLarge
-            },
+            style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Medium,
             maxLines = 3,
             overflow = TextOverflow.Ellipsis
@@ -652,7 +706,11 @@ private fun DescriptionCard(
         color = colorScheme.surfaceContainerHigh,
         shape = RoundedCornerShape(12.dp)
     ) {
-        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+        Column(
+            modifier = Modifier
+                .animateContentSize()
+                .padding(horizontal = 12.dp, vertical = 10.dp)
+        ) {
             Text(
                 text = description,
                 color = colorScheme.onSurface,
@@ -677,29 +735,88 @@ private fun DescriptionCard(
 }
 
 /* ------------------------------------------------------------------------- */
+/* Video tiếp theo                                                            */
+/* ------------------------------------------------------------------------- */
+
+@Composable
+private fun UpNextHeader(
+    isAutoNextEnabled: Boolean,
+    onToggleAutoNext: () -> Unit
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 12.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = "Video tiếp theo",
+            color = colorScheme.onSurface,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Medium
+        )
+
+        Spacer(modifier = Modifier.weight(1f))
+
+        Text(
+            text = "Tự động phát",
+            color = colorScheme.onSurfaceVariant,
+            fontSize = 11.sp
+        )
+        Spacer(modifier = Modifier.width(4.dp))
+        Switch(
+            checked = isAutoNextEnabled,
+            onCheckedChange = { onToggleAutoNext() },
+            modifier = Modifier.scale(0.78f),
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = colorScheme.onPrimary,
+                checkedTrackColor = colorScheme.primary,
+                uncheckedThumbColor = colorScheme.outline,
+                uncheckedTrackColor = colorScheme.surfaceContainerHighest,
+                uncheckedBorderColor = colorScheme.outline
+            )
+        )
+    }
+}
+
+/* ------------------------------------------------------------------------- */
 /* Bình luận thật                                                             */
 /* ------------------------------------------------------------------------- */
 
 @Composable
 private fun CommentsSection(
+    video: VideoItem,
     comments: List<CommentItem>,
     totalCount: Int,
     loading: Boolean,
     hasMore: Boolean,
     disabled: Boolean,
     error: Boolean,
+    commentReplies: Map<String, List<CommentItem>>,
+    replyLoading: Set<String>,
+    replyHasMore: Set<String>,
+    replyError: Set<String>,
     onLoadMore: () -> Unit,
-    onRetry: () -> Unit
+    onRetry: () -> Unit,
+    onLoadReplies: (String) -> Unit,
+    onRetryReplies: (String) -> Unit,
+    onOpenOnYouTube: (String?) -> Unit
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val count = if (totalCount > 0) totalCount else comments.size
 
     Column(modifier = Modifier.fillMaxWidth()) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 14.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Text(
                 text = "Bình luận",
                 color = colorScheme.onSurface,
-                style = MaterialTheme.typography.titleMedium,
+                fontSize = 16.sp,
                 fontWeight = FontWeight.Medium
             )
             if (count > 0) {
@@ -707,47 +824,54 @@ private fun CommentsSection(
                 Text(
                     text = formatCompactCount(count.toLong()),
                     color = colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyMedium
+                    fontSize = 14.sp
                 )
             }
         }
 
-        Spacer(modifier = Modifier.height(14.dp))
+        if (!disabled) {
+            CommentComposer(onClick = { onOpenOnYouTube(null) })
+            Spacer(modifier = Modifier.height(6.dp))
+        }
 
         when {
             disabled -> CommentsNote("Bình luận đã bị tắt cho video này.")
-            loading && comments.isEmpty() -> CommentsLoading("Đang tải bình luận…")
+            loading && comments.isEmpty() -> CommentSkeleton()
             error && comments.isEmpty() -> CommentsError(onRetry)
             comments.isEmpty() -> CommentsNote("Chưa có bình luận nào.")
             else -> {
                 comments.forEach { comment ->
-                    CommentRow(comment)
-                    Spacer(modifier = Modifier.height(16.dp))
+                    CommentRow(
+                        comment = comment,
+                        replies = commentReplies[comment.id],
+                        repliesLoading = comment.id in replyLoading,
+                        repliesHasMore = comment.id in replyHasMore,
+                        repliesError = comment.id in replyError,
+                        onLoadReplies = { onLoadReplies(comment.id) },
+                        onRetryReplies = { onRetryReplies(comment.id) },
+                        onOpenOnYouTube = onOpenOnYouTube
+                    )
                 }
 
                 when {
                     loading -> CommentsLoading("Đang tải thêm bình luận…")
                     error -> CommentsError(onRetry, compact = true)
                     hasMore -> Box(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Surface(
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .clickable(onClick = onLoadMore),
-                            color = colorScheme.surfaceContainerHigh,
-                            shape = CircleShape
-                        ) {
+                        TextButton(onClick = onLoadMore) {
+                            Icon(
+                                imageVector = Icons.Filled.KeyboardArrowDown,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
                             Text(
                                 text = "Xem thêm bình luận",
-                                color = colorScheme.onSurface,
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Medium,
-                                modifier = Modifier.padding(
-                                    horizontal = 18.dp,
-                                    vertical = 10.dp
-                                )
+                                fontWeight = FontWeight.Medium
                             )
                         }
                     }
@@ -758,29 +882,82 @@ private fun CommentsSection(
 }
 
 @Composable
-private fun CommentRow(comment: CommentItem) {
+private fun CommentComposer(onClick: () -> Unit) {
+    val colorScheme = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = Icons.Filled.AccountCircle,
+            contentDescription = null,
+            tint = colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(40.dp)
+        )
+
+        Spacer(modifier = Modifier.width(12.dp))
+
+        Surface(
+            modifier = Modifier
+                .weight(1f)
+                .clip(RoundedCornerShape(20.dp))
+                .clickable(onClick = onClick),
+            color = colorScheme.surfaceContainerHigh,
+            shape = RoundedCornerShape(20.dp)
+        ) {
+            Text(
+                text = "Thêm bình luận trên YouTube",
+                color = colorScheme.onSurfaceVariant,
+                fontSize = 13.sp,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 11.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun CommentRow(
+    comment: CommentItem,
+    replies: List<CommentItem>?,
+    repliesLoading: Boolean,
+    repliesHasMore: Boolean,
+    repliesError: Boolean,
+    onLoadReplies: () -> Unit,
+    onRetryReplies: () -> Unit,
+    onOpenOnYouTube: (String?) -> Unit
+) {
     val colorScheme = MaterialTheme.colorScheme
     val likeLabel = comment.likeText.ifBlank {
         formatCompactCount(comment.likeCount.toLong())
     }
 
-    Row(modifier = Modifier.fillMaxWidth()) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 10.dp),
+        verticalAlignment = Alignment.Top
+    ) {
         ChannelAvatar(
             name = comment.author,
-            size = 32.dp,
+            size = 40.dp,
             avatarUrl = comment.avatarUrl
         )
 
-        Spacer(modifier = Modifier.width(10.dp))
+        Spacer(modifier = Modifier.width(12.dp))
 
         Column(modifier = Modifier.weight(1f)) {
             if (comment.isPinned) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(bottom = 3.dp)
+                ) {
                     Icon(
                         imageVector = Icons.Filled.PushPin,
                         contentDescription = null,
                         tint = colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(12.dp)
+                        modifier = Modifier.size(13.dp)
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
@@ -790,18 +967,19 @@ private fun CommentRow(comment: CommentItem) {
                         fontWeight = FontWeight.Medium
                     )
                 }
-                Spacer(modifier = Modifier.height(2.dp))
             }
 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = comment.author,
                     color = colorScheme.onSurface,
-                    fontSize = 12.sp,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
                 )
+
                 if (comment.isVerified) {
                     Spacer(modifier = Modifier.width(4.dp))
                     Icon(
@@ -811,6 +989,7 @@ private fun CommentRow(comment: CommentItem) {
                         modifier = Modifier.size(13.dp)
                     )
                 }
+
                 if (comment.isChannelOwner) {
                     Spacer(modifier = Modifier.width(6.dp))
                     Surface(
@@ -825,14 +1004,16 @@ private fun CommentRow(comment: CommentItem) {
                         )
                     }
                 }
-            }
 
-            if (comment.publishedTime.isNotBlank()) {
-                Text(
-                    text = comment.publishedTime,
-                    color = colorScheme.onSurfaceVariant,
-                    fontSize = 11.sp
-                )
+                if (comment.publishedTime.isNotBlank()) {
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = comment.publishedTime,
+                        color = colorScheme.onSurfaceVariant,
+                        fontSize = 11.sp,
+                        maxLines = 1
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(5.dp))
@@ -840,20 +1021,20 @@ private fun CommentRow(comment: CommentItem) {
             Text(
                 text = comment.text,
                 color = colorScheme.onSurface,
-                fontSize = 13.sp,
-                lineHeight = 19.sp
+                fontSize = 14.sp,
+                lineHeight = 20.sp
             )
 
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
             Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Outlined.ThumbUpOffAlt,
+                    contentDescription = "Thích bình luận",
+                    tint = colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(16.dp)
+                )
                 if (likeLabel.isNotBlank()) {
-                    Icon(
-                        imageVector = Icons.Outlined.ThumbUpOffAlt,
-                        contentDescription = null,
-                        tint = colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(14.dp)
-                    )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
                         text = likeLabel,
@@ -862,23 +1043,307 @@ private fun CommentRow(comment: CommentItem) {
                     )
                 }
 
-                if (comment.replyCount > 0) {
-                    if (likeLabel.isNotBlank()) Spacer(modifier = Modifier.width(16.dp))
-                    Text(
-                        text = "${comment.replyCount} phản hồi",
-                        color = colorScheme.onSurfaceVariant,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium
-                    )
-                }
+                Spacer(modifier = Modifier.width(18.dp))
+
+                Icon(
+                    imageVector = Icons.Outlined.ThumbDownOffAlt,
+                    contentDescription = "Không thích bình luận",
+                    tint = colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(16.dp)
+                )
+
+                Spacer(modifier = Modifier.width(18.dp))
+
+                Text(
+                    text = "Phản hồi",
+                    color = colorScheme.onSurfaceVariant,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(4.dp))
+                        .clickable { onOpenOnYouTube(comment.id) }
+                )
 
                 if (comment.isHeartedByUploader) {
-                    Spacer(modifier = Modifier.width(10.dp))
+                    Spacer(modifier = Modifier.width(12.dp))
                     Icon(
                         imageVector = Icons.Filled.Favorite,
                         contentDescription = "Tác giả đã thích",
                         tint = YouTubeRed,
+                        modifier = Modifier.size(13.dp)
+                    )
+                }
+            }
+
+            if (comment.replyCount > 0 || comment.hasReplies || replies != null) {
+                RepliesSection(
+                    replyCount = comment.replyCount,
+                    replies = replies,
+                    loading = repliesLoading,
+                    hasMore = repliesHasMore,
+                    error = repliesError,
+                    onLoadReplies = onLoadReplies,
+                    onRetryReplies = onRetryReplies,
+                    onOpenOnYouTube = onOpenOnYouTube
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RepliesSection(
+    replyCount: Int,
+    replies: List<CommentItem>?,
+    loading: Boolean,
+    hasMore: Boolean,
+    error: Boolean,
+    onLoadReplies: () -> Unit,
+    onRetryReplies: () -> Unit,
+    onOpenOnYouTube: (String?) -> Unit
+) {
+    val colorScheme = MaterialTheme.colorScheme
+
+    Column(modifier = Modifier.padding(top = 6.dp)) {
+        when {
+            replies == null && loading -> CommentsLoading("Đang tải phản hồi…")
+            replies == null && error -> TextButton(
+                onClick = onRetryReplies,
+                contentPadding = PaddingValues(horizontal = 0.dp, vertical = 2.dp)
+            ) {
+                Text(
+                    text = "Không tải được phản hồi. Thử lại",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium
+                )
+            }
+            replies == null -> Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(4.dp))
+                    .clickable(onClick = onLoadReplies)
+                    .padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.KeyboardArrowDown,
+                    contentDescription = null,
+                    tint = colorScheme.primary,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(
+                    text = if (replyCount > 0) {
+                        "Xem $replyCount câu trả lời"
+                    } else {
+                        "Xem câu trả lời"
+                    },
+                    color = colorScheme.primary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium
+                )
+            }
+            else -> {
+                replies.forEach { reply ->
+                    ReplyRow(
+                        reply = reply,
+                        onOpenOnYouTube = onOpenOnYouTube
+                    )
+                }
+
+                when {
+                    loading -> CommentsLoading("Đang tải thêm phản hồi…")
+                    error -> TextButton(
+                        onClick = onRetryReplies,
+                        contentPadding = PaddingValues(horizontal = 0.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = "Không tải được phản hồi. Thử lại",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                    hasMore -> TextButton(
+                        onClick = onLoadReplies,
+                        contentPadding = PaddingValues(horizontal = 0.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = "Xem thêm phản hồi",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReplyRow(
+    reply: CommentItem,
+    onOpenOnYouTube: (String?) -> Unit
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val likeLabel = reply.likeText.ifBlank {
+        formatCompactCount(reply.likeCount.toLong())
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.Top
+    ) {
+        ChannelAvatar(
+            name = reply.author,
+            size = 24.dp,
+            avatarUrl = reply.avatarUrl
+        )
+
+        Spacer(modifier = Modifier.width(8.dp))
+
+        Column(modifier = Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = reply.author,
+                    color = colorScheme.onSurface,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                if (reply.isVerified) {
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Icon(
+                        imageVector = Icons.Filled.Verified,
+                        contentDescription = "Đã xác minh",
+                        tint = colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(12.dp)
+                    )
+                }
+                if (reply.isChannelOwner) {
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Surface(
+                        color = colorScheme.surfaceContainerHighest,
+                        shape = RoundedCornerShape(4.dp)
+                    ) {
+                        Text(
+                            text = "Tác giả",
+                            color = colorScheme.onSurfaceVariant,
+                            fontSize = 9.sp,
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                        )
+                    }
+                }
+                if (reply.publishedTime.isNotBlank()) {
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = reply.publishedTime,
+                        color = colorScheme.onSurfaceVariant,
+                        fontSize = 10.sp,
+                        maxLines = 1
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(4.dp))
+
+            Text(
+                text = reply.text,
+                color = colorScheme.onSurface,
+                fontSize = 13.sp,
+                lineHeight = 19.sp
+            )
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Outlined.ThumbUpOffAlt,
+                    contentDescription = "Thích phản hồi",
+                    tint = colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(14.dp)
+                )
+                if (likeLabel.isNotBlank()) {
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = likeLabel,
+                        color = colorScheme.onSurfaceVariant,
+                        fontSize = 10.sp
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(16.dp))
+
+                Icon(
+                    imageVector = Icons.Outlined.ThumbDownOffAlt,
+                    contentDescription = "Không thích phản hồi",
+                    tint = colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(14.dp)
+                )
+
+                Spacer(modifier = Modifier.width(16.dp))
+
+                Text(
+                    text = "Phản hồi",
+                    color = colorScheme.onSurfaceVariant,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(4.dp))
+                        .clickable { onOpenOnYouTube(reply.id) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CommentSkeleton() {
+    val colorScheme = MaterialTheme.colorScheme
+    val placeholder = colorScheme.surfaceContainerHigh
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        repeat(3) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 12.dp),
+                verticalAlignment = Alignment.Top
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(placeholder)
+                )
+
+                Spacer(modifier = Modifier.width(12.dp))
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Box(
+                        modifier = Modifier
+                            .width(120.dp)
+                            .height(11.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(placeholder)
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(0.92f)
+                            .height(10.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(placeholder)
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(0.68f)
+                            .height(10.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(placeholder)
                     )
                 }
             }
@@ -891,12 +1356,12 @@ private fun CommentsLoading(text: String) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 16.dp),
+            .padding(vertical = 12.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {
         CircularProgressIndicator(
-            modifier = Modifier.size(18.dp),
+            modifier = Modifier.size(16.dp),
             strokeWidth = 2.dp
         )
         Spacer(modifier = Modifier.width(10.dp))
@@ -914,7 +1379,7 @@ private fun CommentsNote(text: String) {
         text = text,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         fontSize = 13.sp,
-        modifier = Modifier.padding(vertical = 8.dp)
+        modifier = Modifier.padding(vertical = 10.dp)
     )
 }
 

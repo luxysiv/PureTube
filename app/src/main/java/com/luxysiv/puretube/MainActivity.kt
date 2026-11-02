@@ -92,6 +92,10 @@ class MainActivity : ComponentActivity() {
                 val commentsTotal by viewModel.commentsTotal.collectAsStateWithLifecycle()
                 val commentsDisabled by viewModel.commentsDisabled.collectAsStateWithLifecycle()
                 val commentsError by viewModel.commentsError.collectAsStateWithLifecycle()
+                val commentReplies by viewModel.commentReplies.collectAsStateWithLifecycle()
+                val replyLoading by viewModel.replyLoading.collectAsStateWithLifecycle()
+                val replyHasMore by viewModel.replyHasMore.collectAsStateWithLifecycle()
+                val replyError by viewModel.replyError.collectAsStateWithLifecycle()
                 val trendingVideos by viewModel.trendingVideos.collectAsStateWithLifecycle()
                 val selectedCategory by viewModel.selectedCategory.collectAsStateWithLifecycle()
                 val isLoadingFeed by viewModel.isLoadingFeed.collectAsStateWithLifecycle()
@@ -304,8 +308,15 @@ class MainActivity : ComponentActivity() {
                             commentsTotal = commentsTotal,
                             commentsDisabled = commentsDisabled,
                             commentsError = commentsError,
+                            commentReplies = commentReplies,
+                            replyLoading = replyLoading,
+                            replyHasMore = replyHasMore,
+                            replyError = replyError,
                             onLoadMoreComments = viewModel::loadMoreComments,
                             onRetryComments = viewModel::retryComments,
+                            onLoadReplies = viewModel::loadReplies,
+                            onRetryReplies = viewModel::retryReplies,
+                            onToggleAutoNext = viewModel::toggleAutoNext,
                             playbackPlan = playbackPlan,
                             playbackFailed = playbackFailed,
                             failureDetail = playbackFailureDetail,
