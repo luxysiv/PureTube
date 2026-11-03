@@ -90,9 +90,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -113,6 +113,7 @@ import com.luxysiv.puretube.ui.components.MixCover
 import com.luxysiv.puretube.ui.components.VideoCard
 import com.luxysiv.puretube.ui.components.mixDisplayTitle
 import com.luxysiv.puretube.ui.theme.YouTubeRed
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -339,8 +340,13 @@ fun PlayerDetailSheet(
                             }
                         ) { value, _ -> swipeOffsetPx = value }
                         if (minimize) {
-                            swipeOffsetPx = 0f
+                            // Nội dung đã trượt hẳn xuống dưới; để
+                            // AnimatedVisibility chạy nốt hiệu ứng thoát rồi
+                            // mới trả offset về 0 (scope tự huỷ nếu màn hình
+                            // bị remove, tránh nháy lại ở đỉnh).
                             onMinimize()
+                            delay(260)
+                            swipeOffsetPx = 0f
                         }
                     }
                 }
