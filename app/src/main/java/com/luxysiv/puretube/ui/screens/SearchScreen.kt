@@ -117,6 +117,7 @@ fun SearchScreen(
     favoriteIds: Set<String> = emptySet(),
     watchLaterIds: Set<String> = emptySet(),
     watchedIds: Set<String> = emptySet(),
+    watchProgress: Map<String, Float> = emptyMap(),
     autoFocus: Boolean = true,
     onBack: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -481,6 +482,7 @@ fun SearchScreen(
                             isWatchLater = watchLaterIds.contains(video.id),
                             compact = true,
                             showSnippet = true,
+                            progressFraction = watchProgress[video.id] ?: 0f,
                             modifier = Modifier.animateItem()
                         )
                     }

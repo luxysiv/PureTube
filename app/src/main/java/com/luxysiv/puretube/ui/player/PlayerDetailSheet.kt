@@ -146,6 +146,7 @@ fun PlayerDetailSheet(
     failureDetail: String?,
     favoriteIds: Set<String>,
     watchLaterIds: Set<String>,
+    watchProgress: Map<String, Float> = emptyMap(),
     onTogglePlayPause: () -> Unit,
     onSeekTo: (Float) -> Unit,
     onForward10: () -> Unit,
@@ -392,6 +393,7 @@ fun PlayerDetailSheet(
                         isAutoNextEnabled = playerState.isAutoNextEnabled,
                         favoriteIds = favoriteIds,
                         watchLaterIds = watchLaterIds,
+                        watchProgress = watchProgress,
                         onToggleAutoNext = onToggleAutoNext,
                         onSelectVideo = onSelectRelatedVideo,
                         onToggleFavorite = onToggleFavorite,
@@ -571,6 +573,7 @@ fun PlayerDetailSheet(
                                 isAutoNextEnabled = playerState.isAutoNextEnabled,
                                 favoriteIds = favoriteIds,
                                 watchLaterIds = watchLaterIds,
+                                watchProgress = watchProgress,
                                 onToggleAutoNext = onToggleAutoNext,
                                 onSelectVideo = onSelectRelatedVideo,
                                 onToggleFavorite = onToggleFavorite,
@@ -1388,6 +1391,7 @@ private fun LazyListScope.upNextSection(
     isAutoNextEnabled: Boolean,
     favoriteIds: Set<String>,
     watchLaterIds: Set<String>,
+    watchProgress: Map<String, Float>,
     onToggleAutoNext: () -> Unit,
     onSelectVideo: (VideoItem) -> Unit,
     onToggleFavorite: (VideoItem) -> Unit,
@@ -1459,6 +1463,7 @@ private fun LazyListScope.upNextSection(
                 isFavorite = favoriteIds.contains(relVideo.id),
                 isWatchLater = watchLaterIds.contains(relVideo.id),
                 compact = true,
+                progressFraction = watchProgress[relVideo.id] ?: 0f,
                 modifier = Modifier
                     .animateItem()
                     .padding(horizontal = 16.dp)

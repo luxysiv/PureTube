@@ -57,6 +57,7 @@ fun SubscriptionsScreen(
     videos: List<VideoItem>,
     favoriteIds: Set<String>,
     watchLaterIds: Set<String>,
+    watchProgress: Map<String, Float> = emptyMap(),
     onVideoClick: (VideoItem) -> Unit,
     onToggleFavorite: (VideoItem) -> Unit,
     onToggleWatchLater: (VideoItem) -> Unit,
@@ -177,6 +178,7 @@ fun SubscriptionsScreen(
                     onToggleWatchLater = { onToggleWatchLater(video) },
                     isFavorite = favoriteIds.contains(video.id),
                     isWatchLater = watchLaterIds.contains(video.id),
+                    progressFraction = watchProgress[video.id] ?: 0f,
                     modifier = Modifier.animateItem()
                 )
             }

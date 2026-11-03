@@ -54,8 +54,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.luxysiv.puretube.data.database.VideoEntity
 import com.luxysiv.puretube.data.model.VideoItem
-import com.luxysiv.puretube.data.model.parseDurationSeconds
 import com.luxysiv.puretube.ui.components.VideoCard
+import com.luxysiv.puretube.ui.components.watchProgressFraction
 import com.luxysiv.puretube.ui.components.YouTubeChip
 import com.luxysiv.puretube.ui.theme.YouTubeRed
 import java.text.SimpleDateFormat
@@ -312,12 +312,7 @@ fun LibraryScreen(
                     ) { index ->
                         val entity = entities[index]
                         val videoItem = entity.toVideoItem()
-                        val duration = parseDurationSeconds(entity.duration)
-                        val progress = if (duration > 0) {
-                            (entity.watchProgressSeconds.toFloat() / duration).coerceIn(0f, 1f)
-                        } else {
-                            0f
-                        }
+                        val progress = watchProgressFraction(entity)
 
                         VideoCard(
                             video = videoItem,
@@ -332,7 +327,7 @@ fun LibraryScreen(
                             } else {
                                 null
                             },
-                            progressFraction = if (selectedTabIndex == 0) progress else 0f,
+                            progressFraction = progress,
                             modifier = Modifier
                                 .animateItem()
                                 .padding(horizontal = 16.dp)

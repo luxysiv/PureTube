@@ -44,6 +44,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.luxysiv.puretube.ui.AppTab
 import com.luxysiv.puretube.ui.MainViewModel
 import com.luxysiv.puretube.ui.components.PureTubeScaffold
+import com.luxysiv.puretube.ui.components.watchProgressMap
 import com.luxysiv.puretube.ui.player.PlayerDetailSheet
 import com.luxysiv.puretube.ui.screens.HomeScreen
 import com.luxysiv.puretube.ui.screens.LibraryScreen
@@ -121,6 +122,7 @@ class MainActivity : ComponentActivity() {
 
                 val favorites by viewModel.favorites.collectAsStateWithLifecycle(initialValue = emptyList())
                 val history by viewModel.history.collectAsStateWithLifecycle(initialValue = emptyList())
+                val watchProgress = remember(history) { watchProgressMap(history) }
                 val watchLater by viewModel.watchLater.collectAsStateWithLifecycle(initialValue = emptyList())
                 val favoriteIds by viewModel.favoriteIds.collectAsStateWithLifecycle(
                     initialValue = emptySet()
@@ -222,6 +224,7 @@ class MainActivity : ComponentActivity() {
                                         isOnline = isFeedOnline,
                                         favoriteIds = favoriteIds,
                                         watchLaterIds = watchLaterIds,
+                                        watchProgress = watchProgress,
                                         homeMixes = homeMixes,
                                         homeSuggestions = homeSuggestions,
                                         onSelectCategory = viewModel::selectCategory,
@@ -244,6 +247,7 @@ class MainActivity : ComponentActivity() {
                                         videos = subscriptionVideos,
                                         favoriteIds = favoriteIds,
                                         watchLaterIds = watchLaterIds,
+                                        watchProgress = watchProgress,
                                         onVideoClick = { video ->
                                             viewModel.playVideo(video)
                                             isPlayerExpanded = true
@@ -266,6 +270,7 @@ class MainActivity : ComponentActivity() {
                                         favoriteIds = favoriteIds,
                                         watchLaterIds = watchLaterIds,
                                         watchedIds = watchedIds,
+                                        watchProgress = watchProgress,
                                         onQueryChange = viewModel::onSearchQueryChange,
                                         onSearchSubmit = viewModel::performSearch,
                                         onClearRecentSearches = viewModel::clearSearchHistory,
@@ -374,6 +379,7 @@ class MainActivity : ComponentActivity() {
                             failureDetail = playbackFailureDetail,
                             favoriteIds = favoriteIds,
                             watchLaterIds = watchLaterIds,
+                            watchProgress = watchProgress,
                             onTogglePlayPause = viewModel::togglePlayPause,
                             onSeekTo = viewModel::seekTo,
                             onForward10 = viewModel::forward10Seconds,

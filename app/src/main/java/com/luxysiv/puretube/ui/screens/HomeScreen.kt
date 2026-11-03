@@ -95,6 +95,7 @@ fun HomeScreen(
     isOnline: Boolean = true,
     favoriteIds: Set<String> = emptySet(),
     watchLaterIds: Set<String> = emptySet(),
+    watchProgress: Map<String, Float> = emptyMap(),
     homeMixes: List<HomeMix> = emptyList(),
     homeSuggestions: List<VideoItem> = emptyList(),
     onHomeMixClick: (HomeMix) -> Unit = {},
@@ -109,7 +110,6 @@ fun HomeScreen(
     // YouTube dùng lề 16dp cho thumbnail trên điện thoại.
     val horizontalPadding = if (isCompact) 16.dp else 24.dp
 
-    val historyById = remember(history) { history.associateBy { it.videoId } }
     val continueWatching = remember(history) {
         history
             .filter { entity ->
@@ -131,12 +131,7 @@ fun HomeScreen(
     val continueCardWidth = if (isCompact) 236.dp else 300.dp
     val mixCardWidth = if (isCompact) 264.dp else 320.dp
 
-    fun progressFor(video: VideoItem): Float {
-        val entity = historyById[video.id] ?: return 0f
-        val total = parseDurationSeconds(entity.duration)
-        if (total <= 0) return 0f
-        return (entity.watchProgressSeconds.toFloat() / total).coerceIn(0f, 1f)
-    }
+    fun progressFor(video: VideoItem): Float = watchProgress[video.id] ?: 0f
 
     Column(
         modifier = modifier
