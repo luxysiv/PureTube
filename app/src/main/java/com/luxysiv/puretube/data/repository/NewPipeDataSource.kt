@@ -372,6 +372,37 @@ object NewPipeDataSource {
     }
 
     /**
+     * Lấy mix của [videoId] cho trang chủ.
+     *
+     * Khác với [mixPlaylistBlocking], hàm này KHÔNG ghi vào [mixSession] hay
+     * [requestedMixId]: việc tải gợi ý ở trang chủ không được phép thay đổi mix
+     * mà trình phát đang dùng cho nút Next/Previous.
+     */
+    fun homeMixBlocking(videoId: String): MixPlaylist? {
+        if (videoId.isBlank()) return null
+        val mixId = "RD$videoId"
+        return try {
+            ensureInit()
+            val url = "https://www.youtube.com/watch?v=$videoId&list=$mixId"
+            val info = PlaylistInfo.getInfo(ServiceList.YouTube, url)
+            val videos = info.relatedItems
+                .orEmpty()
+                .filterIsInstance<StreamInfoItem>()
+                .mapNotNull { it.toVideoItem() }
+                .distinctBy { it.id }
+            if (videos.isEmpty()) return null
+            MixPlaylist(
+                id = mixId,
+                title = info.name.orEmpty(),
+                videos = videos,
+                hasMore = info.nextPage != null
+            )
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /**
      * Tải trang kế tiếp của mix [mixId] (YouTube trả thêm tối đa 25 video).
      * Trả về null nếu phiên mix đã bị thay bởi video khác hoặc mạng lỗi.
      */

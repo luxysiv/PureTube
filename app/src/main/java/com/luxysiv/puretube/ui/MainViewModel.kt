@@ -11,6 +11,7 @@ import com.luxysiv.puretube.data.local.AppSettings
 import com.luxysiv.puretube.data.local.SearchHistoryStore
 import com.luxysiv.puretube.data.local.SettingsStore
 import com.luxysiv.puretube.data.model.CommentItem
+import com.luxysiv.puretube.data.model.HomeMix
 import com.luxysiv.puretube.data.model.MixPlaylist
 import com.luxysiv.puretube.data.model.PlaybackPlan
 import com.luxysiv.puretube.data.model.VideoCategory
@@ -35,6 +36,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
@@ -52,6 +54,12 @@ enum class AppTab {
 private const val SPONSOR_ENTER_TOLERANCE_MS = 2_000L
 
 private const val TAG = "PureTube"
+
+/** Số video gần nhất trong lịch sử dùng để tạo mix cho trang chủ. */
+private const val HOME_MIX_SEED_COUNT = 2
+
+/** Số video gợi ý tối đa hiển thị ở trang chủ. */
+private const val HOME_SUGGESTION_COUNT = 12
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -171,6 +179,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _mixPlaylist = MutableStateFlow<MixPlaylist?>(null)
     val mixPlaylist: StateFlow<MixPlaylist?> = _mixPlaylist.asStateFlow()
 
+    /**
+     * Mix của những video vừa xem, dùng cho kệ "Danh sách kết hợp" ở trang chủ.
+     *
+     * Tách hẳn khỏi [mixPlaylist]: tải gợi ý trang chủ không được thay đổi mix
+     * mà trình phát đang dùng cho nút Next/Previous.
+     */
+    private val _homeMixes = MutableStateFlow<List<HomeMix>>(emptyList())
+    val homeMixes: StateFlow<List<HomeMix>> = _homeMixes.asStateFlow()
+
+    /** Video gợi ý lấy từ các mix của lịch sử, đã bỏ video đã xem và trùng nhau. */
+    private val _homeSuggestions = MutableStateFlow<List<VideoItem>>(emptyList())
+    val homeSuggestions: StateFlow<List<VideoItem>> = _homeSuggestions.asStateFlow()
+
     /** Mô tả đầy đủ + lượt xem/thích/avatar kênh thật của video đang xem. */
     private val _videoDetails = MutableStateFlow<VideoDetails?>(null)
     val videoDetails: StateFlow<VideoDetails?> = _videoDetails.asStateFlow()
@@ -220,6 +241,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // Job tải mix của video đang phát + job tải thêm trang mix khi hết danh sách
     private var mixJob: Job? = null
     private var mixMoreJob: Job? = null
+
+    // Job tải mix cho kệ gợi ý ở trang chủ + danh sách video gốc đang dùng
+    private var homeMixesJob: Job? = null
+    private var homeMixSeedIds: List<String> = emptyList()
 
     // Sleep timer job
     private var sleepTimerJob: Job? = null
@@ -317,6 +342,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         loadTrendingFeed(VideoCategory.ALL)
+        observeHomePersonalization()
     }
 
     fun selectTab(tab: AppTab) {
@@ -330,6 +356,90 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun refreshFeed() {
         loadTrendingFeed(_selectedCategory.value, forceRefresh = true)
+        // Làm mới cả phần cá nhân hoá: mix và gợi ý dựa trên lịch sử hiện tại.
+        viewModelScope.launch {
+            val entries = runCatching { videoDao.getHistory().first() }
+                .getOrDefault(emptyList())
+            val seeds = entries.take(HOME_MIX_SEED_COUNT)
+            homeMixSeedIds = seeds.map { it.videoId }
+            loadHomeMixes(seeds)
+        }
+    }
+
+    /**
+     * Theo dõi lịch sử xem để dựng trang chủ giống YouTube: kệ "Xem tiếp",
+     * "Danh sách kết hợp" từ video vừa xem và các video gợi ý lấy từ mix đó.
+     *
+     * Ticker ghi tiến độ mỗi 5 giây nên flow lịch sử phát lại rất thường
+     * xuyên; chỉ khi danh sách video gốc đổi mới tải lại mix.
+     */
+    private fun observeHomePersonalization() {
+        viewModelScope.launch {
+            videoDao.getHistory().collect { entries ->
+                val seeds = entries.take(HOME_MIX_SEED_COUNT)
+                val seedIds = seeds.map { it.videoId }
+                if (seedIds == homeMixSeedIds) return@collect
+                homeMixSeedIds = seedIds
+                loadHomeMixes(seeds)
+            }
+        }
+    }
+
+    private fun loadHomeMixes(seeds: List<VideoEntity>) {
+        homeMixesJob?.cancel()
+        if (seeds.isEmpty()) {
+            _homeMixes.value = emptyList()
+            _homeSuggestions.value = emptyList()
+            return
+        }
+        val seedIds = seeds.map { it.videoId }
+        homeMixesJob = viewModelScope.launch {
+            val mixes = seeds.mapNotNull { entry ->
+                val playlist = YouTubeDataRepository.getHomeMix(entry.videoId)
+                    ?: return@mapNotNull null
+                HomeMix(seed = entry.toVideoItem(), playlist = playlist)
+            }
+            // Lịch sử có thể đã đổi trong lúc mạng trả kết quả.
+            if (homeMixSeedIds != seedIds) return@launch
+            // Mạng lỗi tạm thời: giữ kệ cũ thay vì làm trang chủ nhấp nháy.
+            if (mixes.isEmpty()) return@launch
+            _homeMixes.value = mixes
+            _homeSuggestions.value = buildHomeSuggestions(mixes)
+        }
+    }
+
+    /** Ghép video của các mix thành dải gợi ý, bỏ video đã xem và video trùng. */
+    private suspend fun buildHomeSuggestions(mixes: List<HomeMix>): List<VideoItem> {
+        if (mixes.isEmpty()) return emptyList()
+        val watched = runCatching { videoDao.getWatchedVideoIds() }
+            .getOrDefault(emptyList())
+            .toSet()
+        val excluded = watched + mixes.map { it.seed.id }
+        val lists = mixes.map { homeMix ->
+            homeMix.playlist.videos.filter { it.id !in excluded }
+        }
+
+        val suggestions = ArrayList<VideoItem>(HOME_SUGGESTION_COUNT)
+        var index = 0
+        while (suggestions.size < HOME_SUGGESTION_COUNT) {
+            var added = false
+            for (list in lists) {
+                val video = list.getOrNull(index) ?: continue
+                added = true
+                if (suggestions.none { it.id == video.id }) {
+                    suggestions += video
+                    if (suggestions.size == HOME_SUGGESTION_COUNT) break
+                }
+            }
+            if (!added) break
+            index++
+        }
+        return suggestions
+    }
+
+    /** Chạm thẻ mix ở trang chủ: phát video đầu tiên của mix đó. */
+    fun playHomeMix(mix: HomeMix) {
+        playVideo(mix.playlist.videos.firstOrNull() ?: mix.seed)
     }
 
     /**
@@ -1198,6 +1308,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         tickerJob?.cancel()
         playbackResolveJob?.cancel()
         commentsJob?.cancel()
+        homeMixesJob?.cancel()
         replyJobs.values.forEach { it.cancel() }
         replyJobs.clear()
         searchJob?.cancel()

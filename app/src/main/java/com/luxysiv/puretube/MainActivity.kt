@@ -104,6 +104,8 @@ class MainActivity : ComponentActivity() {
                 val replyHasMore by viewModel.replyHasMore.collectAsStateWithLifecycle()
                 val replyError by viewModel.replyError.collectAsStateWithLifecycle()
                 val trendingVideos by viewModel.trendingVideos.collectAsStateWithLifecycle()
+                val homeMixes by viewModel.homeMixes.collectAsStateWithLifecycle()
+                val homeSuggestions by viewModel.homeSuggestions.collectAsStateWithLifecycle()
                 val selectedCategory by viewModel.selectedCategory.collectAsStateWithLifecycle()
                 val isLoadingFeed by viewModel.isLoadingFeed.collectAsStateWithLifecycle()
                 val isFeedOnline by viewModel.isFeedOnline.collectAsStateWithLifecycle()
@@ -220,9 +222,15 @@ class MainActivity : ComponentActivity() {
                                         isOnline = isFeedOnline,
                                         favoriteIds = favoriteIds,
                                         watchLaterIds = watchLaterIds,
+                                        homeMixes = homeMixes,
+                                        homeSuggestions = homeSuggestions,
                                         onSelectCategory = viewModel::selectCategory,
                                         onVideoClick = { video ->
                                             viewModel.playVideo(video)
+                                            isPlayerExpanded = true
+                                        },
+                                        onHomeMixClick = { mix ->
+                                            viewModel.playHomeMix(mix)
                                             isPlayerExpanded = true
                                         },
                                         onSearchClick = { viewModel.selectTab(AppTab.SEARCH) },

@@ -49,7 +49,6 @@ import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.ThumbUp
@@ -102,7 +101,9 @@ import com.luxysiv.puretube.data.model.formatCompactCount
 import com.luxysiv.puretube.player.PlaybackPosition
 import com.luxysiv.puretube.player.PurePlayerState
 import com.luxysiv.puretube.ui.components.ChannelAvatar
+import com.luxysiv.puretube.ui.components.MixCover
 import com.luxysiv.puretube.ui.components.VideoCard
+import com.luxysiv.puretube.ui.components.mixDisplayTitle
 import com.luxysiv.puretube.ui.theme.YouTubeRed
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -1547,7 +1548,7 @@ private fun MixHeaderCard(
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = mixHeaderTitle(mix.title, video.title),
+                    text = mixDisplayTitle(mix.title, video.title),
                     color = colorScheme.onSurface,
                     fontSize = 14.sp,
                     lineHeight = 19.sp,
@@ -1565,116 +1566,6 @@ private fun MixHeaderCard(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-        }
-    }
-}
-
-private fun mixHeaderTitle(rawTitle: String, videoTitle: String): String {
-    val raw = rawTitle.trim().ifBlank { videoTitle.trim() }
-    val prefixes = listOf(
-        "Danh sách kết hợp – ",
-        "Danh sách kết hợp - ",
-        "Mix – ",
-        "Mix - "
-    )
-    val base = prefixes
-        .firstOrNull { raw.startsWith(it, ignoreCase = true) }
-        ?.let { raw.substring(it.length).trim() }
-        ?: raw
-
-    return when {
-        base.isBlank() -> "Danh sách kết hợp"
-        base.startsWith("Danh sách kết hợp", ignoreCase = true) -> base
-        else -> "Danh sách kết hợp – $base"
-    }
-}
-
-/** Bìa mix 2x2 giống ảnh ghép playlist của YouTube. */
-@Composable
-private fun MixCover(
-    videos: List<VideoItem>,
-    modifier: Modifier = Modifier
-) {
-    val colorScheme = MaterialTheme.colorScheme
-
-    Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(colorScheme.surfaceContainerHighest)
-    ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            Row(modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-            ) {
-                MixCoverTile(
-                    video = videos.getOrNull(0),
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                )
-                MixCoverTile(
-                    video = videos.getOrNull(1),
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                )
-            }
-            Row(modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-            ) {
-                MixCoverTile(
-                    video = videos.getOrNull(2),
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                )
-                MixCoverTile(
-                    video = videos.getOrNull(3),
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                )
-            }
-        }
-
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(4.dp)
-                .background(Color(0xCC000000), RoundedCornerShape(4.dp))
-                .padding(3.dp)
-        ) {
-            Icon(
-                imageVector = Icons.Filled.PlaylistPlay,
-                contentDescription = null,
-                tint = Color.White,
-                modifier = Modifier.size(12.dp)
-            )
-        }
-    }
-}
-
-@Composable
-private fun MixCoverTile(
-    video: VideoItem?,
-    modifier: Modifier = Modifier
-) {
-    val context = LocalContext.current
-    Box(
-        modifier = modifier.background(MaterialTheme.colorScheme.surfaceContainerHighest)
-    ) {
-        if (video != null) {
-            AsyncImage(
-                model = ImageRequest.Builder(context)
-                    .data(video.thumbnailUrl)
-                    .crossfade(true)
-                    .build(),
-                contentDescription = null,
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop
-            )
         }
     }
 }

@@ -281,6 +281,16 @@ object YouTubeDataRepository {
         runCatching { NewPipeDataSource.mixPlaylistBlocking(videoId) }.getOrNull()
     }
 
+    /**
+     * Mix của một video vừa xem để dựng kệ gợi ý ở trang chủ.
+     *
+     * Không đụng tới phiên mix của trình phát, nhờ vậy trang chủ có thể tải
+     * nhiều mix nền mà không làm lệch nút Next/Previous của video đang phát.
+     */
+    suspend fun getHomeMix(videoId: String): MixPlaylist? = withContext(Dispatchers.IO) {
+        runCatching { NewPipeDataSource.homeMixBlocking(videoId) }.getOrNull()
+    }
+
     /** Trang kế tiếp của mix đang phát (tối đa 25 video). */
     suspend fun getMoreMix(mixId: String): MixPlaylist? = withContext(Dispatchers.IO) {
         runCatching { NewPipeDataSource.moreMixBlocking(mixId) }.getOrNull()

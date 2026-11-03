@@ -14,3 +14,14 @@ data class MixPlaylist(
     val videos: List<VideoItem> = emptyList(),
     val hasMore: Boolean = false
 )
+
+/**
+ * Mix gắn với một video vừa xem, dùng cho kệ "Danh sách kết hợp" ở trang chủ.
+ *
+ * [seed] là video trong lịch sử đã sinh ra mix; giữ lại để hiển thị tiêu đề và
+ * mở mix đúng video gốc khi người dùng chạm vào thẻ.
+ */
+data class HomeMix(
+    val seed: VideoItem,
+    val playlist: MixPlaylist
+)
