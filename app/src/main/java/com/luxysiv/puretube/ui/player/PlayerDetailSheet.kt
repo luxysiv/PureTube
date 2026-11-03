@@ -164,6 +164,8 @@ fun PlayerDetailSheet(
     onRewind10: () -> Unit,
     onSetPlaybackSpeed: (Float) -> Unit,
     onSetQuality: (Int?) -> Unit,
+    onToggleCaptions: () -> Unit,
+    onSelectCaptionLanguage: (String) -> Unit,
     onToggleFullscreen: () -> Unit,
     onMinimize: () -> Unit,
     onEnterPiP: () -> Unit,
@@ -306,6 +308,8 @@ fun PlayerDetailSheet(
             onRewind10 = onRewind10,
             onSetPlaybackSpeed = onSetPlaybackSpeed,
             onSetQuality = onSetQuality,
+            onToggleCaptions = onToggleCaptions,
+            onSelectCaptionLanguage = onSelectCaptionLanguage,
             onSetSleepTimer = onSetSleepTimer,
             onToggleFullscreen = onToggleFullscreen,
             onClose = {

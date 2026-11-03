@@ -12,6 +12,8 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.Tracks
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -74,6 +76,10 @@ class PlaybackEngine(context: Context) {
     private var startPositionMs = 0L
     private var subtitles: List<PlaybackSubtitle> = emptyList()
 
+    // Lựa chọn phụ đề được nhớ qua các video và các phiên (đồng bộ với SettingsStore).
+    private var captionsEnabled = false
+    private var captionLanguageTag = ""
+
     /** Video đang nạp trong engine (dùng để khôi phục UI sau khi Activity bị tạo lại). */
     val nowPlaying: VideoItem? get() = currentVideo
 
@@ -116,6 +122,12 @@ class PlaybackEngine(context: Context) {
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             onIsPlayingChanged?.invoke(isPlaying)
+        }
+
+        override fun onTracksChanged(tracks: Tracks) {
+            // Track phụ đề chỉ có sau khi media item nạp xong. Nếu người dùng đã
+            // bật CC từ trước, chọn lại đúng track cho video mới.
+            syncTextTrackSelection()
         }
 
         override fun onPlayerError(error: PlaybackException) {
@@ -286,6 +298,105 @@ class PlaybackEngine(context: Context) {
         }
         player.setTrackSelectionParameters(builder.build())
     }
+
+    /**
+     * Nhớ và áp dụng lựa chọn phụ đề (bật/tắt + ngôn ngữ) cho mọi video.
+     *
+     * [languageTag] rỗng nghĩa là dùng track mặc định của video/ngôn ngữ thiết bị.
+     */
+    fun setCaptions(enabled: Boolean, languageTag: String) {
+        captionsEnabled = enabled
+        captionLanguageTag = languageTag
+        applyTextTrackSelection()
+    }
+
+    private fun syncTextTrackSelection() {
+        if (!captionsEnabled) return
+        val selected = selectedTextLanguage()
+        if (selected == null) {
+            applyTextTrackSelection()
+            return
+        }
+        // Chỉ đổi khi ngôn ngữ đã chọn thực sự có trong video. Nếu video không
+        // có ngôn ngữ đó, giữ track mặc định thay vì override lặp vô hạn.
+        if (
+            captionLanguageTag.isNotBlank() &&
+            !selected.equals(captionLanguageTag, ignoreCase = true) &&
+            hasTextLanguage(captionLanguageTag)
+        ) {
+            applyTextTrackSelection()
+        }
+    }
+
+    private fun applyTextTrackSelection() {
+        val builder = player.trackSelectionParameters.buildUpon()
+            .setSelectTextByDefault(captionsEnabled)
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !captionsEnabled)
+            .setPreferredTextLanguageAndRoleFlagsToCaptioningManagerSettings()
+
+        if (!captionsEnabled) {
+            builder.clearOverridesOfType(C.TRACK_TYPE_TEXT)
+        } else {
+            preferredTextGroup()?.let { group ->
+                val trackIndex = (0 until group.length)
+                    .firstOrNull { group.isTrackSupported(it) }
+                if (trackIndex != null) {
+                    builder.setOverrideForType(
+                        TrackSelectionOverride(group.mediaTrackGroup, trackIndex)
+                    )
+                }
+            }
+        }
+        player.trackSelectionParameters = builder.build()
+    }
+
+    private fun selectedTextLanguage(): String? {
+        val group = player.currentTracks.groups.firstOrNull {
+            it.type == C.TRACK_TYPE_TEXT && it.isSelected
+        } ?: return null
+        val trackIndex = (0 until group.length).firstOrNull { group.isTrackSelected(it) }
+            ?: return null
+        return group.getTrackFormat(trackIndex).language
+    }
+
+    private fun hasTextLanguage(languageTag: String): Boolean =
+        player.currentTracks.groups.any { group ->
+            group.type == C.TRACK_TYPE_TEXT && group.isSupported &&
+                (0 until group.length).any { index ->
+                    textKey(group.getTrackFormat(index))
+                        .equals(languageTag, ignoreCase = true)
+                }
+        }
+
+    private fun preferredTextGroup(): Tracks.Group? {
+        val groups = player.currentTracks.groups.filter {
+            it.type == C.TRACK_TYPE_TEXT && it.isSupported
+        }
+        if (groups.isEmpty()) return null
+
+        if (captionLanguageTag.isNotBlank()) {
+            groups.firstOrNull { group ->
+                (0 until group.length).any { index ->
+                    textKey(group.getTrackFormat(index))
+                        .equals(captionLanguageTag, ignoreCase = true)
+                }
+            }?.let { return it }
+        }
+
+        // Ưu tiên track được đánh dấu mặc định (bản không tự động, cùng ngôn ngữ
+        // thiết bị); nếu không có mới lấy track phụ đề đầu tiên.
+        return groups.firstOrNull { group ->
+            (0 until group.length).any { index ->
+                (group.getTrackFormat(index).selectionFlags and
+                    C.SELECTION_FLAG_DEFAULT) != 0
+            }
+        } ?: groups.first()
+    }
+
+    private fun textKey(format: androidx.media3.common.Format): String =
+        format.language?.takeIf { it.isNotBlank() }
+            ?: format.id?.takeIf { it.isNotBlank() }
+            ?: format.label?.toString().orEmpty()
 
     fun stop() {
         player.stop()

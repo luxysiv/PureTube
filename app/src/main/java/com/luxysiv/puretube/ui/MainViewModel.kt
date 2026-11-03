@@ -1,6 +1,9 @@
 package com.luxysiv.puretube.ui
 
 import android.app.Application
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -53,6 +56,9 @@ enum class AppTab {
 /** Chỉ tua qua đoạn tài trợ khi vừa đi vào đầu đoạn (tránh cướp thao tác seek tay). */
 private const val SPONSOR_ENTER_TOLERANCE_MS = 2_000L
 
+/** Thời gian chờ giữa các lần tự thử lại khi phát lỗi (mạng vẫn có). */
+private val AUTO_RETRY_DELAYS_MS = longArrayOf(1_000L, 3_000L, 6_000L, 12_000L)
+
 private const val TAG = "PureTube"
 
 /** Số video gần nhất trong lịch sử dùng để tạo mix cho trang chủ. */
@@ -74,6 +80,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // ExoPlayer sống ngoài UI, dùng chung với PlaybackService
     private val playbackEngine = PlaybackEngineProvider.get(application)
     val player: Player get() = playbackEngine.player
+
+    private val connectivityManager =
+        appContext.getSystemService(ConnectivityManager::class.java)
 
     // Navigation & Tabs
     private val _currentTab = MutableStateFlow(AppTab.HOME)
@@ -144,7 +153,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             isResumeEnabled = settings.resumePlayback,
             isSponsorBlockEnabled = settings.skipSponsors,
             playbackSpeed = settings.playbackSpeed,
-            selectedQuality = qualityLabel(settings.qualityHeight)
+            selectedQuality = qualityLabel(settings.qualityHeight),
+            captionsEnabled = settings.captionsEnabled,
+            captionLanguageTag = settings.captionLanguageTag
         )
     )
     val playerState: StateFlow<PurePlayerState> = _playerState.asStateFlow()
@@ -252,6 +263,34 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // Ticker cập nhật vị trí phát + lưu tiến độ
     private var tickerJob: Job? = null
 
+    // Tự thử lại khi phát lỗi và mạng trở lại (backoff 1s → 3s → 6s → 12s)
+    private var autoRetryJob: Job? = null
+    private var autoRetryAttempt = 0
+
+    private val networkCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) {
+            viewModelScope.launch {
+                if (_playbackFailed.value) {
+                    // Có mạng trở lại: thử ngay, không chờ hết thời gian backoff.
+                    autoRetryJob?.cancel()
+                    autoRetryAttempt = 0
+                    _playerState.update { it.copy(isWaitingForNetwork = false) }
+                    retryPlaybackInternal()
+                }
+            }
+        }
+
+        override fun onLost(network: Network) {
+            viewModelScope.launch {
+                if (_playbackFailed.value && !isNetworkAvailable()) {
+                    autoRetryJob?.cancel()
+                    autoRetryJob = null
+                    _playerState.update { it.copy(isWaitingForNetwork = true) }
+                }
+            }
+        }
+    }
+
     // true khi hẹn giờ tắt vừa dừng phát -> chặn auto-next cho tới khi người dùng phát lại
     private var stoppedBySleepTimer = false
 
@@ -282,6 +321,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var pendingSponsorCheck = false
 
     init {
+        playbackEngine.setCaptions(settings.captionsEnabled, settings.captionLanguageTag)
+        runCatching {
+            connectivityManager?.registerDefaultNetworkCallback(networkCallback)
+        }
         playbackEngine.onEnded = { playNextVideo() }
         playbackEngine.onIsPlayingChanged = { isPlaying ->
             _playerState.update { it.copy(isPlaying = isPlaying) }
@@ -307,10 +350,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
         viewModelScope.launch {
             playbackEngine.failed.collect { failed ->
-                if (failed) {
-                    _playbackFailed.value = true
-                    _playerState.update { it.copy(isPlaying = false, isBuffering = false) }
-                }
+                if (failed) onPlaybackFailure()
             }
         }
 
@@ -584,7 +624,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _message.value = null
     }
 
-    fun playVideo(video: VideoItem, addToBackStack: Boolean = true) {
+    fun playVideo(
+        video: VideoItem,
+        addToBackStack: Boolean = true,
+        isAutoRetry: Boolean = false
+    ) {
+        if (isAutoRetry) {
+            // Đang chạy trong chính autoRetryJob: không cancel job hiện tại.
+            autoRetryJob = null
+        } else {
+            autoRetryJob?.cancel()
+            autoRetryJob = null
+            autoRetryAttempt = 0
+        }
         // Tạm dừng NGAY video cũ. Nếu để ExoPlayer tiếp tục chạy trong lúc trích URL
         // cho video mới (1-3 giây), người dùng sẽ nghe thấy bài cũ phát tiếp
         // trước khi bài mới bắt đầu. Chỉ pause (không stop/xoá media item) để
@@ -600,7 +652,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         tickerJob?.cancel()
         stoppedBySleepTimer = false
         _playbackPlan.value = null
-        _playbackFailed.value = false
+        // Khi tự thử lại, giữ màn hình lỗi cho tới khi có kết quả để tránh nhấp nháy.
+        if (!isAutoRetry) _playbackFailed.value = false
         _playbackFailureDetail.value = null
         val previousVideo = _playerState.value.currentVideo
         // Giữ nguyên mix khi người dùng chuyển sang một video nằm trong mix hiện
@@ -631,7 +684,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 isPlaying = true,
                 isBuffering = true,
                 isFavorite = false,
-                isWatchLater = false
+                isWatchLater = false,
+                isWaitingForNetwork = false
             )
         }
         _position.value = PlaybackPosition()
@@ -682,6 +736,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 )
             )
 
+            // Không có mạng: khỏi chờ extractor timeout, báo "Đang chờ mạng" và
+            // tự thử lại ngay khi kết nối trở lại.
+            if (!isNetworkAvailable()) {
+                playbackEngine.stop()
+                _playbackFailureDetail.value = "Không có kết nối mạng"
+                onPlaybackFailure()
+                return@launch
+            }
+
             // Trích URL stream (DASH/HLS/progressive) + danh sách video liên quan thật
             val data = YouTubeDataRepository.getPlaybackData(video)
             if (_playerState.value.currentVideo?.id != video.id) return@launch
@@ -692,17 +755,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 playbackEngine.stop()
                 _relatedVideos.value = data?.related.orEmpty()
                 _videoDetails.value = data?.details
-                _playbackFailureDetail.value = "Không trích xuất được link phát (NewPipe)"
-                _playbackFailed.value = true
-                _playerState.update { it.copy(isPlaying = false, isBuffering = false) }
+                _playbackFailureDetail.value = if (isNetworkAvailable()) {
+                    "Không trích xuất được link phát (NewPipe)"
+                } else {
+                    "Không có kết nối mạng"
+                }
+                onPlaybackFailure()
                 return@launch
             }
 
+            // Thành công: huỷ chuỗi tự thử lại và ghi nhớ trạng thái.
+            autoRetryJob?.cancel()
+            autoRetryJob = null
+            autoRetryAttempt = 0
+            _playbackFailed.value = false
             _playbackPlan.value = data.plan
             _relatedVideos.value = data.related
             _videoDetails.value = data.details
             _playerState.update {
-                it.copy(availableQualities = data.plan.qualities.sortedDescending())
+                it.copy(
+                    availableQualities = data.plan.qualities.sortedDescending(),
+                    isWaitingForNetwork = false
+                )
             }
 
             playbackEngine.setSpeed(settings.playbackSpeed)
@@ -718,7 +792,62 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun retryPlayback() {
+        autoRetryJob?.cancel()
+        autoRetryJob = null
+        autoRetryAttempt = 0
+        _playbackFailed.value = false
+        _playerState.update { it.copy(isWaitingForNetwork = false) }
         _playerState.value.currentVideo?.let { playVideo(it) }
+    }
+
+    // ------------------------------------------------------------------
+    // Tự thử lại khi lỗi phát / mạng trở lại
+    // ------------------------------------------------------------------
+
+    private fun isNetworkAvailable(): Boolean {
+        val manager = connectivityManager ?: return true
+        val capabilities = manager.getNetworkCapabilities(manager.activeNetwork ?: return false)
+            ?: return false
+        return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }
+
+    private fun onPlaybackFailure() {
+        _playbackFailed.value = true
+        val hasNetwork = isNetworkAvailable()
+        _playerState.update {
+            it.copy(
+                isPlaying = false,
+                isBuffering = false,
+                isWaitingForNetwork = !hasNetwork
+            )
+        }
+        if (hasNetwork) {
+            scheduleAutoRetry()
+        } else {
+            autoRetryJob?.cancel()
+            autoRetryJob = null
+        }
+    }
+
+    /** Backoff 1s → 3s → 6s → 12s; mạng trở lại thì [networkCallback] thử ngay. */
+    private fun scheduleAutoRetry() {
+        if (autoRetryAttempt >= AUTO_RETRY_DELAYS_MS.size) return
+        autoRetryJob?.cancel()
+        val delayMs = AUTO_RETRY_DELAYS_MS[autoRetryAttempt]
+        autoRetryAttempt += 1
+        autoRetryJob = viewModelScope.launch {
+            delay(delayMs)
+            val video = _playerState.value.currentVideo ?: return@launch
+            if (_playbackFailed.value) {
+                playVideo(video, addToBackStack = false, isAutoRetry = true)
+            }
+        }
+    }
+
+    private fun retryPlaybackInternal() {
+        _playerState.value.currentVideo?.let {
+            playVideo(it, addToBackStack = false, isAutoRetry = true)
+        }
     }
 
     // ------------------------------------------------------------------
@@ -842,6 +971,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         tickerJob?.cancel()
         mixJob?.cancel()
         mixMoreJob?.cancel()
+        autoRetryJob?.cancel()
+        autoRetryJob = null
+        autoRetryAttempt = 0
 
         // Lưu vị trí hiện tại trước khi dừng để lần sau "Tiếp tục xem" đúng chỗ.
         val video = _playerState.value.currentVideo
@@ -876,7 +1008,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 currentVideo = null,
                 isPlaying = false,
                 isFullscreen = false,
-                isBuffering = false
+                isBuffering = false,
+                isWaitingForNetwork = false
             )
         }
     }
@@ -1024,6 +1157,31 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (settings.skipSponsors) {
             skippedSponsorSegments.clear()
             _playerState.value.currentVideo?.let { loadSponsorSegments(it.id) }
+        }
+    }
+
+    /** Bật/tắt phụ đề và nhớ lựa chọn cho các video sau. */
+    fun toggleCaptions() {
+        setCaptionsEnabled(!settings.captionsEnabled)
+    }
+
+    fun setCaptionsEnabled(enabled: Boolean) {
+        settings = settings.copy(captionsEnabled = enabled)
+        settingsStore.save(settings)
+        playbackEngine.setCaptions(enabled, settings.captionLanguageTag)
+        _playerState.update { it.copy(captionsEnabled = enabled) }
+    }
+
+    /** Chọn ngôn ngữ phụ đề; chọn ngôn ngữ cũng tự bật CC như YouTube. */
+    fun setCaptionLanguage(languageTag: String) {
+        settings = settings.copy(
+            captionsEnabled = true,
+            captionLanguageTag = languageTag
+        )
+        settingsStore.save(settings)
+        playbackEngine.setCaptions(true, languageTag)
+        _playerState.update {
+            it.copy(captionsEnabled = true, captionLanguageTag = languageTag)
         }
     }
 
@@ -1307,6 +1465,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
         tickerJob?.cancel()
         playbackResolveJob?.cancel()
+        autoRetryJob?.cancel()
+        autoRetryJob = null
+        runCatching {
+            connectivityManager?.unregisterNetworkCallback(networkCallback)
+        }
         commentsJob?.cancel()
         homeMixesJob?.cancel()
         replyJobs.values.forEach { it.cancel() }

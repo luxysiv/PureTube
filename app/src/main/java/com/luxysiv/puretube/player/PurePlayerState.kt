@@ -23,7 +23,13 @@ data class PurePlayerState(
     val isFavorite: Boolean = false,
     val isWatchLater: Boolean = false,
     val selectedQuality: String = "Tự động",
-    val availableQualities: List<Int> = emptyList()
+    val availableQualities: List<Int> = emptyList(),
+    /** Đang bật phụ đề (nhớ qua các video/phiên). */
+    val captionsEnabled: Boolean = false,
+    /** Ngôn ngữ phụ đề đã chọn; rỗng = track mặc định/ngôn ngữ thiết bị. */
+    val captionLanguageTag: String = "",
+    /** Mất mạng: hiện "Đang chờ mạng" và tự thử lại khi kết nối trở lại. */
+    val isWaitingForNetwork: Boolean = false
 )
 
 /** Tiến độ phát, cập nhật 2 lần/giây và chỉ được collect ở player/mini player. */

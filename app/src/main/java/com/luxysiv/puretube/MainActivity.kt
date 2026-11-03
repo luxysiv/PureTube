@@ -387,6 +387,8 @@ class MainActivity : ComponentActivity() {
                             onRewind10 = viewModel::rewind10Seconds,
                             onSetPlaybackSpeed = viewModel::setPlaybackSpeed,
                             onSetQuality = viewModel::setQuality,
+                            onToggleCaptions = viewModel::toggleCaptions,
+                            onSelectCaptionLanguage = viewModel::setCaptionLanguage,
                             onToggleFullscreen = viewModel::toggleFullscreen,
                             onMinimize = { isPlayerExpanded = false },
                             onEnterPiP = { enterPiPMode() },

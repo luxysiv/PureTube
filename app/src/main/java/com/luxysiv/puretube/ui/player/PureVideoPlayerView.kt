@@ -91,7 +91,6 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.C
 import androidx.media3.common.Player
-import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
@@ -133,6 +132,8 @@ fun PureVideoPlayerView(
     onRewind10: () -> Unit,
     onSetPlaybackSpeed: (Float) -> Unit,
     onSetQuality: (Int?) -> Unit,
+    onToggleCaptions: () -> Unit,
+    onSelectCaptionLanguage: (String) -> Unit,
     onSetSleepTimer: (Int) -> Unit,
     onToggleFullscreen: () -> Unit,
     onClose: () -> Unit,
@@ -171,57 +172,39 @@ fun PureVideoPlayerView(
         }
     }
 
-    // Phụ đề: dùng track text của Media3, không mô phỏng.
-    var hasCaptions by remember(player) {
-        mutableStateOf(player.currentTracks.isTypeSupported(C.TRACK_TYPE_TEXT))
+    // Phụ đề: lấy danh sách track thật của Media3 để hiển thị đúng ngôn ngữ.
+    // Việc chọn track nằm ở PlaybackEngine để lựa chọn được nhớ qua các video.
+    var captionTracks by remember(player) {
+        mutableStateOf(player.currentTracks.captionTrackOptions())
     }
-    var captionsEnabled by remember(player) {
-        mutableStateOf(player.currentTracks.isTypeSelected(C.TRACK_TYPE_TEXT))
+    var selectedCaptionLanguage by remember(player) {
+        mutableStateOf(player.currentTracks.selectedTextLanguage().orEmpty())
+    }
+    var activeVideoHeight by remember(player) {
+        mutableStateOf(player.currentTracks.selectedVideoHeight())
     }
     DisposableEffect(player) {
         val listener = object : Player.Listener {
             override fun onTracksChanged(tracks: Tracks) {
-                hasCaptions = tracks.isTypeSupported(C.TRACK_TYPE_TEXT)
+                captionTracks = tracks.captionTrackOptions()
+                selectedCaptionLanguage = tracks.selectedTextLanguage().orEmpty()
+                activeVideoHeight = tracks.selectedVideoHeight()
             }
         }
         player.addListener(listener)
         onDispose { player.removeListener(listener) }
     }
 
+    val hasCaptions = captionTracks.isNotEmpty()
+    val captionsEnabled = playerState.captionsEnabled
+    // Ưu tiên track đang thực sự được chọn; nếu chưa có thì dùng ngôn ngữ đã nhớ.
+    val activeCaptionLanguage = selectedCaptionLanguage.ifBlank {
+        playerState.captionLanguageTag
+    }
+
     fun touchControls() {
         controlsVisible = true
         interactionTick++
-    }
-
-    fun applyCaptions(enabled: Boolean) {
-        captionsEnabled = enabled
-        val builder = player.trackSelectionParameters.buildUpon()
-            .setSelectTextByDefault(enabled)
-            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !enabled)
-            .setPreferredTextLanguageAndRoleFlagsToCaptioningManagerSettings()
-
-        // Ưu tiên track được đánh dấu mặc định (bản không tự động, cùng ngôn ngữ
-        // thiết bị); nếu không có mới lấy track phụ đề đầu tiên.
-        val textGroups = player.currentTracks.groups.filter {
-            it.type == C.TRACK_TYPE_TEXT && it.isSupported
-        }
-        val group = textGroups.firstOrNull { candidate ->
-            (0 until candidate.length).any { index ->
-                (candidate.getTrackFormat(index).selectionFlags and
-                    C.SELECTION_FLAG_DEFAULT) != 0
-            }
-        } ?: textGroups.firstOrNull()
-        if (enabled && group != null) {
-            val trackIndex = (0 until group.length).firstOrNull { group.isTrackSupported(it) }
-            if (trackIndex != null) {
-                builder.setOverrideForType(
-                    TrackSelectionOverride(group.mediaTrackGroup, trackIndex)
-                )
-            }
-        } else if (!enabled) {
-            builder.clearOverridesOfType(C.TRACK_TYPE_TEXT)
-        }
-        player.trackSelectionParameters = builder.build()
     }
 
     // Tự ẩn HUD sau 3,5 giây khi đang phát (giống YouTube).
@@ -747,7 +730,7 @@ fun PureVideoPlayerView(
                                 testTag = "player_captions_btn",
                                 onClick = {
                                     touchControls()
-                                    applyCaptions(!captionsEnabled)
+                                    onToggleCaptions()
                                 }
                             )
                         }
@@ -835,16 +818,22 @@ fun PureVideoPlayerView(
         }
 
         if (playbackFailed) {
-            PlaybackError(onRetry = onRetry, detail = failureDetail)
+            PlaybackError(
+                onRetry = onRetry,
+                detail = failureDetail,
+                waitingForNetwork = playerState.isWaitingForNetwork
+            )
         }
     }
 
     if (settingsOpen) {
         PlayerSettingsSheet(
             playerState = playerState,
-            hasCaptions = hasCaptions,
-            captionsEnabled = captionsEnabled,
-            onToggleCaptions = { applyCaptions(!captionsEnabled) },
+            captionTracks = captionTracks,
+            activeCaptionLanguage = activeCaptionLanguage,
+            activeVideoHeight = activeVideoHeight,
+            onToggleCaptions = onToggleCaptions,
+            onSelectCaptionLanguage = onSelectCaptionLanguage,
             onSetQuality = onSetQuality,
             onSetPlaybackSpeed = onSetPlaybackSpeed,
             onSetSleepTimer = onSetSleepTimer,
@@ -953,9 +942,11 @@ private val speedOptions = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
 @Composable
 private fun PlayerSettingsSheet(
     playerState: PurePlayerState,
-    hasCaptions: Boolean,
-    captionsEnabled: Boolean,
+    captionTracks: List<CaptionTrackOption>,
+    activeCaptionLanguage: String,
+    activeVideoHeight: Int?,
     onToggleCaptions: () -> Unit,
+    onSelectCaptionLanguage: (String) -> Unit,
     onSetQuality: (Int?) -> Unit,
     onSetPlaybackSpeed: (Float) -> Unit,
     onSetSleepTimer: (Int) -> Unit,
@@ -963,6 +954,8 @@ private fun PlayerSettingsSheet(
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val hasCaptions = captionTracks.isNotEmpty()
+    val captionsEnabled = playerState.captionsEnabled
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -1004,11 +997,19 @@ private fun PlayerSettingsSheet(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 val qualityOptions = listOf<Int?>(null) + playerState.availableQualities
+                val autoLabel = if (
+                    playerState.selectedQuality == "Tự động" &&
+                    activeVideoHeight != null
+                ) {
+                    "Tự động (${activeVideoHeight}p)"
+                } else {
+                    "Tự động"
+                }
                 qualityOptions.forEach { height ->
-                    val label = if (height == null) "Tự động" else "${height}p"
+                    val baseLabel = if (height == null) "Tự động" else "${height}p"
                     SettingsChip(
-                        label = label,
-                        selected = playerState.selectedQuality == label,
+                        label = if (height == null) autoLabel else baseLabel,
+                        selected = playerState.selectedQuality == baseLabel,
                         onClick = { onSetQuality(height) }
                     )
                 }
@@ -1078,6 +1079,25 @@ private fun PlayerSettingsSheet(
                 )
             }
 
+            // Chọn ngôn ngữ phụ đề (giống menu CC của YouTube).
+            if (hasCaptions && captionsEnabled) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 2.dp)
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    captionTracks.forEach { track ->
+                        SettingsChip(
+                            label = track.label,
+                            selected = track.languageTag == activeCaptionLanguage,
+                            onClick = { onSelectCaptionLanguage(track.languageTag) }
+                        )
+                    }
+                }
+            }
+
             SettingsSectionTitle("Hẹn giờ tắt")
             Row(
                 modifier = Modifier
@@ -1135,6 +1155,52 @@ private fun PlayerSettingsSheet(
         }
     }
 }
+
+/** Một ngôn ngữ phụ đề lấy từ track text thật của Media3. */
+private data class CaptionTrackOption(
+    val languageTag: String,
+    val label: String
+)
+
+private fun Tracks.captionTrackOptions(): List<CaptionTrackOption> {
+    val options = mutableListOf<CaptionTrackOption>()
+    groups.filter { it.type == C.TRACK_TYPE_TEXT && it.isSupported }.forEach { group ->
+        val index = (0 until group.length).firstOrNull { group.isTrackSupported(it) }
+            ?: return@forEach
+        val format = group.getTrackFormat(index)
+        val tag = captionKey(format)
+        if (tag.isBlank() || options.any { it.languageTag == tag }) return@forEach
+        val label = format.label?.toString()?.takeIf { it.isNotBlank() }
+            ?: format.language?.takeIf { it.isNotBlank() }?.uppercase()
+            ?: "Phụ đề"
+        options += CaptionTrackOption(tag, label)
+    }
+    return options
+}
+
+private fun Tracks.selectedTextLanguage(): String? {
+    val group = groups.firstOrNull {
+        it.type == C.TRACK_TYPE_TEXT && it.isSelected
+    } ?: return null
+    val index = (0 until group.length).firstOrNull { group.isTrackSelected(it) }
+        ?: return null
+    return captionKey(group.getTrackFormat(index)).takeIf { it.isNotBlank() }
+}
+
+/** Chiều cao track video đang phát thật (để hiện "Tự động (1080p)"). */
+private fun Tracks.selectedVideoHeight(): Int? {
+    val group = groups.firstOrNull {
+        it.type == C.TRACK_TYPE_VIDEO && it.isSelected
+    } ?: return null
+    val index = (0 until group.length).firstOrNull { group.isTrackSelected(it) }
+        ?: return null
+    return group.getTrackFormat(index).height.takeIf { it > 0 }
+}
+
+private fun captionKey(format: androidx.media3.common.Format): String =
+    format.language?.takeIf { it.isNotBlank() }
+        ?: format.id?.takeIf { it.isNotBlank() }
+        ?: format.label?.toString().orEmpty()
 
 @Composable
 private fun SettingsSectionTitle(text: String) {
@@ -1202,7 +1268,11 @@ private fun PlayerIconButton(
 }
 
 @Composable
-private fun PlaybackError(onRetry: () -> Unit, detail: String?) {
+private fun PlaybackError(
+    onRetry: () -> Unit,
+    detail: String?,
+    waitingForNetwork: Boolean = false
+) {
     val colorScheme = MaterialTheme.colorScheme
     Box(
         modifier = Modifier
@@ -1215,14 +1285,29 @@ private fun PlaybackError(onRetry: () -> Unit, detail: String?) {
             verticalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier.padding(horizontal = 24.dp)
         ) {
+            if (waitingForNetwork) {
+                CircularProgressIndicator(
+                    color = colorScheme.primary,
+                    strokeWidth = 2.dp,
+                    modifier = Modifier.size(28.dp)
+                )
+            }
             Text(
-                text = "Không phát được video này",
+                text = if (waitingForNetwork) {
+                    "Đang chờ mạng…"
+                } else {
+                    "Không phát được video này"
+                },
                 color = Color.White,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Bold
             )
             Text(
-                text = "Kiểm tra kết nối mạng rồi bấm thử lại.",
+                text = if (waitingForNetwork) {
+                    "Video sẽ tự phát lại khi có kết nối mạng."
+                } else {
+                    "Kiểm tra kết nối mạng rồi bấm thử lại."
+                },
                 color = Color.White.copy(alpha = 0.7f),
                 fontSize = 13.sp
             )
@@ -1241,7 +1326,10 @@ private fun PlaybackError(onRetry: () -> Unit, detail: String?) {
                     contentColor = colorScheme.onPrimary
                 )
             ) {
-                Text("Thử lại", fontWeight = FontWeight.Bold)
+                Text(
+                    text = if (waitingForNetwork) "Thử lại ngay" else "Thử lại",
+                    fontWeight = FontWeight.Bold
+                )
             }
         }
     }

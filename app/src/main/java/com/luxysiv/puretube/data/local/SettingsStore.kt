@@ -10,7 +10,11 @@ data class AppSettings(
     val playbackSpeed: Float = 1.0f,
     val qualityHeight: Int = 0,
     val resumePlayback: Boolean = true,
-    val skipSponsors: Boolean = true
+    val skipSponsors: Boolean = true,
+    /** Nhớ trạng thái phụ đề giữa các video/phiên, giống nút CC của YouTube. */
+    val captionsEnabled: Boolean = false,
+    /** Ngôn ngữ phụ đề đã chọn; rỗng = theo ngôn ngữ thiết bị/track mặc định. */
+    val captionLanguageTag: String = ""
 )
 
 /**
@@ -31,7 +35,9 @@ class SettingsStore(context: Context) {
         playbackSpeed = prefs.getFloat(KEY_SPEED, 1.0f),
         qualityHeight = prefs.getInt(KEY_QUALITY, 0),
         resumePlayback = prefs.getBoolean(KEY_RESUME, true),
-        skipSponsors = prefs.getBoolean(KEY_SKIP_SPONSORS, true)
+        skipSponsors = prefs.getBoolean(KEY_SKIP_SPONSORS, true),
+        captionsEnabled = prefs.getBoolean(KEY_CAPTIONS, false),
+        captionLanguageTag = prefs.getString(KEY_CAPTION_LANGUAGE, "").orEmpty()
     )
 
     fun save(settings: AppSettings) {
@@ -43,6 +49,8 @@ class SettingsStore(context: Context) {
             .putInt(KEY_QUALITY, settings.qualityHeight)
             .putBoolean(KEY_RESUME, settings.resumePlayback)
             .putBoolean(KEY_SKIP_SPONSORS, settings.skipSponsors)
+            .putBoolean(KEY_CAPTIONS, settings.captionsEnabled)
+            .putString(KEY_CAPTION_LANGUAGE, settings.captionLanguageTag)
             .apply()
     }
 
@@ -55,5 +63,7 @@ class SettingsStore(context: Context) {
         const val KEY_QUALITY = "quality_height"
         const val KEY_RESUME = "resume_playback"
         const val KEY_SKIP_SPONSORS = "skip_sponsors"
+        const val KEY_CAPTIONS = "captions_enabled"
+        const val KEY_CAPTION_LANGUAGE = "caption_language"
     }
 }

@@ -42,7 +42,9 @@ class SettingsAndHistoryStoreTest {
             playbackSpeed = 1.5f,
             qualityHeight = 720,
             resumePlayback = false,
-            skipSponsors = false
+            skipSponsors = false,
+            captionsEnabled = true,
+            captionLanguageTag = "vi"
         )
 
         store.save(settings)
@@ -61,6 +63,8 @@ class SettingsAndHistoryStoreTest {
         assertEquals(0, loaded.qualityHeight)
         assertTrue(loaded.resumePlayback)
         assertTrue(loaded.skipSponsors)
+        assertFalse(loaded.captionsEnabled)
+        assertEquals("", loaded.captionLanguageTag)
     }
 
     @Test
