@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -47,6 +48,7 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.ThumbUp
@@ -80,6 +82,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -87,6 +90,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.luxysiv.puretube.data.model.CommentItem
 import com.luxysiv.puretube.data.model.MixPlaylist
 import com.luxysiv.puretube.data.model.PlaybackPlan
@@ -197,15 +202,22 @@ fun PlayerDetailSheet(
         )
     }
 
-    val mixVideos = mixPlaylist?.videos.orEmpty().filter { it.id != video.id }
-    val related = if (mixVideos.isNotEmpty()) {
-        // Mix đứng trước, sau đó bổ sung video liên quan chưa có trong mix.
-        val mixIds = mixVideos.mapTo(mutableSetOf()) { it.id }
-        mixVideos + relatedVideos.filter { it.id != video.id && it.id !in mixIds }
+    // "Danh sách kết hợp" của YouTube: hiển thị từ video đang phát trở đi.
+    // Video đã phát trước đó không còn nằm trong "Video tiếp theo"; video kế
+    // tiếp được đánh dấu rõ để không lẫn với danh sách video liên quan.
+    val mixVideos = mixPlaylist?.videos.orEmpty()
+    val mixCurrentIndex = mixVideos.indexOfFirst { it.id == video.id }
+    val mixQueue = if (mixCurrentIndex >= 0) {
+        mixVideos.drop(mixCurrentIndex)
     } else {
-        relatedVideos.filter { it.id != video.id }
+        mixVideos
     }
-    val upNextMixTitle = if (mixVideos.isNotEmpty()) mixPlaylist?.title else null
+    val mixFirstPosition = if (mixCurrentIndex >= 0) mixCurrentIndex + 1 else 1
+    val nextMixVideo = mixQueue.firstOrNull { it.id != video.id }
+
+    // Video liên quan đứng sau mix và không lặp lại video nào đã có trong mix.
+    val mixIds = mixVideos.mapTo(mutableSetOf()) { it.id }
+    val related = relatedVideos.filter { it.id != video.id && it.id !in mixIds }
 
     // Mở đúng video/bình luận trên YouTube khi người dùng muốn đăng nhập để
     // bình luận hoặc trả lời. Không giả lập thao tác ghi bình luận trong app.
@@ -376,34 +388,22 @@ fun PlayerDetailSheet(
                         bottom = 24.dp
                     )
                 ) {
-                    item(key = "up_next_header") {
-                        Column(modifier = Modifier.padding(horizontal = 16.dp)) {
-                            UpNextHeader(
-                                isAutoNextEnabled = playerState.isAutoNextEnabled,
-                                mixTitle = upNextMixTitle,
-                                onToggleAutoNext = onToggleAutoNext
-                            )
-                        }
-                    }
-
-                    items(
-                        count = related.size,
-                        key = { index -> related[index].id }
-                    ) { index ->
-                        val relVideo = related[index]
-                        VideoCard(
-                            video = relVideo,
-                            onClick = { onSelectRelatedVideo(relVideo) },
-                            onToggleFavorite = { onToggleFavorite(relVideo) },
-                            onToggleWatchLater = { onToggleWatchLater(relVideo) },
-                            isFavorite = favoriteIds.contains(relVideo.id),
-                            isWatchLater = watchLaterIds.contains(relVideo.id),
-                            compact = true,
-                            modifier = Modifier
-                                .animateItem()
-                                .padding(horizontal = 16.dp)
-                        )
-                    }
+                    upNextSection(
+                        video = video,
+                        mixPlaylist = mixPlaylist,
+                        mixQueue = mixQueue,
+                        mixFirstPosition = mixFirstPosition,
+                        nextMixVideo = nextMixVideo,
+                        related = related,
+                        isAutoNextEnabled = playerState.isAutoNextEnabled,
+                        favoriteIds = favoriteIds,
+                        watchLaterIds = watchLaterIds,
+                        onToggleAutoNext = onToggleAutoNext,
+                        onSelectVideo = onSelectRelatedVideo,
+                        onToggleFavorite = onToggleFavorite,
+                        onToggleWatchLater = onToggleWatchLater,
+                        showTopDivider = false
+                    )
                 }
             }
         } else {
@@ -568,39 +568,23 @@ fun PlayerDetailSheet(
                             }
                         }
 
-                        if (related.isNotEmpty()) {
-                            item(key = "up_next_header") {
-                                Column(modifier = Modifier.padding(horizontal = 16.dp)) {
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    HorizontalDivider(
-                                        color = colorScheme.outlineVariant.copy(alpha = 0.5f)
-                                    )
-                                    UpNextHeader(
-                                        isAutoNextEnabled = playerState.isAutoNextEnabled,
-                                        mixTitle = upNextMixTitle,
-                                        onToggleAutoNext = onToggleAutoNext
-                                    )
-                                }
-                            }
-
-                            items(
-                                count = related.size,
-                                key = { index -> related[index].id }
-                            ) { index ->
-                                val relVideo = related[index]
-                                VideoCard(
-                                    video = relVideo,
-                                    onClick = { onSelectRelatedVideo(relVideo) },
-                                    onToggleFavorite = { onToggleFavorite(relVideo) },
-                                    onToggleWatchLater = { onToggleWatchLater(relVideo) },
-                                    isFavorite = favoriteIds.contains(relVideo.id),
-                                    isWatchLater = watchLaterIds.contains(relVideo.id),
-                                    compact = true,
-                                    modifier = Modifier
-                                        .animateItem()
-                                        .padding(horizontal = 16.dp)
-                                )
-                            }
+                        if (mixQueue.isNotEmpty() || related.isNotEmpty()) {
+                            upNextSection(
+                                video = video,
+                                mixPlaylist = mixPlaylist,
+                                mixQueue = mixQueue,
+                                mixFirstPosition = mixFirstPosition,
+                                nextMixVideo = nextMixVideo,
+                                related = related,
+                                isAutoNextEnabled = playerState.isAutoNextEnabled,
+                                favoriteIds = favoriteIds,
+                                watchLaterIds = watchLaterIds,
+                                onToggleAutoNext = onToggleAutoNext,
+                                onSelectVideo = onSelectRelatedVideo,
+                                onToggleFavorite = onToggleFavorite,
+                                onToggleWatchLater = onToggleWatchLater,
+                                showTopDivider = true
+                            )
                         }
                     }
 
@@ -1396,63 +1380,467 @@ private fun ExpandedDescription(
 }
 
 /* ------------------------------------------------------------------------- */
-/* Video tiếp theo                                                            */
+/* Video tiếp theo • Danh sách kết hợp                                        */
 /* ------------------------------------------------------------------------- */
 
-@Composable
-private fun UpNextHeader(
+/**
+ * Toàn bộ phần "Video tiếp theo" dùng chung cho cả bố cục điện thoại và
+ * tablet. Mix luôn đứng trước và giữ đúng thứ tự YouTube; video liên quan chỉ
+ * xuất hiện ở một mục riêng phía sau.
+ */
+private fun LazyListScope.upNextSection(
+    video: VideoItem,
+    mixPlaylist: MixPlaylist?,
+    mixQueue: List<VideoItem>,
+    mixFirstPosition: Int,
+    nextMixVideo: VideoItem?,
+    related: List<VideoItem>,
     isAutoNextEnabled: Boolean,
+    favoriteIds: Set<String>,
+    watchLaterIds: Set<String>,
     onToggleAutoNext: () -> Unit,
-    mixTitle: String? = null
+    onSelectVideo: (VideoItem) -> Unit,
+    onToggleFavorite: (VideoItem) -> Unit,
+    onToggleWatchLater: (VideoItem) -> Unit,
+    showTopDivider: Boolean
 ) {
-    val colorScheme = MaterialTheme.colorScheme
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 16.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "Video tiếp theo",
-                color = colorScheme.onSurface,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Medium
+    item(key = "up_next_header") {
+        Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+            if (showTopDivider) {
+                Spacer(modifier = Modifier.height(4.dp))
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                )
+            }
+            UpNextHeader(
+                isAutoNextEnabled = isAutoNextEnabled,
+                onToggleAutoNext = onToggleAutoNext
             )
+        }
+    }
 
-            Spacer(modifier = Modifier.weight(1f))
-
-            Text(
-                text = "Tự động phát",
-                color = colorScheme.onSurfaceVariant,
-                fontSize = 12.sp
-            )
-            Spacer(modifier = Modifier.width(2.dp))
-            Switch(
-                checked = isAutoNextEnabled,
-                onCheckedChange = { onToggleAutoNext() },
-                modifier = Modifier.scale(0.75f),
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = colorScheme.onPrimary,
-                    checkedTrackColor = colorScheme.primary,
-                    uncheckedThumbColor = colorScheme.outline,
-                    uncheckedTrackColor = colorScheme.surfaceContainerHighest,
-                    uncheckedBorderColor = colorScheme.outline
+    if (mixPlaylist != null && mixQueue.isNotEmpty()) {
+        item(key = "mix_header") {
+            MixHeaderCard(
+                video = video,
+                mix = mixPlaylist,
+                queue = mixQueue,
+                modifier = Modifier.padding(
+                    start = 16.dp,
+                    end = 16.dp,
+                    bottom = 4.dp
                 )
             )
         }
 
-        if (!mixTitle.isNullOrBlank()) {
-            Text(
-                text = mixTitle,
-                color = colorScheme.onSurfaceVariant,
-                fontSize = 12.sp,
-                lineHeight = 16.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(bottom = 8.dp)
+        items(
+            count = mixQueue.size,
+            key = { index -> "mix_${mixQueue[index].id}" }
+        ) { index ->
+            val mixVideo = mixQueue[index]
+            MixQueueRow(
+                video = mixVideo,
+                position = mixFirstPosition + index,
+                isCurrent = mixVideo.id == video.id,
+                isNext = mixVideo.id == nextMixVideo?.id,
+                onClick = { onSelectVideo(mixVideo) },
+                modifier = Modifier.animateItem()
             )
         }
+    }
+
+    if (related.isNotEmpty()) {
+        item(key = "related_header") {
+            RelatedVideosHeader(
+                showDivider = mixQueue.isNotEmpty(),
+                modifier = Modifier.padding(horizontal = 16.dp)
+            )
+        }
+
+        items(
+            count = related.size,
+            key = { index -> "related_${related[index].id}" }
+        ) { index ->
+            val relVideo = related[index]
+            VideoCard(
+                video = relVideo,
+                onClick = { onSelectVideo(relVideo) },
+                onToggleFavorite = { onToggleFavorite(relVideo) },
+                onToggleWatchLater = { onToggleWatchLater(relVideo) },
+                isFavorite = favoriteIds.contains(relVideo.id),
+                isWatchLater = watchLaterIds.contains(relVideo.id),
+                compact = true,
+                modifier = Modifier
+                    .animateItem()
+                    .padding(horizontal = 16.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun UpNextHeader(
+    isAutoNextEnabled: Boolean,
+    onToggleAutoNext: () -> Unit
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 16.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = "Video tiếp theo",
+            color = colorScheme.onSurface,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Medium
+        )
+
+        Spacer(modifier = Modifier.weight(1f))
+
+        Text(
+            text = "Tự động phát",
+            color = colorScheme.onSurfaceVariant,
+            fontSize = 12.sp
+        )
+        Spacer(modifier = Modifier.width(2.dp))
+        Switch(
+            checked = isAutoNextEnabled,
+            onCheckedChange = { onToggleAutoNext() },
+            modifier = Modifier.scale(0.75f),
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = colorScheme.onPrimary,
+                checkedTrackColor = colorScheme.primary,
+                uncheckedThumbColor = colorScheme.outline,
+                uncheckedTrackColor = colorScheme.surfaceContainerHighest,
+                uncheckedBorderColor = colorScheme.outline
+            )
+        )
+    }
+}
+
+/**
+ * Tiêu đề mix kiểu YouTube: bìa ghép từ thumbnail, tên "Danh sách kết hợp – …"
+ * và dòng phụ đề do YouTube tạo. Tên thô từ NewPipe có thể là "Mix - …" nên
+ * được chuẩn hoá sang tiếng Việt giống ứng dụng YouTube.
+ */
+@Composable
+private fun MixHeaderCard(
+    video: VideoItem,
+    mix: MixPlaylist,
+    queue: List<VideoItem>,
+    modifier: Modifier = Modifier
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val cardColor = if (isSystemInDarkTheme()) {
+        colorScheme.surfaceContainerHigh
+    } else {
+        colorScheme.surfaceContainer
+    }
+
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        color = cardColor,
+        shape = RoundedCornerShape(12.dp)
+    ) {
+        Row(
+            modifier = Modifier.padding(10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            MixCover(
+                videos = queue.ifEmpty { listOf(video) }.take(4),
+                modifier = Modifier
+                    .width(112.dp)
+                    .aspectRatio(16f / 9f)
+            )
+
+            Spacer(modifier = Modifier.width(12.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = mixHeaderTitle(mix.title, video.title),
+                    color = colorScheme.onSurface,
+                    fontSize = 14.sp,
+                    lineHeight = 19.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "YouTube tạo danh sách phát này cho riêng bạn",
+                    color = colorScheme.onSurfaceVariant,
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+private fun mixHeaderTitle(rawTitle: String, videoTitle: String): String {
+    val raw = rawTitle.trim().ifBlank { videoTitle.trim() }
+    val prefixes = listOf(
+        "Danh sách kết hợp – ",
+        "Danh sách kết hợp - ",
+        "Mix – ",
+        "Mix - "
+    )
+    val base = prefixes
+        .firstOrNull { raw.startsWith(it, ignoreCase = true) }
+        ?.let { raw.substring(it.length).trim() }
+        ?: raw
+
+    return when {
+        base.isBlank() -> "Danh sách kết hợp"
+        base.startsWith("Danh sách kết hợp", ignoreCase = true) -> base
+        else -> "Danh sách kết hợp – $base"
+    }
+}
+
+/** Bìa mix 2x2 giống ảnh ghép playlist của YouTube. */
+@Composable
+private fun MixCover(
+    videos: List<VideoItem>,
+    modifier: Modifier = Modifier
+) {
+    val colorScheme = MaterialTheme.colorScheme
+
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(colorScheme.surfaceContainerHighest)
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            Row(modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+            ) {
+                MixCoverTile(
+                    video = videos.getOrNull(0),
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                )
+                MixCoverTile(
+                    video = videos.getOrNull(1),
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                )
+            }
+            Row(modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+            ) {
+                MixCoverTile(
+                    video = videos.getOrNull(2),
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                )
+                MixCoverTile(
+                    video = videos.getOrNull(3),
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                )
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(4.dp)
+                .background(Color(0xCC000000), RoundedCornerShape(4.dp))
+                .padding(3.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Filled.PlaylistPlay,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(12.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun MixCoverTile(
+    video: VideoItem?,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    Box(
+        modifier = modifier.background(MaterialTheme.colorScheme.surfaceContainerHighest)
+    ) {
+        if (video != null) {
+            AsyncImage(
+                model = ImageRequest.Builder(context)
+                    .data(video.thumbnailUrl)
+                    .crossfade(true)
+                    .build(),
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop
+            )
+        }
+    }
+}
+
+/**
+ * Một dòng trong mix: số thứ tự, thumbnail nhỏ, tiêu đề/kênh và thời lượng.
+ * Video đang phát được tô đỏ; video kế tiếp có nhãn "Tiếp theo".
+ */
+@Composable
+private fun MixQueueRow(
+    video: VideoItem,
+    position: Int,
+    isCurrent: Boolean,
+    isNext: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val context = LocalContext.current
+    val rowColor = if (isCurrent) {
+        colorScheme.primary.copy(alpha = 0.10f)
+    } else {
+        Color.Transparent
+    }
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(rowColor)
+            .clickable(enabled = !isCurrent, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier.width(24.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            if (isCurrent) {
+                Icon(
+                    imageVector = Icons.Filled.PlayArrow,
+                    contentDescription = "Đang phát",
+                    tint = colorScheme.primary,
+                    modifier = Modifier.size(18.dp)
+                )
+            } else {
+                Text(
+                    text = position.toString(),
+                    color = colorScheme.onSurfaceVariant,
+                    fontSize = 12.sp
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.width(8.dp))
+
+        Box(
+            modifier = Modifier
+                .width(96.dp)
+                .aspectRatio(16f / 9f)
+                .clip(RoundedCornerShape(8.dp))
+                .background(colorScheme.surfaceContainerHighest)
+        ) {
+            AsyncImage(
+                model = ImageRequest.Builder(context)
+                    .data(video.thumbnailUrl)
+                    .crossfade(true)
+                    .build(),
+                contentDescription = video.title,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop
+            )
+        }
+
+        Spacer(modifier = Modifier.width(12.dp))
+
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = video.title,
+                color = if (isCurrent) colorScheme.primary else colorScheme.onSurface,
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+                fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Medium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = video.channelTitle,
+                    color = colorScheme.onSurfaceVariant,
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                if (isCurrent || isNext) {
+                    Spacer(modifier = Modifier.width(6.dp))
+                    MixStatusBadge(
+                        text = if (isCurrent) "Đang phát" else "Tiếp theo"
+                    )
+                }
+            }
+        }
+
+        if (video.duration.isNotBlank() && video.duration != "--:--") {
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = video.duration,
+                color = colorScheme.onSurfaceVariant,
+                fontSize = 11.sp,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
+private fun MixStatusBadge(text: String) {
+    val colorScheme = MaterialTheme.colorScheme
+    Surface(
+        color = colorScheme.primary.copy(alpha = 0.12f),
+        shape = RoundedCornerShape(4.dp)
+    ) {
+        Text(
+            text = text,
+            color = colorScheme.primary,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+        )
+    }
+}
+
+@Composable
+private fun RelatedVideosHeader(
+    showDivider: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    Column(modifier = modifier.fillMaxWidth()) {
+        if (showDivider) {
+            Spacer(modifier = Modifier.height(8.dp))
+            HorizontalDivider(
+                color = colorScheme.outlineVariant.copy(alpha = 0.5f)
+            )
+        }
+        Text(
+            text = "Video liên quan",
+            color = colorScheme.onSurface,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.padding(top = 16.dp, bottom = 4.dp)
+        )
     }
 }
 
