@@ -11,6 +11,7 @@ import com.luxysiv.puretube.data.local.AppSettings
 import com.luxysiv.puretube.data.local.SearchHistoryStore
 import com.luxysiv.puretube.data.local.SettingsStore
 import com.luxysiv.puretube.data.model.CommentItem
+import com.luxysiv.puretube.data.model.MixPlaylist
 import com.luxysiv.puretube.data.model.PlaybackPlan
 import com.luxysiv.puretube.data.model.VideoCategory
 import com.luxysiv.puretube.data.model.VideoDetails
@@ -159,6 +160,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _relatedVideos = MutableStateFlow<List<VideoItem>>(emptyList())
     val relatedVideos: StateFlow<List<VideoItem>> = _relatedVideos.asStateFlow()
 
+    /**
+     * "Danh sách kết hợp" YouTube của video đang phát.
+     *
+     * Khi có mix, nút Next và chế độ tự động phát đi theo đúng thứ tự mix này
+     * (kể cả tải thêm trang khi hết 25 video đầu); [relatedVideos] chỉ còn là
+     * phương án dự phòng khi YouTube không trả mix.
+     */
+    private val _mixPlaylist = MutableStateFlow<MixPlaylist?>(null)
+    val mixPlaylist: StateFlow<MixPlaylist?> = _mixPlaylist.asStateFlow()
+
     /** Mô tả đầy đủ + lượt xem/thích/avatar kênh thật của video đang xem. */
     private val _videoDetails = MutableStateFlow<VideoDetails?>(null)
     val videoDetails: StateFlow<VideoDetails?> = _videoDetails.asStateFlow()
@@ -204,6 +215,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     // Job trích URL stream cho video đang phát
     private var playbackResolveJob: Job? = null
+
+    // Job tải mix của video đang phát + job tải thêm trang mix khi hết danh sách
+    private var mixJob: Job? = null
+    private var mixMoreJob: Job? = null
 
     // Sleep timer job
     private var sleepTimerJob: Job? = null
@@ -296,6 +311,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             // Và mô tả/bình luận thật cho trang xem đang mở.
             startComments(video.id)
             loadVideoDetails(video)
+            // ViewModel mới (xoay màn hình) cần tải lại mix cho nút Next.
+            startMixLoad(video.id)
         }
 
         loadTrendingFeed(VideoCategory.ALL)
@@ -460,8 +477,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _playbackFailed.value = false
         _playbackFailureDetail.value = null
         val previousVideo = _playerState.value.currentVideo
+        // Giữ nguyên mix khi người dùng chuyển sang một video nằm trong mix hiện
+        // tại; chỉ tạo mix mới khi mở video từ nơi khác (tìm kiếm, trang chủ...).
+        val videoInCurrentMix = _mixPlaylist.value
+            ?.videos
+            ?.any { it.id == video.id } == true
         if (_playerState.value.currentVideo?.id != video.id) {
             _relatedVideos.value = emptyList()
+            if (!videoInCurrentMix) {
+                mixJob?.cancel()
+                mixMoreJob?.cancel()
+                _mixPlaylist.value = null
+            }
             if (addToBackStack && previousVideo != null) {
                 playStack.addLast(previousVideo)
                 while (playStack.size > 50) playStack.removeFirst()
@@ -482,6 +509,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
         _position.value = PlaybackPosition()
+
+        // Tải mix song song với việc trích URL stream để nút Next có dữ liệu
+        // ngay khi video bắt đầu phát.
+        if (!videoInCurrentMix) startMixLoad(video.id)
 
         // SponsorBlock: bỏ dữ liệu của video cũ và tải đoạn tài trợ của video mới.
         sponsorSegments = emptyList()
@@ -683,6 +714,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun closePlayer() {
         playbackResolveJob?.cancel()
         tickerJob?.cancel()
+        mixJob?.cancel()
+        mixMoreJob?.cancel()
 
         // Lưu vị trí hiện tại trước khi dừng để lần sau "Tiếp tục xem" đúng chỗ.
         val video = _playerState.value.currentVideo
@@ -706,6 +739,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _playbackFailed.value = false
         _playbackFailureDetail.value = null
         _relatedVideos.value = emptyList()
+        _mixPlaylist.value = null
         playStack.clear()
         sponsorSegments = emptyList()
         skippedSponsorSegments.clear()
@@ -898,12 +932,101 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /**
+     * Tải "danh sách kết hợp" của [videoId] ở nền. Lỗi mạng/extractor thì giữ
+     * nguyên danh sách video liên quan làm phương án dự phòng.
+     */
+    private fun startMixLoad(videoId: String) {
+        mixJob?.cancel()
+        mixMoreJob?.cancel()
+        mixJob = viewModelScope.launch {
+            val mix = YouTubeDataRepository.getMixPlaylist(videoId)
+            if (_playerState.value.currentVideo?.id != videoId) return@launch
+            if (mix != null && mix.videos.isNotEmpty()) {
+                _mixPlaylist.value = mix
+            }
+        }
+    }
+
     fun playNextVideo(force: Boolean = false) {
         if (!force && !_playerState.value.isAutoNextEnabled) return
         // Hẹn giờ tắt vừa dừng phát -> không tự phát tiếp để tôn trọng ý người dùng.
         if (stoppedBySleepTimer && !force) return
         val currentId = _playerState.value.currentVideo?.id
-        val next = _relatedVideos.value.firstOrNull { it.id != currentId }
+        val mix = _mixPlaylist.value
+
+        // Ưu tiên đi đúng thứ tự "danh sách kết hợp" của YouTube.
+        if (mix != null) {
+            val index = mix.videos.indexOfFirst { it.id == currentId }
+            if (index >= 0) {
+                val next = mix.videos.getOrNull(index + 1)
+                if (next != null) {
+                    playVideo(next)
+                    return
+                }
+            } else {
+                val next = mix.videos.firstOrNull { it.id != currentId }
+                if (next != null) {
+                    playVideo(next)
+                    return
+                }
+            }
+            // Hết 25 video của trang hiện tại: tải thêm rồi mới phát tiếp.
+            if (mix.hasMore) {
+                loadMoreMixAndPlay(currentId)
+                return
+            }
+        }
+
+        playNextFallback(currentId, mix)
+    }
+
+    /** Tải trang mix kế tiếp rồi tự phát video đầu tiên của trang đó. */
+    private fun loadMoreMixAndPlay(currentId: String?) {
+        if (mixMoreJob?.isActive == true) return
+        val mixId = _mixPlaylist.value?.id ?: run {
+            playNextFallback(currentId, _mixPlaylist.value)
+            return
+        }
+        mixMoreJob = viewModelScope.launch {
+            val page = YouTubeDataRepository.getMoreMix(mixId)
+            val current = _mixPlaylist.value
+            if (current == null || current.id != mixId) return@launch
+
+            if (page == null) {
+                // Không tải thêm được: đánh dấu hết để không thử lại liên tục
+                // mỗi lần bấm Next, rồi chuyển sang video liên quan.
+                _mixPlaylist.value = current.copy(hasMore = false)
+                playNextFallback(_playerState.value.currentVideo?.id, _mixPlaylist.value)
+                return@launch
+            }
+
+            val knownIds = current.videos.mapTo(mutableSetOf()) { it.id }
+            val merged = current.copy(
+                videos = current.videos + page.videos.filter { it.id !in knownIds },
+                hasMore = page.hasMore
+            )
+            _mixPlaylist.value = merged
+
+            // Người dùng đã đổi video trong lúc chờ mạng: không tự phát đè lên.
+            if (_playerState.value.currentVideo?.id != currentId) return@launch
+
+            val index = merged.videos.indexOfFirst { it.id == currentId }
+            val next = if (index >= 0) merged.videos.getOrNull(index + 1) else null
+            if (next != null) {
+                playVideo(next)
+            } else {
+                playNextFallback(currentId, merged)
+            }
+        }
+    }
+
+    /** Khi không có mix (hoặc mix đã hết): dùng video liên quan, tránh lặp lại mix. */
+    private fun playNextFallback(currentId: String?, mix: MixPlaylist?) {
+        val mixIds: Set<String> = mix?.videos?.mapTo(mutableSetOf()) { it.id } ?: emptySet()
+        val next = _relatedVideos.value.firstOrNull { it.id != currentId && it.id !in mixIds }
+            ?: _relatedVideos.value.firstOrNull { it.id != currentId }
+            ?: _trendingVideos.value.firstOrNull { it.id != currentId && it.id !in mixIds }
             ?: _trendingVideos.value.firstOrNull { it.id != currentId }
             ?: return
         playVideo(next)

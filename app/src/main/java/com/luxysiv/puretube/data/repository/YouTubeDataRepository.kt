@@ -1,6 +1,7 @@
 package com.luxysiv.puretube.data.repository
 
 import com.luxysiv.puretube.data.model.CommentPage
+import com.luxysiv.puretube.data.model.MixPlaylist
 import com.luxysiv.puretube.data.model.PlaybackData
 import com.luxysiv.puretube.data.model.VideoCategory
 import com.luxysiv.puretube.data.model.VideoDetails
@@ -273,6 +274,16 @@ object YouTubeDataRepository {
     /** Thông tin chi tiết của video (mô tả đầy đủ...) khi khôi phục phiên xem. */
     suspend fun getVideoDetails(videoId: String): VideoDetails? = withContext(Dispatchers.IO) {
         runCatching { NewPipeDataSource.videoDetailsBlocking(videoId) }.getOrNull()
+    }
+
+    /** "Danh sách kết hợp" YouTube của video; null khi không lấy được (dùng related làm dự phòng). */
+    suspend fun getMixPlaylist(videoId: String): MixPlaylist? = withContext(Dispatchers.IO) {
+        runCatching { NewPipeDataSource.mixPlaylistBlocking(videoId) }.getOrNull()
+    }
+
+    /** Trang kế tiếp của mix đang phát (tối đa 25 video). */
+    suspend fun getMoreMix(mixId: String): MixPlaylist? = withContext(Dispatchers.IO) {
+        runCatching { NewPipeDataSource.moreMixBlocking(mixId) }.getOrNull()
     }
 
     /** Một trang bình luận thật; null nghĩa là lỗi mạng/extractor. */

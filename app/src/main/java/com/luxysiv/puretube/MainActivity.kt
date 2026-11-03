@@ -91,6 +91,7 @@ class MainActivity : ComponentActivity() {
                     applyKeepScreenOn()
                 }
                 val relatedVideos by viewModel.relatedVideos.collectAsStateWithLifecycle()
+                val mixPlaylist by viewModel.mixPlaylist.collectAsStateWithLifecycle()
                 val videoDetails by viewModel.videoDetails.collectAsStateWithLifecycle()
                 val comments by viewModel.comments.collectAsStateWithLifecycle()
                 val commentsLoading by viewModel.commentsLoading.collectAsStateWithLifecycle()
@@ -339,6 +340,7 @@ class MainActivity : ComponentActivity() {
                             },
                             positionFlow = viewModel.position,
                             relatedVideos = relatedVideos,
+                            mixPlaylist = mixPlaylist,
                             videoDetails = videoDetails,
                             comments = comments,
                             commentsLoading = commentsLoading,

@@ -88,6 +88,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
 import com.luxysiv.puretube.data.model.CommentItem
+import com.luxysiv.puretube.data.model.MixPlaylist
 import com.luxysiv.puretube.data.model.PlaybackPlan
 import com.luxysiv.puretube.data.model.VideoDetails
 import com.luxysiv.puretube.data.model.VideoItem
@@ -121,6 +122,7 @@ fun PlayerDetailSheet(
     playerState: PurePlayerState,
     positionFlow: StateFlow<PlaybackPosition>,
     relatedVideos: List<VideoItem>,
+    mixPlaylist: MixPlaylist? = null,
     playbackPlan: PlaybackPlan?,
     videoDetails: VideoDetails?,
     comments: List<CommentItem>,
@@ -195,7 +197,15 @@ fun PlayerDetailSheet(
         )
     }
 
-    val related = relatedVideos.filter { it.id != video.id }
+    val mixVideos = mixPlaylist?.videos.orEmpty().filter { it.id != video.id }
+    val related = if (mixVideos.isNotEmpty()) {
+        // Mix đứng trước, sau đó bổ sung video liên quan chưa có trong mix.
+        val mixIds = mixVideos.mapTo(mutableSetOf()) { it.id }
+        mixVideos + relatedVideos.filter { it.id != video.id && it.id !in mixIds }
+    } else {
+        relatedVideos.filter { it.id != video.id }
+    }
+    val upNextMixTitle = if (mixVideos.isNotEmpty()) mixPlaylist?.title else null
 
     // Mở đúng video/bình luận trên YouTube khi người dùng muốn đăng nhập để
     // bình luận hoặc trả lời. Không giả lập thao tác ghi bình luận trong app.
@@ -370,6 +380,7 @@ fun PlayerDetailSheet(
                         Column(modifier = Modifier.padding(horizontal = 16.dp)) {
                             UpNextHeader(
                                 isAutoNextEnabled = playerState.isAutoNextEnabled,
+                                mixTitle = upNextMixTitle,
                                 onToggleAutoNext = onToggleAutoNext
                             )
                         }
@@ -566,6 +577,7 @@ fun PlayerDetailSheet(
                                     )
                                     UpNextHeader(
                                         isAutoNextEnabled = playerState.isAutoNextEnabled,
+                                        mixTitle = upNextMixTitle,
                                         onToggleAutoNext = onToggleAutoNext
                                     )
                                 }
@@ -1390,42 +1402,57 @@ private fun ExpandedDescription(
 @Composable
 private fun UpNextHeader(
     isAutoNextEnabled: Boolean,
-    onToggleAutoNext: () -> Unit
+    onToggleAutoNext: () -> Unit,
+    mixTitle: String? = null
 ) {
     val colorScheme = MaterialTheme.colorScheme
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 16.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = "Video tiếp theo",
-            color = colorScheme.onSurface,
-            fontSize = 16.sp,
-            fontWeight = FontWeight.Medium
-        )
-
-        Spacer(modifier = Modifier.weight(1f))
-
-        Text(
-            text = "Tự động phát",
-            color = colorScheme.onSurfaceVariant,
-            fontSize = 12.sp
-        )
-        Spacer(modifier = Modifier.width(2.dp))
-        Switch(
-            checked = isAutoNextEnabled,
-            onCheckedChange = { onToggleAutoNext() },
-            modifier = Modifier.scale(0.75f),
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = colorScheme.onPrimary,
-                checkedTrackColor = colorScheme.primary,
-                uncheckedThumbColor = colorScheme.outline,
-                uncheckedTrackColor = colorScheme.surfaceContainerHighest,
-                uncheckedBorderColor = colorScheme.outline
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 16.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Video tiếp theo",
+                color = colorScheme.onSurface,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Medium
             )
-        )
+
+            Spacer(modifier = Modifier.weight(1f))
+
+            Text(
+                text = "Tự động phát",
+                color = colorScheme.onSurfaceVariant,
+                fontSize = 12.sp
+            )
+            Spacer(modifier = Modifier.width(2.dp))
+            Switch(
+                checked = isAutoNextEnabled,
+                onCheckedChange = { onToggleAutoNext() },
+                modifier = Modifier.scale(0.75f),
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = colorScheme.onPrimary,
+                    checkedTrackColor = colorScheme.primary,
+                    uncheckedThumbColor = colorScheme.outline,
+                    uncheckedTrackColor = colorScheme.surfaceContainerHighest,
+                    uncheckedBorderColor = colorScheme.outline
+                )
+            )
+        }
+
+        if (!mixTitle.isNullOrBlank()) {
+            Text(
+                text = mixTitle,
+                color = colorScheme.onSurfaceVariant,
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(bottom = 8.dp)
+            )
+        }
     }
 }
 

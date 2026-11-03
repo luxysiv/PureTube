@@ -2,6 +2,7 @@ package com.luxysiv.puretube.data.repository
 
 import com.luxysiv.puretube.data.model.CommentItem
 import com.luxysiv.puretube.data.model.CommentPage
+import com.luxysiv.puretube.data.model.MixPlaylist
 import com.luxysiv.puretube.data.model.PlaybackData
 import com.luxysiv.puretube.data.model.PlaybackPlan
 import com.luxysiv.puretube.data.model.PlaybackSource
@@ -25,6 +26,7 @@ import org.schabi.newpipe.extractor.downloader.Response
 import org.schabi.newpipe.extractor.linkhandler.SearchQueryHandlerFactory
 import org.schabi.newpipe.extractor.localization.ContentCountry
 import org.schabi.newpipe.extractor.localization.Localization
+import org.schabi.newpipe.extractor.playlist.PlaylistInfo
 import org.schabi.newpipe.extractor.search.SearchInfo
 import org.schabi.newpipe.extractor.services.youtube.linkHandler.YoutubeSearchQueryHandlerFactory
 import org.schabi.newpipe.extractor.stream.Description
@@ -311,6 +313,100 @@ object NewPipeDataSource {
     /** Chỉ lấy thông tin chi tiết (dùng khi khôi phục phiên đang phát). */
     fun videoDetailsBlocking(videoId: String): VideoDetails? =
         streams(videoId)?.toVideoDetails()
+
+    // ------------------------------------------------------------------
+    // Danh sách kết hợp (YouTube Mix)
+    // ------------------------------------------------------------------
+
+    private class MixSession(
+        val id: String,
+        val url: String,
+        val info: PlaylistInfo
+    )
+
+    private val mixLock = Any()
+
+    /** Phiên mix của video đang phát, dùng để tải trang kế tiếp khi hết 25 video đầu. */
+    private var mixSession: MixSession? = null
+
+    /** Mix id của lần tải gần nhất; chặn kết quả cũ ghi đè khi người dùng đổi video nhanh. */
+    private var requestedMixId: String? = null
+
+    /**
+     * Lấy "danh sách kết hợp" YouTube của một video.
+     *
+     * YouTube tự sinh mix với id `RD<videoId>`; dùng URL watch kèm `list` để
+     * NewPipe chọn đúng [org.schabi.newpipe.extractor.services.youtube.extractors.YoutubeMixPlaylistExtractor].
+     * Trả về null khi extractor lỗi để UI quay về danh sách video liên quan.
+     */
+    fun mixPlaylistBlocking(videoId: String): MixPlaylist? {
+        if (videoId.isBlank()) return null
+        val mixId = "RD$videoId"
+        synchronized(mixLock) { requestedMixId = mixId }
+        return try {
+            ensureInit()
+            val url = "https://www.youtube.com/watch?v=$videoId&list=$mixId"
+            val info = PlaylistInfo.getInfo(ServiceList.YouTube, url)
+            val videos = info.relatedItems
+                .orEmpty()
+                .filterIsInstance<StreamInfoItem>()
+                .mapNotNull { it.toVideoItem() }
+                .distinctBy { it.id }
+            if (videos.isEmpty()) return null
+
+            synchronized(mixLock) {
+                // Một video khác đã được chọn trong lúc mạng đang trả kết quả:
+                // bỏ kết quả này, không thay phiên mix hiện tại.
+                if (requestedMixId != mixId) return null
+                mixSession = MixSession(mixId, url, info)
+            }
+            MixPlaylist(
+                id = mixId,
+                title = info.name.orEmpty(),
+                videos = videos,
+                hasMore = info.nextPage != null
+            )
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /**
+     * Tải trang kế tiếp của mix [mixId] (YouTube trả thêm tối đa 25 video).
+     * Trả về null nếu phiên mix đã bị thay bởi video khác hoặc mạng lỗi.
+     */
+    fun moreMixBlocking(mixId: String): MixPlaylist? {
+        val session = synchronized(mixLock) {
+            mixSession?.takeIf { it.id == mixId }
+        } ?: return null
+        return try {
+            ensureInit()
+            val page = session.info.nextPage
+                ?: return MixPlaylist(
+                    id = session.id,
+                    title = session.info.name.orEmpty(),
+                    hasMore = false
+                )
+            val result = PlaylistInfo.getMoreItems(ServiceList.YouTube, session.url, page)
+            session.info.nextPage = result.nextPage
+            val videos = result.items
+                .orEmpty()
+                .filterIsInstance<StreamInfoItem>()
+                .mapNotNull { it.toVideoItem() }
+                .distinctBy { it.id }
+            synchronized(mixLock) {
+                if (mixSession?.id != mixId) return null
+            }
+            MixPlaylist(
+                id = session.id,
+                title = session.info.name.orEmpty(),
+                videos = videos,
+                hasMore = result.hasNextPage()
+            )
+        } catch (_: Exception) {
+            null
+        }
+    }
 
     // ------------------------------------------------------------------
     // Bình luận (CommentsExtractor của NewPipe)
