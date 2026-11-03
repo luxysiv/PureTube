@@ -73,10 +73,12 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -117,6 +119,8 @@ import kotlin.math.abs
  *    trên đi và lộ thẻ dưới, chạm để mở rộng đúng nội dung của thẻ đó (lúc mở
  *    rộng sẽ ẩn "Video tiếp theo");
  *  - "Video tiếp theo" với thẻ thumbnail rộng + nút tự động phát;
+ *  - "Danh sách kết hợp" thu gọn mặc định, chạm vào thẻ mới xổ ra danh sách
+ *    đầy đủ; phía dưới vẫn là các video gợi ý kế tiếp;
  *  - bình luận thật lấy từ NewPipe Extractor, có phản hồi mở rộng được.
  *
  * Tablet dùng hai cột giống YouTube: nội dung chính bên trái, video tiếp theo
@@ -184,6 +188,12 @@ fun PlayerDetailSheet(
     // mở rộng thẻ nào thì chỉ hiện đầy đủ nội dung của thẻ đó.
     var expandedCard by remember(video.id) { mutableStateOf<MetaCard?>(null) }
     var showSleepTimerDialog by remember { mutableStateOf(false) }
+    // "Danh sách kết hợp" giống YouTube: mặc định thu gọn, chỉ xổ ra khi
+    // người dùng chạm vào thẻ mix. Trạng thái được giữ khi chuyển bài trong
+    // mix và chỉ đặt lại khi mở một video không có mix.
+    var mixExpanded by rememberSaveable(mixPlaylist != null) {
+        mutableStateOf(false)
+    }
 
     // Nút back: thu gọn thẻ đang mở trước, rồi mới thoát toàn màn hình/thu nhỏ.
     BackHandler {
@@ -390,6 +400,8 @@ fun PlayerDetailSheet(
                         mixPlaylist = mixPlaylist,
                         mixQueue = mixQueue,
                         related = related,
+                        mixExpanded = mixExpanded,
+                        onToggleMixExpanded = { mixExpanded = !mixExpanded },
                         isAutoNextEnabled = playerState.isAutoNextEnabled,
                         favoriteIds = favoriteIds,
                         watchLaterIds = watchLaterIds,
@@ -570,6 +582,8 @@ fun PlayerDetailSheet(
                                 mixPlaylist = mixPlaylist,
                                 mixQueue = mixQueue,
                                 related = related,
+                                mixExpanded = mixExpanded,
+                                onToggleMixExpanded = { mixExpanded = !mixExpanded },
                                 isAutoNextEnabled = playerState.isAutoNextEnabled,
                                 favoriteIds = favoriteIds,
                                 watchLaterIds = watchLaterIds,
@@ -1380,14 +1394,19 @@ private fun ExpandedDescription(
 
 /**
  * Toàn bộ phần "Video tiếp theo" dùng chung cho cả bố cục điện thoại và
- * tablet. Mix luôn đứng trước và giữ đúng thứ tự YouTube; video liên quan chỉ
- * xuất hiện ở một mục riêng phía sau.
+ * tablet.
+ *
+ * Giống YouTube: "Danh sách kết hợp" mặc định chỉ hiện một thẻ thu gọn; chạm
+ * vào thẻ mới xổ ra danh sách đầy đủ (giữ nguyên thứ tự và các video đã phát).
+ * Phía dưới luôn là các video gợi ý kế tiếp như bản cũ.
  */
 private fun LazyListScope.upNextSection(
     video: VideoItem,
     mixPlaylist: MixPlaylist?,
     mixQueue: List<VideoItem>,
     related: List<VideoItem>,
+    mixExpanded: Boolean,
+    onToggleMixExpanded: () -> Unit,
     isAutoNextEnabled: Boolean,
     favoriteIds: Set<String>,
     watchLaterIds: Set<String>,
@@ -1419,26 +1438,30 @@ private fun LazyListScope.upNextSection(
                 video = video,
                 mix = mixPlaylist,
                 queue = mixQueue,
+                expanded = mixExpanded,
+                onToggle = onToggleMixExpanded,
                 modifier = Modifier.padding(
                     start = 16.dp,
                     end = 16.dp,
-                    bottom = 4.dp
+                    bottom = if (mixExpanded) 4.dp else 8.dp
                 )
             )
         }
 
-        items(
-            count = mixQueue.size,
-            key = { index -> "mix_${mixQueue[index].id}" }
-        ) { index ->
-            val mixVideo = mixQueue[index]
-            MixQueueRow(
-                video = mixVideo,
-                position = index + 1,
-                isCurrent = mixVideo.id == video.id,
-                onClick = { onSelectVideo(mixVideo) },
-                modifier = Modifier.animateItem()
-            )
+        if (mixExpanded) {
+            items(
+                count = mixQueue.size,
+                key = { index -> "mix_${mixQueue[index].id}" }
+            ) { index ->
+                val mixVideo = mixQueue[index]
+                MixQueueRow(
+                    video = mixVideo,
+                    position = index + 1,
+                    isCurrent = mixVideo.id == video.id,
+                    onClick = { onSelectVideo(mixVideo) },
+                    modifier = Modifier.animateItem()
+                )
+            }
         }
     }
 
@@ -1518,12 +1541,17 @@ private fun UpNextHeader(
  * Tiêu đề mix kiểu YouTube: bìa ghép từ thumbnail, tên "Danh sách kết hợp – …"
  * và dòng phụ đề do YouTube tạo. Tên thô từ NewPipe có thể là "Mix - …" nên
  * được chuẩn hoá sang tiếng Việt giống ứng dụng YouTube.
+ *
+ * Cả thẻ là một nút: chạm để xổ ra hoặc thu gọn danh sách bên dưới, mũi tên
+ * xoay theo trạng thái giống panel "Video tiếp theo" của YouTube.
  */
 @Composable
 private fun MixHeaderCard(
     video: VideoItem,
     mix: MixPlaylist,
     queue: List<VideoItem>,
+    expanded: Boolean,
+    onToggle: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colorScheme = MaterialTheme.colorScheme
@@ -1532,11 +1560,23 @@ private fun MixHeaderCard(
     } else {
         colorScheme.surfaceContainer
     }
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = tween(200),
+        label = "mixChevron"
+    )
+    val currentIndex = queue.indexOfFirst { it.id == video.id }
+    val subtitle = when {
+        expanded && currentIndex >= 0 -> "Đang phát ${currentIndex + 1}/${queue.size}"
+        expanded -> "${queue.size} video"
+        else -> "YouTube tạo danh sách phát này cho riêng bạn"
+    }
 
     Surface(
         modifier = modifier.fillMaxWidth(),
         color = cardColor,
-        shape = RoundedCornerShape(12.dp)
+        shape = RoundedCornerShape(12.dp),
+        onClick = onToggle
     ) {
         Row(
             modifier = Modifier.padding(10.dp),
@@ -1563,7 +1603,7 @@ private fun MixHeaderCard(
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = "YouTube tạo danh sách phát này cho riêng bạn",
+                    text = subtitle,
                     color = colorScheme.onSurfaceVariant,
                     fontSize = 12.sp,
                     lineHeight = 16.sp,
@@ -1571,6 +1611,21 @@ private fun MixHeaderCard(
                     overflow = TextOverflow.Ellipsis
                 )
             }
+
+            Spacer(modifier = Modifier.width(4.dp))
+
+            Icon(
+                imageVector = Icons.Filled.KeyboardArrowDown,
+                contentDescription = if (expanded) {
+                    "Thu gọn danh sách kết hợp"
+                } else {
+                    "Mở danh sách kết hợp"
+                },
+                tint = colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .size(24.dp)
+                    .rotate(chevronRotation)
+            )
         }
     }
 }
