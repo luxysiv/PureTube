@@ -1710,7 +1710,7 @@ private fun MixQueueRow(
             .fillMaxWidth()
             .background(rowColor)
             .clickable(enabled = !isCurrent, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 6.dp),
+            .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(

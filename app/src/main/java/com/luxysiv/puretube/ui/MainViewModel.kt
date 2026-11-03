@@ -1036,7 +1036,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * Phím "bài trước" (Bluetooth/tai nghe).
      *
      * Đang xem dở (quá 3 giây) thì quay về đầu video như YouTube; nếu đã ở đầu
-     * video thì lùi về video đã phát trước đó trong phiên (nếu có).
+     * video thì lùi về video trước đó trong "danh sách kết hợp" (hoặc trong
+     * phiên phát nếu video hiện tại không thuộc mix).
      */
     fun playPreviousVideo() {
         if (playbackEngine.currentPositionMs() > 3_000L) {
@@ -1044,6 +1045,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _position.value = _position.value.copy(currentSeconds = 0f)
             return
         }
+
+        // Trong mix, "bài trước" đi đúng thứ tự playlist của YouTube, kể cả khi
+        // người dùng đã nhảy cóc tới một video ở giữa danh sách.
+        val currentId = _playerState.value.currentVideo?.id
+        val mix = _mixPlaylist.value
+        val mixIndex = mix?.videos?.indexOfFirst { it.id == currentId } ?: -1
+        if (mix != null && mixIndex > 0) {
+            playVideo(mix.videos[mixIndex - 1], addToBackStack = false)
+            return
+        }
+
         val previous = playStack.removeLastOrNull()
         if (previous != null) {
             playVideo(previous, addToBackStack = false)
