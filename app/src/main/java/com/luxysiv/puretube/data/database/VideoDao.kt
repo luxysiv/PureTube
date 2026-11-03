@@ -18,11 +18,22 @@ interface VideoDao {
     @Query("SELECT * FROM saved_videos WHERE isWatchLater = 1 ORDER BY watchLaterAddedAt DESC, videoId DESC")
     fun getWatchLater(): Flow<List<VideoEntity>>
 
+    /**
+     * ID các video đã từng phát, video xem gần nhất đứng trước. Dùng để ưu tiên
+     * video đã play lên đầu kết quả tìm kiếm.
+     */
+    @Query("SELECT videoId FROM saved_videos WHERE lastWatchedTimestamp > 0 ORDER BY lastWatchedTimestamp DESC")
+    suspend fun getWatchedVideoIds(): List<String>
+
     @Query("SELECT videoId FROM saved_videos WHERE isFavorite = 1")
     fun getFavoriteIds(): Flow<List<String>>
 
     @Query("SELECT videoId FROM saved_videos WHERE isWatchLater = 1")
     fun getWatchLaterIds(): Flow<List<String>>
+
+    /** ID các video đã từng phát (không giới hạn số lượng, khác với [getHistory]). */
+    @Query("SELECT videoId FROM saved_videos WHERE lastWatchedTimestamp > 0")
+    fun observeWatchedVideoIds(): Flow<List<String>>
 
     @Query("SELECT * FROM saved_videos WHERE videoId = :videoId LIMIT 1")
     suspend fun getVideoById(videoId: String): VideoEntity?

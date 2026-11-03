@@ -125,6 +125,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val watchLater = videoDao.getWatchLater()
     val favoriteIds = videoDao.getFavoriteIds().map { it.toSet() }
     val watchLaterIds = videoDao.getWatchLaterIds().map { it.toSet() }
+    val watchedIds = videoDao.observeWatchedVideoIds().map { it.toSet() }
 
     // Player State
     private val _playerState = MutableStateFlow(
@@ -436,11 +437,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
 
             if (requestId == searchRequestId) {
-                _searchResults.value = result.videos
+                _searchResults.value = prioritizeWatched(result.videos)
                 _searchError.value = result.failed
                 _isSearching.value = false
             }
         }
+    }
+
+    /**
+     * Đưa các video người dùng đã phát lên đầu kết quả tìm kiếm, video xem gần
+     * nhất đứng trước; các video còn lại giữ nguyên thứ tự liên quan của
+     * YouTube (sortedBy là sắp xếp ổn định).
+     */
+    private suspend fun prioritizeWatched(videos: List<VideoItem>): List<VideoItem> {
+        if (videos.isEmpty()) return videos
+        val watchedIds = runCatching { videoDao.getWatchedVideoIds() }
+            .getOrDefault(emptyList())
+        if (watchedIds.isEmpty()) return videos
+
+        val rankById = watchedIds.withIndex().associate { (index, id) -> id to index }
+        return videos.sortedBy { rankById[it.id] ?: Int.MAX_VALUE }
     }
 
     /** Xoá lịch sử tìm kiếm thật đang lưu trên thiết bị. */

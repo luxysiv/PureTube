@@ -126,6 +126,9 @@ class MainActivity : ComponentActivity() {
                 val watchLaterIds by viewModel.watchLaterIds.collectAsStateWithLifecycle(
                     initialValue = emptySet()
                 )
+                val watchedIds by viewModel.watchedIds.collectAsStateWithLifecycle(
+                    initialValue = emptySet()
+                )
 
                 val snackbarHostState = remember { SnackbarHostState() }
                 val backgroundColor = MaterialTheme.colorScheme.background
@@ -254,6 +257,7 @@ class MainActivity : ComponentActivity() {
                                         popularSearches = popularSearches,
                                         favoriteIds = favoriteIds,
                                         watchLaterIds = watchLaterIds,
+                                        watchedIds = watchedIds,
                                         onQueryChange = viewModel::onSearchQueryChange,
                                         onSearchSubmit = viewModel::performSearch,
                                         onClearRecentSearches = viewModel::clearSearchHistory,

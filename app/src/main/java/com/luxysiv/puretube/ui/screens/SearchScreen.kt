@@ -116,6 +116,7 @@ fun SearchScreen(
     onToggleWatchLater: (VideoItem) -> Unit,
     favoriteIds: Set<String> = emptySet(),
     watchLaterIds: Set<String> = emptySet(),
+    watchedIds: Set<String> = emptySet(),
     autoFocus: Boolean = true,
     onBack: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -419,12 +420,18 @@ fun SearchScreen(
             }
 
             SearchViewState.RESULTS -> {
-                val sortedResults = remember(searchResults, sort) {
-                    when (sort) {
+                // Chốt danh sách "đã phát" tại thời điểm có kết quả để thứ tự
+                // không tự đổi ngay sau khi người dùng vừa xem một video rồi quay lại.
+                val prioritizedIds = remember(searchResults) { watchedIds }
+                val sortedResults = remember(searchResults, sort, prioritizedIds) {
+                    val sorted = when (sort) {
                         1 -> searchResults.sortedBy { parseAgeHours(it.publishedTime) }
                         2 -> searchResults.sortedByDescending { parseViewCount(it.viewCount) }
                         else -> searchResults
                     }
+                    // Video đã phát luôn đứng đầu, kể cả khi người dùng đổi kiểu
+                    // sắp xếp; sortedBy ổn định nên thứ tự trong từng nhóm giữ nguyên.
+                    sorted.sortedBy { if (it.id in prioritizedIds) 0 else 1 }
                 }
 
                 LazyColumn(
