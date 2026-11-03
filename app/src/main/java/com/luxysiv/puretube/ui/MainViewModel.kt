@@ -31,6 +31,7 @@ import com.luxysiv.puretube.player.PlaybackEngineProvider
 import com.luxysiv.puretube.player.PlaybackPosition
 import com.luxysiv.puretube.player.PlaybackService
 import com.luxysiv.puretube.player.PurePlayerState
+import com.luxysiv.puretube.player.RepeatMode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -153,12 +154,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             isResumeEnabled = settings.resumePlayback,
             isSponsorBlockEnabled = settings.skipSponsors,
             playbackSpeed = settings.playbackSpeed,
-            selectedQuality = qualityLabel(settings.qualityHeight),
+            playbackPitch = settings.playbackPitch,
+            isSkipSilenceEnabled = settings.skipSilence,
+            selectedQuality = qualityLabel(currentConfiguredQuality()),
+            wifiQualityLabel = qualityLabel(settings.qualityHeight),
+            mobileQualityLabel = qualityLabel(settings.qualityMobileHeight),
+            isDataSaverEnabled = settings.dataSaver,
             captionsEnabled = settings.captionsEnabled,
             captionLanguageTag = settings.captionLanguageTag
         )
     )
     val playerState: StateFlow<PurePlayerState> = _playerState.asStateFlow()
+
+    // Hàng đợi do người dùng tạo. Chỉ giữ trong bộ nhớ như YouTube khi chưa
+    // đăng nhập: tắt hẳn app là mất, không cần migration Room.
+    private val _queue = MutableStateFlow<List<VideoItem>>(emptyList())
+    val queue: StateFlow<List<VideoItem>> = _queue.asStateFlow()
+
+    private val _repeatMode = MutableStateFlow(RepeatMode.OFF)
+    val repeatMode: StateFlow<RepeatMode> = _repeatMode.asStateFlow()
+
+    // Các video đã từng nằm trong hàng đợi, dùng để quay vòng khi bật "Lặp tất cả".
+    private val queueCycle = mutableListOf<VideoItem>()
 
     /** Tiến độ phát tách riêng để root không recompose mỗi 500 ms. */
     private val _position = MutableStateFlow(PlaybackPosition())
@@ -282,12 +299,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
         override fun onLost(network: Network) {
             viewModelScope.launch {
+                applyNetworkQuality()
                 if (_playbackFailed.value && !isNetworkAvailable()) {
                     autoRetryJob?.cancel()
                     autoRetryJob = null
                     _playerState.update { it.copy(isWaitingForNetwork = true) }
                 }
             }
+        }
+
+        override fun onCapabilitiesChanged(
+            network: Network,
+            networkCapabilities: NetworkCapabilities
+        ) {
+            viewModelScope.launch { applyNetworkQuality() }
         }
     }
 
@@ -322,10 +347,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         playbackEngine.setCaptions(settings.captionsEnabled, settings.captionLanguageTag)
+        playbackEngine.setSpeed(settings.playbackSpeed)
+        playbackEngine.setPitch(settings.playbackPitch)
+        playbackEngine.setSkipSilenceEnabled(settings.skipSilence)
+        applyNetworkQuality()
         runCatching {
             connectivityManager?.registerDefaultNetworkCallback(networkCallback)
         }
-        playbackEngine.onEnded = { playNextVideo() }
+        playbackEngine.onEnded = { onPlaybackEnded() }
         playbackEngine.onIsPlayingChanged = { isPlaying ->
             _playerState.update { it.copy(isPlaying = isPlaying) }
             if (isPlaying) {
@@ -368,7 +397,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     currentVideo = video,
                     isPlaying = playbackEngine.player.isPlaying,
                     playbackSpeed = settings.playbackSpeed,
-                    selectedQuality = qualityLabel(settings.qualityHeight)
+                    playbackPitch = settings.playbackPitch,
+                    isSkipSilenceEnabled = settings.skipSilence,
+                    selectedQuality = qualityLabel(currentConfiguredQuality())
                 )
             }
             if (playbackEngine.player.isPlaying) startTicker()
@@ -645,6 +676,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         playbackEngine.pauseForSwitch()
         PlaybackService.start(appContext)
 
+        // Video được chọn từ nơi khác mà đang nằm trong hàng đợi: bỏ khỏi hàng
+        // đợi để không phát lặp lại lần nữa (nó đã trở thành video hiện tại).
+        if (_queue.value.any { it.id == video.id }) {
+            _queue.update { items -> items.filterNot { it.id == video.id } }
+        }
+
         // Chuẩn bị kế hoạch phát mới (trích URL stream cho ExoPlayer)
         playbackResolveJob?.cancel()
         // Ticker cũ đọc vị trí của media item đang tạm dừng; dừng nó để không
@@ -780,7 +817,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
 
             playbackEngine.setSpeed(settings.playbackSpeed)
-            playbackEngine.setQualityHeight(settings.qualityHeight.takeIf { it > 0 })
+            playbackEngine.setPitch(settings.playbackPitch)
+            playbackEngine.setSkipSilenceEnabled(settings.skipSilence)
+            playbackEngine.setQualityHeight(effectiveQualityHeight().takeIf { it > 0 })
             playbackEngine.load(
                 video = video,
                 plan = data.plan,
@@ -809,6 +848,48 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val capabilities = manager.getNetworkCapabilities(manager.activeNetwork ?: return false)
             ?: return false
         return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }
+
+    /**
+     * Mạng hiện tại có tính lưu lượng không (dữ liệu di động, hotspot...).
+     * Wi-Fi thường có NET_CAPABILITY_NOT_METERED.
+     */
+    private fun isMeteredNetwork(): Boolean {
+        val manager = connectivityManager ?: return false
+        val capabilities = manager.getNetworkCapabilities(manager.activeNetwork ?: return false)
+            ?: return false
+        return !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+    }
+
+    private fun currentConfiguredQuality(): Int =
+        if (isMeteredNetwork()) settings.qualityMobileHeight else settings.qualityHeight
+
+    /**
+     * Chất lượng thực sự áp cho ExoPlayer. "Tiết kiệm dữ liệu" chỉ hạ mức
+     * "Tự động" trên mạng di động xuống 480p; nếu người dùng đã chọn mức cụ
+     * thể thì tôn trọng lựa chọn đó.
+     */
+    private fun effectiveQualityHeight(): Int {
+        val metered = isMeteredNetwork()
+        val configured = if (metered) settings.qualityMobileHeight else settings.qualityHeight
+        return if (metered && configured <= 0 && settings.dataSaver) 480 else configured
+    }
+
+    /** Áp lại chất lượng khi đổi Wi-Fi ↔ dữ liệu di động hoặc đổi tuỳ chọn. */
+    private fun applyNetworkQuality() {
+        val metered = isMeteredNetwork()
+        playbackEngine.setQualityHeight(effectiveQualityHeight().takeIf { it > 0 })
+        _playerState.update {
+            it.copy(
+                selectedQuality = qualityLabel(
+                    if (metered) settings.qualityMobileHeight else settings.qualityHeight
+                ),
+                wifiQualityLabel = qualityLabel(settings.qualityHeight),
+                mobileQualityLabel = qualityLabel(settings.qualityMobileHeight),
+                isDataSaverEnabled = settings.dataSaver,
+                isMeteredNetwork = metered
+            )
+        }
     }
 
     private fun onPlaybackFailure() {
@@ -999,6 +1080,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _relatedVideos.value = emptyList()
         _mixPlaylist.value = null
         playStack.clear()
+        _queue.value = emptyList()
+        queueCycle.clear()
+        _repeatMode.value = RepeatMode.OFF
         sponsorSegments = emptyList()
         skippedSponsorSegments.clear()
         pendingSponsorCheck = false
@@ -1060,14 +1144,60 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _playerState.update { it.copy(playbackSpeed = speed) }
     }
 
+    fun setPlaybackPitch(pitch: Float) {
+        settings = settings.copy(playbackPitch = pitch)
+        settingsStore.save(settings)
+        playbackEngine.setPitch(pitch)
+        _playerState.update { it.copy(playbackPitch = pitch) }
+    }
+
+    fun toggleSkipSilence() {
+        settings = settings.copy(skipSilence = !settings.skipSilence)
+        settingsStore.save(settings)
+        playbackEngine.setSkipSilenceEnabled(settings.skipSilence)
+        _playerState.update { it.copy(isSkipSilenceEnabled = settings.skipSilence) }
+    }
+
+    /** Đưa tốc độ và cao độ về 1.0x như nút "Đặt lại" của YouTube. */
+    fun resetPlaybackParameters() {
+        settings = settings.copy(playbackSpeed = 1.0f, playbackPitch = 1.0f)
+        settingsStore.save(settings)
+        playbackEngine.setSpeed(1.0f)
+        playbackEngine.setPitch(1.0f)
+        _playerState.update { it.copy(playbackSpeed = 1.0f, playbackPitch = 1.0f) }
+    }
+
+    /**
+     * Chọn chất lượng cho **loại mạng đang dùng**. Trình phát của YouTube cũng
+     * ghi nhớ riêng Wi-Fi và dữ liệu di động.
+     */
     fun setQuality(height: Int?) {
         val normalized = height?.takeIf { it > 0 }
-        settings = settings.copy(qualityHeight = normalized ?: 0)
-        settingsStore.save(settings)
-        playbackEngine.setQualityHeight(normalized)
-        _playerState.update {
-            it.copy(selectedQuality = qualityLabel(normalized ?: 0))
+        settings = if (isMeteredNetwork()) {
+            settings.copy(qualityMobileHeight = normalized ?: 0)
+        } else {
+            settings.copy(qualityHeight = normalized ?: 0)
         }
+        settingsStore.save(settings)
+        applyNetworkQuality()
+    }
+
+    fun setWifiQuality(height: Int?) {
+        settings = settings.copy(qualityHeight = height?.takeIf { it > 0 } ?: 0)
+        settingsStore.save(settings)
+        applyNetworkQuality()
+    }
+
+    fun setMobileQuality(height: Int?) {
+        settings = settings.copy(qualityMobileHeight = height?.takeIf { it > 0 } ?: 0)
+        settingsStore.save(settings)
+        applyNetworkQuality()
+    }
+
+    fun toggleDataSaver() {
+        settings = settings.copy(dataSaver = !settings.dataSaver)
+        settingsStore.save(settings)
+        applyNetworkQuality()
     }
 
     fun toggleFullscreen() {
@@ -1232,12 +1362,130 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun addToQueue(video: VideoItem) {
+        if (video.id == _playerState.value.currentVideo?.id) {
+            _message.value = "Video này đang phát"
+            return
+        }
+        if (_queue.value.any { it.id == video.id }) {
+            _message.value = "Video đã có trong hàng đợi"
+            return
+        }
+        _queue.update { it + video }
+        rememberQueueItem(video)
+        _message.value = "Đã thêm vào hàng đợi"
+    }
+
+    /** Chèn ngay sau video hiện tại (đầu hàng đợi), giống "Phát tiếp theo". */
+    fun playNextInQueue(video: VideoItem) {
+        if (video.id == _playerState.value.currentVideo?.id) {
+            _message.value = "Video này đang phát"
+            return
+        }
+        _queue.update { current ->
+            listOf(video) + current.filterNot { it.id == video.id }
+        }
+        rememberQueueItem(video)
+        _message.value = "Sẽ phát tiếp theo"
+    }
+
+    fun playQueueItem(index: Int) {
+        val items = _queue.value
+        val video = items.getOrNull(index) ?: return
+        items.take(index + 1).forEach(::rememberQueueItem)
+        _queue.value = items.drop(index + 1)
+        playVideo(video)
+    }
+
+    fun removeQueueItem(index: Int) {
+        _queue.update { items -> items.filterIndexed { i, _ -> i != index } }
+    }
+
+    fun moveQueueItem(from: Int, to: Int) {
+        val items = _queue.value.toMutableList()
+        if (from !in items.indices || to !in items.indices || from == to) return
+        val item = items.removeAt(from)
+        items.add(to, item)
+        _queue.value = items
+    }
+
+    /** Xáo trộn một lần các video sắp phát (không đụng video đang phát). */
+    fun shuffleQueue() {
+        if (_queue.value.size < 2) return
+        _queue.value = _queue.value.shuffled()
+        _message.value = "Đã xáo trộn hàng đợi"
+    }
+
+    fun clearQueue() {
+        _queue.value = emptyList()
+        queueCycle.clear()
+        _message.value = "Đã xoá hàng đợi"
+    }
+
+    fun cycleRepeatMode() {
+        _repeatMode.update { it.next() }
+    }
+
+    private fun rememberQueueItem(video: VideoItem) {
+        if (queueCycle.none { it.id == video.id }) queueCycle += video
+    }
+
+    /**
+     * Lấy video kế tiếp từ hàng đợi người dùng. Trả về true nếu đã chuyển bài.
+     * Khi hàng đợi cạn và bật "Lặp tất cả", quay vòng lại các video đã phát.
+     */
+    private fun playQueuedNext(currentId: String?): Boolean {
+        val queued = _queue.value
+        if (queued.isNotEmpty()) {
+            val next = queued.first()
+            _queue.value = queued.drop(1)
+            rememberQueueItem(next)
+            playVideo(next)
+            return true
+        }
+        if (_repeatMode.value == RepeatMode.ALL && queueCycle.isNotEmpty()) {
+            // Nếu hàng đợi chỉ có đúng video đang phát, lặp lại chính nó; ngược
+            // lại bỏ video hiện tại để không phát trùng hai lần liên tiếp.
+            val replay = if (
+                queueCycle.size == 1 && queueCycle.first().id == currentId
+            ) {
+                queueCycle.toList()
+            } else {
+                queueCycle.filter { it.id != currentId }
+            }
+            if (replay.isNotEmpty()) {
+                val next = replay.first()
+                _queue.value = replay.drop(1)
+                rememberQueueItem(next)
+                playVideo(next)
+                return true
+            }
+        }
+        // Hết hàng đợi và không lặp: dọn lịch sử hàng đợi để lần sau bắt đầu mới.
+        if (_repeatMode.value != RepeatMode.ALL) queueCycle.clear()
+        return false
+    }
+
+    private fun onPlaybackEnded() {
+        if (stoppedBySleepTimer) return
+        if (_repeatMode.value == RepeatMode.ONE) {
+            playbackEngine.seekTo(0L)
+            _position.value = _position.value.copy(currentSeconds = 0f)
+            playbackEngine.play()
+            return
+        }
+        playNextVideo()
+    }
+
     fun playNextVideo(force: Boolean = false) {
         if (!force && !_playerState.value.isAutoNextEnabled) return
         // Hẹn giờ tắt vừa dừng phát -> không tự phát tiếp để tôn trọng ý người dùng.
         if (stoppedBySleepTimer && !force) return
         val currentId = _playerState.value.currentVideo?.id
         val mix = _mixPlaylist.value
+
+        // Hàng đợi người dùng luôn được ưu tiên trước mix/gợi ý của YouTube.
+        if (playQueuedNext(currentId)) return
 
         // Ưu tiên đi đúng thứ tự "danh sách kết hợp" của YouTube.
         if (mix != null) {

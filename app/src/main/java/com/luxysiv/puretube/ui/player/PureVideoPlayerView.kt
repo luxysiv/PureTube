@@ -48,6 +48,7 @@ import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.Replay10
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SkipNext
@@ -131,11 +132,15 @@ fun PureVideoPlayerView(
     onForward10: () -> Unit,
     onRewind10: () -> Unit,
     onSetPlaybackSpeed: (Float) -> Unit,
+    onSetPlaybackPitch: (Float) -> Unit,
+    onToggleSkipSilence: () -> Unit,
+    onResetPlaybackParameters: () -> Unit,
     onSetQuality: (Int?) -> Unit,
     onToggleCaptions: () -> Unit,
     onSelectCaptionLanguage: (String) -> Unit,
     onSetSleepTimer: (Int) -> Unit,
     onToggleFullscreen: () -> Unit,
+    onOpenQueue: () -> Unit,
     onClose: () -> Unit,
     onEnterPiP: () -> Unit,
     onNext: () -> Unit,
@@ -736,6 +741,16 @@ fun PureVideoPlayerView(
                         }
 
                         PlayerIconButton(
+                            icon = Icons.Default.QueueMusic,
+                            contentDescription = "Hàng đợi",
+                            testTag = "player_queue_btn",
+                            onClick = {
+                                touchControls()
+                                onOpenQueue()
+                            }
+                        )
+
+                        PlayerIconButton(
                             icon = Icons.Default.Settings,
                             contentDescription = "Cài đặt trình phát",
                             testTag = "player_settings_btn",
@@ -836,6 +851,9 @@ fun PureVideoPlayerView(
             onSelectCaptionLanguage = onSelectCaptionLanguage,
             onSetQuality = onSetQuality,
             onSetPlaybackSpeed = onSetPlaybackSpeed,
+            onSetPlaybackPitch = onSetPlaybackPitch,
+            onToggleSkipSilence = onToggleSkipSilence,
+            onResetPlaybackParameters = onResetPlaybackParameters,
             onSetSleepTimer = onSetSleepTimer,
             onEnterPiP = onEnterPiP,
             onDismiss = { settingsOpen = false }
@@ -938,6 +956,7 @@ private fun PlayerTimeline(
 /* ------------------------------------------------------------------------- */
 
 private val speedOptions = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
+private val pitchOptions = listOf(0.85f, 0.9f, 0.95f, 1.0f, 1.05f, 1.1f, 1.15f)
 
 @Composable
 private fun PlayerSettingsSheet(
@@ -949,6 +968,9 @@ private fun PlayerSettingsSheet(
     onSelectCaptionLanguage: (String) -> Unit,
     onSetQuality: (Int?) -> Unit,
     onSetPlaybackSpeed: (Float) -> Unit,
+    onSetPlaybackPitch: (Float) -> Unit,
+    onToggleSkipSilence: () -> Unit,
+    onResetPlaybackParameters: () -> Unit,
     onSetSleepTimer: (Int) -> Unit,
     onEnterPiP: () -> Unit,
     onDismiss: () -> Unit
@@ -989,7 +1011,13 @@ private fun PlayerSettingsSheet(
                 }
             }
 
-            SettingsSectionTitle("Chất lượng")
+            SettingsSectionTitle(
+                if (playerState.isMeteredNetwork) {
+                    "Chất lượng (dữ liệu di động)"
+                } else {
+                    "Chất lượng (Wi-Fi)"
+                }
+            )
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1029,6 +1057,61 @@ private fun PlayerSettingsSheet(
                         onClick = { onSetPlaybackSpeed(speed) }
                     )
                 }
+            }
+
+            SettingsSectionTitle("Cao độ")
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                pitchOptions.forEach { pitch ->
+                    SettingsChip(
+                        label = "${formatSpeed(pitch)}x",
+                        selected = playerState.playbackPitch == pitch,
+                        onClick = { onSetPlaybackPitch(pitch) }
+                    )
+                }
+                SettingsChip(
+                    label = "Đặt lại",
+                    selected = playerState.playbackSpeed == 1.0f &&
+                        playerState.playbackPitch == 1.0f,
+                    onClick = onResetPlaybackParameters
+                )
+            }
+
+            // Bỏ qua khoảng lặng: Media3 tăng tốc qua đoạn không có tiếng.
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable(onClick = onToggleSkipSilence)
+                    .padding(vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Bỏ qua khoảng lặng",
+                        color = Color.White,
+                        fontSize = 14.sp
+                    )
+                    Text(
+                        text = "Tự tua nhanh qua đoạn không có âm thanh",
+                        color = Color.White.copy(alpha = 0.6f),
+                        fontSize = 12.sp
+                    )
+                }
+                Switch(
+                    checked = playerState.isSkipSilenceEnabled,
+                    onCheckedChange = { onToggleSkipSilence() },
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = Color.White,
+                        checkedTrackColor = YouTubeRed,
+                        uncheckedThumbColor = Color.White.copy(alpha = 0.85f),
+                        uncheckedTrackColor = Color.White.copy(alpha = 0.24f)
+                    )
+                )
             }
 
             SettingsSectionTitle("Phụ đề")

@@ -28,15 +28,19 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Headphones
-import androidx.compose.material.icons.filled.HighQuality
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SignalCellularAlt
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.filled.VolumeOff
+import androidx.compose.material.icons.filled.Wifi
+import androidx.compose.material.icons.filled.DataSaverOn
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -80,18 +84,26 @@ fun SettingsScreen(
     isAutoPiPEnabled: Boolean,
     isResumeEnabled: Boolean,
     isSponsorBlockEnabled: Boolean,
+    isSkipSilenceEnabled: Boolean,
     sleepTimerMinutes: Int,
     playbackSpeed: Float,
-    qualityLabel: String,
+    playbackPitch: Float,
+    wifiQualityLabel: String,
+    mobileQualityLabel: String,
+    isDataSaverEnabled: Boolean,
     availableQualities: List<Int>,
     onToggleBackgroundPlay: () -> Unit,
     onToggleAutoNext: () -> Unit,
     onToggleAutoPiP: () -> Unit,
     onToggleResume: () -> Unit,
     onToggleSponsorBlock: () -> Unit,
+    onToggleSkipSilence: () -> Unit,
     onSetSleepTimer: (Int) -> Unit,
     onSetPlaybackSpeed: (Float) -> Unit,
-    onSetQuality: (Int?) -> Unit,
+    onSetPlaybackPitch: (Float) -> Unit,
+    onSetWifiQuality: (Int?) -> Unit,
+    onSetMobileQuality: (Int?) -> Unit,
+    onToggleDataSaver: () -> Unit,
     onClearHistory: () -> Unit,
     onClearSearchHistory: () -> Unit,
     onBack: () -> Unit = {},
@@ -104,10 +116,21 @@ fun SettingsScreen(
     val horizontalPadding = if (widthClass == WindowWidthClass.Compact) 16.dp else 24.dp
 
     var showSleepTimerDialog by remember { mutableStateOf(false) }
-    var showQualityDialog by remember { mutableStateOf(false) }
+    var showWifiQualityDialog by remember { mutableStateOf(false) }
+    var showMobileQualityDialog by remember { mutableStateOf(false) }
     var showSpeedDialog by remember { mutableStateOf(false) }
+    var showPitchDialog by remember { mutableStateOf(false) }
     var showClearHistoryDialog by remember { mutableStateOf(false) }
     var showClearSearchDialog by remember { mutableStateOf(false) }
+
+    val qualityOptions = buildList<Pair<String, Int?>> {
+        add("Tự động" to null)
+        val heights = (availableQualities + listOf(1080, 720, 480, 360))
+            .filter { it > 0 }
+            .distinct()
+            .sortedDescending()
+        heights.forEach { add("${it}p" to it) }
+    }
 
     fun openUrl(url: String) {
         runCatching {
@@ -126,24 +149,31 @@ fun SettingsScreen(
         )
     }
 
-    if (showQualityDialog) {
+    if (showWifiQualityDialog) {
         ChoiceDialog(
-            title = "Chất lượng video",
-            subtitle = "Giới hạn độ phân giải tối đa. \"Tự động\" để trình phát chọn.",
-            options = buildList<Pair<String, Int?>> {
-                add("Tự động" to null)
-                val heights = (availableQualities + listOf(1080, 720, 480, 360))
-                    .filter { it > 0 }
-                    .distinct()
-                    .sortedDescending()
-                heights.forEach { add("${it}p" to it) }
-            },
-            selectedLabel = qualityLabel,
+            title = "Chất lượng trên Wi-Fi",
+            subtitle = "Giới hạn độ phân giải tối đa khi dùng Wi-Fi. \"Tự động\" để trình phát chọn.",
+            options = qualityOptions,
+            selectedLabel = wifiQualityLabel,
             onSelect = { height ->
-                onSetQuality(height)
-                showQualityDialog = false
+                onSetWifiQuality(height)
+                showWifiQualityDialog = false
             },
-            onDismiss = { showQualityDialog = false }
+            onDismiss = { showWifiQualityDialog = false }
+        )
+    }
+
+    if (showMobileQualityDialog) {
+        ChoiceDialog(
+            title = "Chất lượng trên dữ liệu di động",
+            subtitle = "Áp dụng khi dùng 4G/5G. Bật tiết kiệm dữ liệu để hạ \"Tự động\" xuống 480p.",
+            options = qualityOptions,
+            selectedLabel = mobileQualityLabel,
+            onSelect = { height ->
+                onSetMobileQuality(height)
+                showMobileQualityDialog = false
+            },
+            onDismiss = { showMobileQualityDialog = false }
         )
     }
 
@@ -160,6 +190,22 @@ fun SettingsScreen(
                 showSpeedDialog = false
             },
             onDismiss = { showSpeedDialog = false }
+        )
+    }
+
+    if (showPitchDialog) {
+        ChoiceDialog(
+            title = "Cao độ",
+            subtitle = "Giữ nguyên 1.0x để nghe giọng tự nhiên; tăng/giảm nhẹ khi nghe nhanh.",
+            options = listOf(0.85f, 0.9f, 0.95f, 1.0f, 1.05f, 1.1f, 1.15f).map {
+                "${formatSpeed(it)}x" to it
+            },
+            selectedLabel = "${formatSpeed(playbackPitch)}x",
+            onSelect = { pitch ->
+                onSetPlaybackPitch(pitch)
+                showPitchDialog = false
+            },
+            onDismiss = { showPitchDialog = false }
         )
     }
 
@@ -335,13 +381,34 @@ fun SettingsScreen(
             )
         }
 
-        item(key = "setting_quality") {
+        item(key = "setting_quality_wifi") {
             SettingClickableItem(
-                icon = Icons.Default.HighQuality,
-                title = "Chất lượng video",
-                description = "Giới hạn độ phân giải tối đa của trình phát",
-                valueText = qualityLabel,
-                onClick = { showQualityDialog = true }
+                icon = Icons.Default.Wifi,
+                title = "Chất lượng trên Wi-Fi",
+                description = "Giới hạn độ phân giải tối đa khi dùng Wi-Fi",
+                valueText = wifiQualityLabel,
+                onClick = { showWifiQualityDialog = true }
+            )
+        }
+
+        item(key = "setting_quality_mobile") {
+            SettingClickableItem(
+                icon = Icons.Default.SignalCellularAlt,
+                title = "Chất lượng trên dữ liệu di động",
+                description = "Giới hạn độ phân giải khi dùng 4G/5G",
+                valueText = mobileQualityLabel,
+                onClick = { showMobileQualityDialog = true }
+            )
+        }
+
+        item(key = "setting_data_saver") {
+            SettingToggleItem(
+                icon = Icons.Default.DataSaverOn,
+                title = "Tiết kiệm dữ liệu",
+                description = "Trên mạng di động, hạ chất lượng \"Tự động\" xuống 480p",
+                checked = isDataSaverEnabled,
+                onCheckedChange = { onToggleDataSaver() },
+                testTag = "setting_data_saver_switch"
             )
         }
 
@@ -352,6 +419,27 @@ fun SettingsScreen(
                 description = "Tăng/giảm tốc độ phát video",
                 valueText = "${formatSpeed(playbackSpeed)}x",
                 onClick = { showSpeedDialog = true }
+            )
+        }
+
+        item(key = "setting_pitch") {
+            SettingClickableItem(
+                icon = Icons.Default.GraphicEq,
+                title = "Cao độ",
+                description = "Điều chỉnh giọng đọc khi xem ở tốc độ khác",
+                valueText = "${formatSpeed(playbackPitch)}x",
+                onClick = { showPitchDialog = true }
+            )
+        }
+
+        item(key = "setting_skip_silence") {
+            SettingToggleItem(
+                icon = Icons.Default.VolumeOff,
+                title = "Bỏ qua khoảng lặng",
+                description = "Tự tua nhanh qua đoạn video không có âm thanh",
+                checked = isSkipSilenceEnabled,
+                onCheckedChange = { onToggleSkipSilence() },
+                testTag = "setting_skip_silence_switch"
             )
         }
 

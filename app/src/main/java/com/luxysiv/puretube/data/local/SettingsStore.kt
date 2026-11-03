@@ -8,7 +8,16 @@ data class AppSettings(
     val autoNext: Boolean = true,
     val autoPiP: Boolean = true,
     val playbackSpeed: Float = 1.0f,
+    /** Cao độ (pitch) khi phát; 1.0 = giữ nguyên giọng. */
+    val playbackPitch: Float = 1.0f,
+    /** Tự bỏ qua khoảng lặng trong video (Media3 skip silence). */
+    val skipSilence: Boolean = false,
+    /** Giới hạn chất lượng khi dùng Wi-Fi; 0 = tự động. */
     val qualityHeight: Int = 0,
+    /** Giới hạn chất lượng khi dùng dữ liệu di động; 0 = tự động. */
+    val qualityMobileHeight: Int = 0,
+    /** Trên mạng di động, hạ chất lượng "Tự động" xuống 480p để tiết kiệm dữ liệu. */
+    val dataSaver: Boolean = false,
     val resumePlayback: Boolean = true,
     val skipSponsors: Boolean = true,
     /** Nhớ trạng thái phụ đề giữa các video/phiên, giống nút CC của YouTube. */
@@ -33,7 +42,11 @@ class SettingsStore(context: Context) {
         autoNext = prefs.getBoolean(KEY_AUTO_NEXT, true),
         autoPiP = prefs.getBoolean(KEY_AUTO_PIP, true),
         playbackSpeed = prefs.getFloat(KEY_SPEED, 1.0f),
+        playbackPitch = prefs.getFloat(KEY_PITCH, 1.0f),
+        skipSilence = prefs.getBoolean(KEY_SKIP_SILENCE, false),
         qualityHeight = prefs.getInt(KEY_QUALITY, 0),
+        qualityMobileHeight = prefs.getInt(KEY_QUALITY_MOBILE, 0),
+        dataSaver = prefs.getBoolean(KEY_DATA_SAVER, false),
         resumePlayback = prefs.getBoolean(KEY_RESUME, true),
         skipSponsors = prefs.getBoolean(KEY_SKIP_SPONSORS, true),
         captionsEnabled = prefs.getBoolean(KEY_CAPTIONS, false),
@@ -46,7 +59,11 @@ class SettingsStore(context: Context) {
             .putBoolean(KEY_AUTO_NEXT, settings.autoNext)
             .putBoolean(KEY_AUTO_PIP, settings.autoPiP)
             .putFloat(KEY_SPEED, settings.playbackSpeed)
+            .putFloat(KEY_PITCH, settings.playbackPitch)
+            .putBoolean(KEY_SKIP_SILENCE, settings.skipSilence)
             .putInt(KEY_QUALITY, settings.qualityHeight)
+            .putInt(KEY_QUALITY_MOBILE, settings.qualityMobileHeight)
+            .putBoolean(KEY_DATA_SAVER, settings.dataSaver)
             .putBoolean(KEY_RESUME, settings.resumePlayback)
             .putBoolean(KEY_SKIP_SPONSORS, settings.skipSponsors)
             .putBoolean(KEY_CAPTIONS, settings.captionsEnabled)
@@ -60,7 +77,11 @@ class SettingsStore(context: Context) {
         const val KEY_AUTO_NEXT = "auto_next"
         const val KEY_AUTO_PIP = "auto_pip"
         const val KEY_SPEED = "playback_speed"
+        const val KEY_PITCH = "playback_pitch"
+        const val KEY_SKIP_SILENCE = "skip_silence"
         const val KEY_QUALITY = "quality_height"
+        const val KEY_QUALITY_MOBILE = "quality_mobile_height"
+        const val KEY_DATA_SAVER = "data_saver"
         const val KEY_RESUME = "resume_playback"
         const val KEY_SKIP_SPONSORS = "skip_sponsors"
         const val KEY_CAPTIONS = "captions_enabled"

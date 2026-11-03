@@ -25,6 +25,8 @@ import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.PlaylistPlay
+import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -37,6 +39,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -52,6 +55,15 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.luxysiv.puretube.data.model.VideoItem
+
+/** Hành động hàng đợi dùng chung cho mọi thẻ video (trang chủ, tìm kiếm, liên quan...). */
+data class QueueActions(
+    val currentVideoId: String?,
+    val onPlayNext: (VideoItem) -> Unit,
+    val onAddToQueue: (VideoItem) -> Unit
+)
+
+val LocalQueueActions = staticCompositionLocalOf<QueueActions?> { null }
 
 /**
  * Thẻ video theo phong cách YouTube.
@@ -79,6 +91,7 @@ fun VideoCard(
     val colors = MaterialTheme.colorScheme
     val interactionSource = remember { MutableInteractionSource() }
     var menuExpanded by remember { mutableStateOf(false) }
+    val queueActions = LocalQueueActions.current
 
     val shareAction: () -> Unit = onShare ?: {
         val sendIntent = Intent().apply {
@@ -157,6 +170,36 @@ fun VideoCard(
                         onClick = {
                             menuExpanded = false
                             onToggleWatchLater()
+                        }
+                    )
+                }
+                if (queueActions != null && video.id != queueActions.currentVideoId) {
+                    DropdownMenuItem(
+                        text = { Text("Phát tiếp theo", color = colors.onSurface) },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.PlaylistPlay,
+                                contentDescription = null,
+                                tint = colors.onSurfaceVariant
+                            )
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            queueActions.onPlayNext(video)
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Thêm vào hàng đợi", color = colors.onSurface) },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.QueueMusic,
+                                contentDescription = null,
+                                tint = colors.onSurfaceVariant
+                            )
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            queueActions.onAddToQueue(video)
                         }
                     )
                 }

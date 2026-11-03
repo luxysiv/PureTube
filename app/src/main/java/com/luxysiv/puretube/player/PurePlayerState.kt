@@ -12,6 +12,8 @@ data class PurePlayerState(
     val currentVideo: VideoItem? = null,
     val isPlaying: Boolean = false,
     val playbackSpeed: Float = 1.0f,
+    val playbackPitch: Float = 1.0f,
+    val isSkipSilenceEnabled: Boolean = false,
     val isFullscreen: Boolean = false,
     val isBuffering: Boolean = false,
     val isBackgroundPlayEnabled: Boolean = false,
@@ -23,6 +25,13 @@ data class PurePlayerState(
     val isFavorite: Boolean = false,
     val isWatchLater: Boolean = false,
     val selectedQuality: String = "Tự động",
+    /** Nhãn chất lượng đã chọn riêng cho Wi-Fi (0 = Tự động). */
+    val wifiQualityLabel: String = "Tự động",
+    /** Nhãn chất lượng đã chọn riêng cho dữ liệu di động (0 = Tự động). */
+    val mobileQualityLabel: String = "Tự động",
+    val isDataSaverEnabled: Boolean = false,
+    /** Đang dùng mạng tính lưu lượng (dữ liệu di động / hotspot). */
+    val isMeteredNetwork: Boolean = false,
     val availableQualities: List<Int> = emptyList(),
     /** Đang bật phụ đề (nhớ qua các video/phiên). */
     val captionsEnabled: Boolean = false,
@@ -31,6 +40,19 @@ data class PurePlayerState(
     /** Mất mạng: hiện "Đang chờ mạng" và tự thử lại khi kết nối trở lại. */
     val isWaitingForNetwork: Boolean = false
 )
+
+/** Chế độ lặp của hàng đợi do người dùng tạo. */
+enum class RepeatMode {
+    OFF,
+    ALL,
+    ONE;
+
+    fun next(): RepeatMode = when (this) {
+        OFF -> ALL
+        ALL -> ONE
+        ONE -> OFF
+    }
+}
 
 /** Tiến độ phát, cập nhật 2 lần/giây và chỉ được collect ở player/mini player. */
 data class PlaybackPosition(

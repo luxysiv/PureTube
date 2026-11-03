@@ -80,6 +80,11 @@ class PlaybackEngine(context: Context) {
     private var captionsEnabled = false
     private var captionLanguageTag = ""
 
+    // Tốc độ/cao độ dùng chung cho mọi video; Media3 cần cả hai trong PlaybackParameters.
+    private var playbackSpeed = 1.0f
+    private var playbackPitch = 1.0f
+    private var skipSilence = false
+
     /** Video đang nạp trong engine (dùng để khôi phục UI sau khi Activity bị tạo lại). */
     val nowPlaying: VideoItem? get() = currentVideo
 
@@ -243,6 +248,7 @@ class PlaybackEngine(context: Context) {
 
         player.setMediaItem(item)
         if (startPositionMs > 0L) player.seekTo(startPositionMs)
+        applyPlaybackParameters()
         player.playWhenReady = autoPlay
         player.prepare()
         // Gọi play() sau prepare để chắc chắn video kế tiếp tự phát, kể cả khi
@@ -281,7 +287,28 @@ class PlaybackEngine(context: Context) {
     }
 
     fun setSpeed(speed: Float) {
-        player.setPlaybackParameters(PlaybackParameters(speed))
+        playbackSpeed = speed
+        applyPlaybackParameters()
+    }
+
+    /** Cao độ 1.0 = giữ nguyên; 0.5–2.0 giống dải tốc độ của Media3. */
+    fun setPitch(pitch: Float) {
+        playbackPitch = pitch
+        applyPlaybackParameters()
+    }
+
+    /**
+     * Bật/tắt bỏ qua khoảng lặng. Media3 tự tăng tốc qua đoạn im lặng, giữ
+     * nguyên hình ảnh nên không làm lệch phụ đề.
+     */
+    fun setSkipSilenceEnabled(enabled: Boolean) {
+        skipSilence = enabled
+        player.skipSilenceEnabled = enabled
+    }
+
+    private fun applyPlaybackParameters() {
+        player.playbackParameters = PlaybackParameters(playbackSpeed, playbackPitch)
+        player.skipSilenceEnabled = skipSilence
     }
 
     /**

@@ -108,6 +108,7 @@ import com.luxysiv.puretube.data.model.VideoItem
 import com.luxysiv.puretube.data.model.formatCompactCount
 import com.luxysiv.puretube.player.PlaybackPosition
 import com.luxysiv.puretube.player.PurePlayerState
+import com.luxysiv.puretube.player.RepeatMode
 import com.luxysiv.puretube.ui.components.ChannelAvatar
 import com.luxysiv.puretube.ui.components.MixCover
 import com.luxysiv.puretube.ui.components.VideoCard
@@ -141,6 +142,8 @@ fun PlayerDetailSheet(
     positionFlow: StateFlow<PlaybackPosition>,
     relatedVideos: List<VideoItem>,
     mixPlaylist: MixPlaylist? = null,
+    queue: List<VideoItem> = emptyList(),
+    repeatMode: RepeatMode = RepeatMode.OFF,
     playbackPlan: PlaybackPlan?,
     videoDetails: VideoDetails?,
     comments: List<CommentItem>,
@@ -163,6 +166,9 @@ fun PlayerDetailSheet(
     onForward10: () -> Unit,
     onRewind10: () -> Unit,
     onSetPlaybackSpeed: (Float) -> Unit,
+    onSetPlaybackPitch: (Float) -> Unit,
+    onToggleSkipSilence: () -> Unit,
+    onResetPlaybackParameters: () -> Unit,
     onSetQuality: (Int?) -> Unit,
     onToggleCaptions: () -> Unit,
     onSelectCaptionLanguage: (String) -> Unit,
@@ -171,6 +177,12 @@ fun PlayerDetailSheet(
     onEnterPiP: () -> Unit,
     onNext: () -> Unit,
     onRetry: () -> Unit,
+    onPlayQueueItem: (Int) -> Unit,
+    onRemoveQueueItem: (Int) -> Unit,
+    onMoveQueueItem: (Int, Int) -> Unit,
+    onShuffleQueue: () -> Unit,
+    onClearQueue: () -> Unit,
+    onCycleRepeatMode: () -> Unit,
     onToggleFavorite: (VideoItem) -> Unit,
     onToggleWatchLater: (VideoItem) -> Unit,
     onToggleBackgroundPlay: () -> Unit,
@@ -194,6 +206,8 @@ fun PlayerDetailSheet(
     // "Danh sách kết hợp" nổi lên từ đáy màn hình như playlist panel của
     // YouTube; đóng/mở độc lập với video đang phát.
     var showMixSheet by remember(mixPlaylist != null) { mutableStateOf(false) }
+    // Hàng đợi người dùng (nút QueueMusic trên HUD).
+    var showQueueSheet by remember { mutableStateOf(false) }
 
     // Vuốt xuống trên video để thu nhỏ: màn hình đi theo ngón tay, thu nhỏ dần
     // và trượt xuống mini player. Thả tay chưa đủ xa thì bật lại như YouTube.
@@ -294,6 +308,24 @@ fun PlayerDetailSheet(
         )
     }
 
+    if (showQueueSheet) {
+        PlaybackQueueSheet(
+            currentVideo = video,
+            queue = queue,
+            repeatMode = repeatMode,
+            onPlay = { index ->
+                showQueueSheet = false
+                onPlayQueueItem(index)
+            },
+            onRemove = onRemoveQueueItem,
+            onMove = onMoveQueueItem,
+            onShuffle = onShuffleQueue,
+            onClear = onClearQueue,
+            onCycleRepeat = onCycleRepeatMode,
+            onDismiss = { showQueueSheet = false }
+        )
+    }
+
     val playerContent: @Composable () -> Unit = {
         PureVideoPlayerView(
             player = player,
@@ -307,11 +339,15 @@ fun PlayerDetailSheet(
             onForward10 = onForward10,
             onRewind10 = onRewind10,
             onSetPlaybackSpeed = onSetPlaybackSpeed,
+            onSetPlaybackPitch = onSetPlaybackPitch,
+            onToggleSkipSilence = onToggleSkipSilence,
+            onResetPlaybackParameters = onResetPlaybackParameters,
             onSetQuality = onSetQuality,
             onToggleCaptions = onToggleCaptions,
             onSelectCaptionLanguage = onSelectCaptionLanguage,
             onSetSleepTimer = onSetSleepTimer,
             onToggleFullscreen = onToggleFullscreen,
+            onOpenQueue = { showQueueSheet = true },
             onClose = {
                 // Nút X trên HUD: thoát toàn màn hình hoặc thu nhỏ (giữ phát),
                 // đóng hẳn trình phát bằng nút X ở mini player.

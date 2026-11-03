@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,6 +45,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.luxysiv.puretube.ui.AppTab
 import com.luxysiv.puretube.ui.MainViewModel
 import com.luxysiv.puretube.ui.components.PureTubeScaffold
+import com.luxysiv.puretube.ui.components.LocalQueueActions
+import com.luxysiv.puretube.ui.components.QueueActions
 import com.luxysiv.puretube.ui.components.watchProgressMap
 import com.luxysiv.puretube.ui.player.PlayerDetailSheet
 import com.luxysiv.puretube.ui.screens.HomeScreen
@@ -119,6 +122,8 @@ class MainActivity : ComponentActivity() {
                 val recentSearches by viewModel.recentSearches.collectAsStateWithLifecycle()
                 val popularSearches by viewModel.popularSearches.collectAsStateWithLifecycle()
                 val message by viewModel.message.collectAsStateWithLifecycle()
+                val playbackQueue by viewModel.queue.collectAsStateWithLifecycle()
+                val repeatMode by viewModel.repeatMode.collectAsStateWithLifecycle()
 
                 val favorites by viewModel.favorites.collectAsStateWithLifecycle(initialValue = emptyList())
                 val history by viewModel.history.collectAsStateWithLifecycle(initialValue = emptyList())
@@ -184,6 +189,13 @@ class MainActivity : ComponentActivity() {
                         .map { it.toVideoItem() }
                 }
 
+                CompositionLocalProvider(
+                    LocalQueueActions provides QueueActions(
+                        currentVideoId = playerState.currentVideo?.id,
+                        onPlayNext = viewModel::playNextInQueue,
+                        onAddToQueue = viewModel::addToQueue
+                    )
+                ) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -312,18 +324,26 @@ class MainActivity : ComponentActivity() {
                                         isAutoPiPEnabled = playerState.isAutoPiPEnabled,
                                         isResumeEnabled = playerState.isResumeEnabled,
                                         isSponsorBlockEnabled = playerState.isSponsorBlockEnabled,
+                                        isSkipSilenceEnabled = playerState.isSkipSilenceEnabled,
                                         sleepTimerMinutes = playerState.sleepTimerMinutes,
                                         playbackSpeed = playerState.playbackSpeed,
-                                        qualityLabel = playerState.selectedQuality,
+                                        playbackPitch = playerState.playbackPitch,
+                                        wifiQualityLabel = playerState.wifiQualityLabel,
+                                        mobileQualityLabel = playerState.mobileQualityLabel,
+                                        isDataSaverEnabled = playerState.isDataSaverEnabled,
                                         availableQualities = playerState.availableQualities,
                                         onToggleBackgroundPlay = viewModel::toggleBackgroundPlay,
                                         onToggleAutoNext = viewModel::toggleAutoNext,
                                         onToggleAutoPiP = viewModel::toggleAutoPiP,
                                         onToggleResume = viewModel::toggleResumePlayback,
                                         onToggleSponsorBlock = viewModel::toggleSponsorBlock,
+                                        onToggleSkipSilence = viewModel::toggleSkipSilence,
                                         onSetSleepTimer = viewModel::setSleepTimer,
                                         onSetPlaybackSpeed = viewModel::setPlaybackSpeed,
-                                        onSetQuality = viewModel::setQuality,
+                                        onSetPlaybackPitch = viewModel::setPlaybackPitch,
+                                        onSetWifiQuality = viewModel::setWifiQuality,
+                                        onSetMobileQuality = viewModel::setMobileQuality,
+                                        onToggleDataSaver = viewModel::toggleDataSaver,
                                         onClearHistory = viewModel::clearWatchHistory,
                                         onClearSearchHistory = viewModel::clearSearchHistory,
                                         onBack = { viewModel.selectTab(AppTab.LIBRARY) }
@@ -359,6 +379,8 @@ class MainActivity : ComponentActivity() {
                             positionFlow = viewModel.position,
                             relatedVideos = relatedVideos,
                             mixPlaylist = mixPlaylist,
+                            queue = playbackQueue,
+                            repeatMode = repeatMode,
                             videoDetails = videoDetails,
                             comments = comments,
                             commentsLoading = commentsLoading,
@@ -386,6 +408,9 @@ class MainActivity : ComponentActivity() {
                             onForward10 = viewModel::forward10Seconds,
                             onRewind10 = viewModel::rewind10Seconds,
                             onSetPlaybackSpeed = viewModel::setPlaybackSpeed,
+                            onSetPlaybackPitch = viewModel::setPlaybackPitch,
+                            onToggleSkipSilence = viewModel::toggleSkipSilence,
+                            onResetPlaybackParameters = viewModel::resetPlaybackParameters,
                             onSetQuality = viewModel::setQuality,
                             onToggleCaptions = viewModel::toggleCaptions,
                             onSelectCaptionLanguage = viewModel::setCaptionLanguage,
@@ -394,6 +419,12 @@ class MainActivity : ComponentActivity() {
                             onEnterPiP = { enterPiPMode() },
                             onNext = { viewModel.playNextVideo(force = true) },
                             onRetry = viewModel::retryPlayback,
+                            onPlayQueueItem = viewModel::playQueueItem,
+                            onRemoveQueueItem = viewModel::removeQueueItem,
+                            onMoveQueueItem = viewModel::moveQueueItem,
+                            onShuffleQueue = viewModel::shuffleQueue,
+                            onClearQueue = viewModel::clearQueue,
+                            onCycleRepeatMode = viewModel::cycleRepeatMode,
                             onToggleFavorite = viewModel::toggleFavorite,
                             onToggleWatchLater = viewModel::toggleWatchLater,
                             onToggleBackgroundPlay = viewModel::toggleBackgroundPlay,
@@ -401,6 +432,7 @@ class MainActivity : ComponentActivity() {
                             onSelectRelatedVideo = { rel -> viewModel.playVideo(rel) }
                         )
                     }
+                }
                 }
             }
         }
