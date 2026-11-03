@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -39,15 +40,16 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Share
@@ -58,14 +60,18 @@ import androidx.compose.material.icons.outlined.ThumbDownOffAlt
 import androidx.compose.material.icons.outlined.ThumbUpOffAlt
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -73,12 +79,10 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -116,11 +120,11 @@ import kotlin.math.abs
  *  - trình phát 16:9;
  *  - tiêu đề, lượt xem/thời gian, hàng kênh và hàng nút hành động;
  *  - hai thẻ chồng lớp cho giới thiệu và bình luận: vuốt ngang để trượt thẻ
- *    trên đi và lộ thẻ dưới, chạm để mở rộng đúng nội dung của thẻ đó (lúc mở
- *    rộng sẽ ẩn "Video tiếp theo");
+ *    trên đi và lộ thẻ dưới; chạm vào thẻ sẽ mở bottom sheet phủ lên toàn bộ
+ *    giao diện (giống YouTube), không mở rộng tại chỗ;
  *  - "Video tiếp theo" với thẻ thumbnail rộng + nút tự động phát;
- *  - "Danh sách kết hợp" thu gọn mặc định, chạm vào thẻ mới xổ ra danh sách
- *    đầy đủ; phía dưới vẫn là các video gợi ý kế tiếp;
+ *  - "Danh sách kết hợp" nổi lên từ đáy màn hình khi chạm vào thẻ; phía dưới
+ *    vẫn là các video gợi ý kế tiếp;
  *  - bình luận thật lấy từ NewPipe Extractor, có phản hồi mở rộng được.
  *
  * Tablet dùng hai cột giống YouTube: nội dung chính bên trái, video tiếp theo
@@ -177,28 +181,19 @@ fun PlayerDetailSheet(
     val video = playerState.currentVideo ?: return
     val context = LocalContext.current
     val colorScheme = MaterialTheme.colorScheme
-    val metaCardColor = if (isSystemInDarkTheme()) {
-        colorScheme.surfaceContainerHighest
-    } else {
-        colorScheme.surfaceContainer
-    }
 
-    var isDescExpanded by remember(video.id) { mutableStateOf(false) }
-    // Hai thẻ chồng lớp: vuốt ngang để trượt thẻ trên đi và lộ thẻ dưới;
-    // mở rộng thẻ nào thì chỉ hiện đầy đủ nội dung của thẻ đó.
+    // Thẻ Giới thiệu/Bình luận mở thành bottom sheet phủ lên toàn bộ giao
+    // diện giống YouTube, không mở rộng tại chỗ trong danh sách.
     var expandedCard by remember(video.id) { mutableStateOf<MetaCard?>(null) }
     var showSleepTimerDialog by remember { mutableStateOf(false) }
-    // "Danh sách kết hợp" giống YouTube: mặc định thu gọn, chỉ xổ ra khi
-    // người dùng chạm vào thẻ mix. Trạng thái được giữ khi chuyển bài trong
-    // mix và chỉ đặt lại khi mở một video không có mix.
-    var mixExpanded by rememberSaveable(mixPlaylist != null) {
-        mutableStateOf(false)
-    }
+    // "Danh sách kết hợp" nổi lên từ đáy màn hình như playlist panel của
+    // YouTube; đóng/mở độc lập với video đang phát.
+    var showMixSheet by remember(mixPlaylist != null) { mutableStateOf(false) }
 
-    // Nút back: thu gọn thẻ đang mở trước, rồi mới thoát toàn màn hình/thu nhỏ.
+    // Nút back: các bottom sheet tự xử lý back để đóng trước; khi không còn
+    // sheet thì thoát toàn màn hình hoặc thu nhỏ trình phát.
     BackHandler {
         when {
-            expandedCard != null -> expandedCard = null
             playerState.isFullscreen -> onToggleFullscreen()
             else -> onMinimize()
         }
@@ -237,6 +232,51 @@ fun PlayerDetailSheet(
         runCatching {
             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
         }
+    }
+
+    // Các lớp phủ giống YouTube: nội dung chi tiết/bình luận/mix nổi lên từ
+    // đáy màn hình và đè lên toàn bộ giao diện phía sau.
+    if (expandedCard == MetaCard.Description) {
+        VideoDescriptionSheet(
+            video = video,
+            details = videoDetails,
+            onDismiss = { expandedCard = null }
+        )
+    }
+
+    if (expandedCard == MetaCard.Comments) {
+        CommentsSheet(
+            video = video,
+            comments = comments,
+            commentsLoading = commentsLoading,
+            commentsHasMore = commentsHasMore,
+            commentsTotal = commentsTotal,
+            commentsDisabled = commentsDisabled,
+            commentsError = commentsError,
+            commentReplies = commentReplies,
+            replyLoading = replyLoading,
+            replyHasMore = replyHasMore,
+            replyError = replyError,
+            onLoadMore = onLoadMoreComments,
+            onRetry = onRetryComments,
+            onLoadReplies = onLoadReplies,
+            onRetryReplies = onRetryReplies,
+            onOpenOnYouTube = openOnYouTube,
+            onDismiss = { expandedCard = null }
+        )
+    }
+
+    if (showMixSheet && mixPlaylist != null && mixQueue.isNotEmpty()) {
+        MixQueueSheet(
+            video = video,
+            mix = mixPlaylist,
+            queue = mixQueue,
+            onSelectVideo = { selected ->
+                showMixSheet = false
+                onSelectRelatedVideo(selected)
+            },
+            onDismiss = { showMixSheet = false }
+        )
     }
 
     val playerContent: @Composable () -> Unit = {
@@ -283,8 +323,7 @@ fun PlayerDetailSheet(
         DescriptionCard(
             video = video,
             details = videoDetails,
-            expanded = isDescExpanded,
-            onToggleExpanded = { isDescExpanded = !isDescExpanded }
+            onShowMore = { expandedCard = MetaCard.Description }
         )
     }
 
@@ -400,8 +439,7 @@ fun PlayerDetailSheet(
                         mixPlaylist = mixPlaylist,
                         mixQueue = mixQueue,
                         related = related,
-                        mixExpanded = mixExpanded,
-                        onToggleMixExpanded = { mixExpanded = !mixExpanded },
+                        onOpenMixSheet = { showMixSheet = true },
                         isAutoNextEnabled = playerState.isAutoNextEnabled,
                         favoriteIds = favoriteIds,
                         watchLaterIds = watchLaterIds,
@@ -430,7 +468,7 @@ fun PlayerDetailSheet(
                 }
 
                 val phoneListState = rememberLazyListState()
-                LaunchedEffect(expandedCard, video.id) {
+                LaunchedEffect(video.id) {
                     phoneListState.scrollToItem(0)
                 }
 
@@ -460,141 +498,43 @@ fun PlayerDetailSheet(
                         }
                     }
 
-                    val openCard = expandedCard
-                    if (openCard != null) {
-                        // Chế độ mở rộng: chỉ hiện đầy đủ nội dung của thẻ đã chạm
-                        // (giới thiệu hoặc bình luận), ẩn "Video tiếp theo".
-                        item(key = "meta_card_expanded") {
-                            Surface(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(start = 16.dp, end = 16.dp, top = 4.dp),
-                                color = metaCardColor,
-                                shape = RoundedCornerShape(12.dp)
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(
-                                        start = 16.dp,
-                                        end = 16.dp,
-                                        top = 8.dp,
-                                        bottom = 8.dp
-                                    )
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = if (openCard == MetaCard.Description) {
-                                                "Giới thiệu"
-                                            } else {
-                                                "Bình luận"
-                                            },
-                                            color = colorScheme.onSurface,
-                                            fontSize = 16.sp,
-                                            fontWeight = FontWeight.Medium
-                                        )
-
-                                        if (openCard == MetaCard.Comments) {
-                                            val count = if (commentsTotal > 0) {
-                                                commentsTotal
-                                            } else {
-                                                comments.size
-                                            }
-                                            if (count > 0) {
-                                                Spacer(modifier = Modifier.width(8.dp))
-                                                Text(
-                                                    text = formatCompactCount(count.toLong()),
-                                                    color = colorScheme.onSurfaceVariant,
-                                                    fontSize = 14.sp
-                                                )
-                                            }
-                                        }
-
-                                        Spacer(modifier = Modifier.weight(1f))
-
-                                        TextButton(onClick = { expandedCard = null }) {
-                                            Icon(
-                                                imageVector = Icons.Filled.KeyboardArrowUp,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(4.dp))
-                                            Text(
-                                                text = "Thu gọn",
-                                                fontWeight = FontWeight.Medium
-                                            )
-                                        }
-                                    }
-
-                                    when (openCard) {
-                                        MetaCard.Description -> ExpandedDescription(
-                                            video = video,
-                                            details = videoDetails
-                                        )
-
-                                        MetaCard.Comments -> CommentsSection(
-                                            video = video,
-                                            comments = comments,
-                                            totalCount = commentsTotal,
-                                            loading = commentsLoading,
-                                            hasMore = commentsHasMore,
-                                            disabled = commentsDisabled,
-                                            error = commentsError,
-                                            commentReplies = commentReplies,
-                                            replyLoading = replyLoading,
-                                            replyHasMore = replyHasMore,
-                                            replyError = replyError,
-                                            onLoadMore = onLoadMoreComments,
-                                            onRetry = onRetryComments,
-                                            onLoadReplies = onLoadReplies,
-                                            onRetryReplies = onRetryReplies,
-                                            onOpenOnYouTube = openOnYouTube,
-                                            showHeader = false
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    } else {
-                        // Hai thẻ chồng lớp: vuốt ngang để trượt thẻ trên đi và lộ
-                        // thẻ dưới; chạm vào thẻ nào thì mở rộng đúng thẻ đó.
-                        item(key = "meta_cards") {
-                            Column {
-                                Spacer(modifier = Modifier.height(4.dp))
-                                DescriptionCommentsStack(
-                                    videoId = video.id,
-                                    video = video,
-                                    details = videoDetails,
-                                    comments = comments,
-                                    totalCount = commentsTotal,
-                                    commentsLoading = commentsLoading,
-                                    commentsDisabled = commentsDisabled,
-                                    commentsError = commentsError,
-                                    onExpand = { expandedCard = it }
-                                )
-                            }
-                        }
-
-                        if (mixQueue.isNotEmpty() || related.isNotEmpty()) {
-                            upNextSection(
+                    // Hai thẻ chồng lớp: vuốt ngang để trượt thẻ trên đi và lộ
+                    // thẻ dưới; chạm vào thẻ nào thì mở bottom sheet của thẻ đó
+                    // (giống YouTube, lớp phủ đè lên toàn bộ giao diện).
+                    item(key = "meta_cards") {
+                        Column {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            DescriptionCommentsStack(
+                                videoId = video.id,
                                 video = video,
-                                mixPlaylist = mixPlaylist,
-                                mixQueue = mixQueue,
-                                related = related,
-                                mixExpanded = mixExpanded,
-                                onToggleMixExpanded = { mixExpanded = !mixExpanded },
-                                isAutoNextEnabled = playerState.isAutoNextEnabled,
-                                favoriteIds = favoriteIds,
-                                watchLaterIds = watchLaterIds,
-                                watchProgress = watchProgress,
-                                onToggleAutoNext = onToggleAutoNext,
-                                onSelectVideo = onSelectRelatedVideo,
-                                onToggleFavorite = onToggleFavorite,
-                                onToggleWatchLater = onToggleWatchLater,
-                                showTopDivider = true
+                                details = videoDetails,
+                                comments = comments,
+                                totalCount = commentsTotal,
+                                commentsLoading = commentsLoading,
+                                commentsDisabled = commentsDisabled,
+                                commentsError = commentsError,
+                                onExpand = { expandedCard = it }
                             )
                         }
+                    }
+
+                    if (mixQueue.isNotEmpty() || related.isNotEmpty()) {
+                        upNextSection(
+                            video = video,
+                            mixPlaylist = mixPlaylist,
+                            mixQueue = mixQueue,
+                            related = related,
+                            onOpenMixSheet = { showMixSheet = true },
+                            isAutoNextEnabled = playerState.isAutoNextEnabled,
+                            favoriteIds = favoriteIds,
+                            watchLaterIds = watchLaterIds,
+                            watchProgress = watchProgress,
+                            onToggleAutoNext = onToggleAutoNext,
+                            onSelectVideo = onSelectRelatedVideo,
+                            onToggleFavorite = onToggleFavorite,
+                            onToggleWatchLater = onToggleWatchLater,
+                            showTopDivider = true
+                        )
                     }
 
                     item(key = "bottom_spacer") {
@@ -952,8 +892,7 @@ private fun WatchActionPill(
 private fun DescriptionCard(
     video: VideoItem,
     details: VideoDetails?,
-    expanded: Boolean,
-    onToggleExpanded: () -> Unit
+    onShowMore: () -> Unit
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val description = details?.description
@@ -969,6 +908,7 @@ private fun DescriptionCard(
     }
 
     Surface(
+        onClick = onShowMore,
         modifier = Modifier.fillMaxWidth(),
         color = cardColor,
         shape = RoundedCornerShape(12.dp)
@@ -983,20 +923,20 @@ private fun DescriptionCard(
                 color = colorScheme.onSurface,
                 fontSize = 14.sp,
                 lineHeight = 20.sp,
-                maxLines = if (expanded) Int.MAX_VALUE else 3,
+                maxLines = 3,
                 overflow = TextOverflow.Ellipsis
             )
 
             if (canExpand) {
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = if (expanded) "Ẩn bớt" else "Hiện thêm",
+                    text = "Xem thêm",
                     color = colorScheme.onSurface,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier
                         .clip(RoundedCornerShape(4.dp))
-                        .clickable(onClick = onToggleExpanded)
+                        .clickable(onClick = onShowMore)
                         .padding(vertical = 2.dp)
                 )
             }
@@ -1251,7 +1191,7 @@ private fun DescriptionPreviewCard(
             if (canExpand) {
                 Spacer(modifier = Modifier.weight(1f))
                 Text(
-                    text = "Hiện thêm",
+                    text = "Xem thêm",
                     color = colorScheme.onSurface,
                     fontSize = 14.sp,
                     lineHeight = 20.sp,
@@ -1367,24 +1307,320 @@ private fun PreviewNote(text: String) {
     )
 }
 
+/* ------------------------------------------------------------------------- */
+/* Bottom sheet: Giới thiệu • Bình luận • Danh sách kết hợp                    */
+/* ------------------------------------------------------------------------- */
+
+/**
+ * Sheet "Giới thiệu" giống YouTube: bo góc, kéo lên chiếm gần toàn màn hình và
+ * phủ lên mọi thứ phía sau. Nội dung gồm kênh, lượt xem/ngày đăng/lượt thích
+ * và toàn bộ mô tả, không cắt dòng.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ExpandedDescription(
+private fun VideoDescriptionSheet(
     video: VideoItem,
-    details: VideoDetails?
+    details: VideoDetails?,
+    onDismiss: () -> Unit
 ) {
     val colorScheme = MaterialTheme.colorScheme
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val description = details?.description
         ?.takeIf { it.isNotBlank() }
         ?: video.description.takeIf { it.isNotBlank() }
         ?: "Không có mô tả cho video này."
+    val views = details?.viewCount
+        ?.takeIf { it > 0 }
+        ?.let { "${formatCompactCount(it)} lượt xem" }
+        ?: video.viewCount
+    val metaLine = listOfNotNull(
+        views.takeIf { it.isNotBlank() },
+        details?.publishedTime?.takeIf { it.isNotBlank() },
+        details?.likeCount
+            ?.takeIf { it > 0 }
+            ?.let { "${formatCompactCount(it)} lượt thích" }
+    ).joinToString(" • ")
+    val sheetColor = if (isSystemInDarkTheme()) {
+        colorScheme.surfaceContainerHigh
+    } else {
+        colorScheme.surface
+    }
 
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Text(
-            text = description,
-            color = colorScheme.onSurface,
-            fontSize = 14.sp,
-            lineHeight = 20.sp
-        )
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = sheetColor
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .fillMaxHeight(0.92f)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 32.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                ChannelAvatar(
+                    name = video.channelTitle,
+                    size = 40.dp,
+                    avatarUrl = details?.channelAvatarUrl.orEmpty()
+                )
+
+                Spacer(modifier = Modifier.width(12.dp))
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = video.channelTitle,
+                        color = colorScheme.onSurface,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (metaLine.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = metaLine,
+                            color = colorScheme.onSurfaceVariant,
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp
+                        )
+                    }
+                }
+
+                IconButton(onClick = onDismiss) {
+                    Icon(
+                        imageVector = Icons.Filled.Close,
+                        contentDescription = "Đóng",
+                        tint = colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+            HorizontalDivider(
+                color = colorScheme.outlineVariant.copy(alpha = 0.6f)
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+
+            Text(
+                text = "Giới thiệu",
+                color = colorScheme.onSurface,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = description,
+                color = colorScheme.onSurface,
+                fontSize = 14.sp,
+                lineHeight = 20.sp
+            )
+        }
+    }
+}
+
+/**
+ * Sheet "Bình luận" giống YouTube: phủ lên toàn bộ màn hình, có ô soạn bình
+ * luận, toàn bộ bình luận đã tải và nút tải thêm ở cuối.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CommentsSheet(
+    video: VideoItem,
+    comments: List<CommentItem>,
+    commentsLoading: Boolean,
+    commentsHasMore: Boolean,
+    commentsTotal: Int,
+    commentsDisabled: Boolean,
+    commentsError: Boolean,
+    commentReplies: Map<String, List<CommentItem>>,
+    replyLoading: Set<String>,
+    replyHasMore: Set<String>,
+    replyError: Set<String>,
+    onLoadMore: () -> Unit,
+    onRetry: () -> Unit,
+    onLoadReplies: (String) -> Unit,
+    onRetryReplies: (String) -> Unit,
+    onOpenOnYouTube: (String?) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val count = if (commentsTotal > 0) commentsTotal else comments.size
+    val sheetColor = if (isSystemInDarkTheme()) {
+        colorScheme.surfaceContainerHigh
+    } else {
+        colorScheme.surface
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = sheetColor
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .fillMaxHeight(0.92f)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 32.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Bình luận",
+                    color = colorScheme.onSurface,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                if (count > 0) {
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = formatCompactCount(count.toLong()),
+                        color = colorScheme.onSurfaceVariant,
+                        fontSize = 14.sp
+                    )
+                }
+
+                Spacer(modifier = Modifier.weight(1f))
+
+                IconButton(onClick = onDismiss) {
+                    Icon(
+                        imageVector = Icons.Filled.Close,
+                        contentDescription = "Đóng",
+                        tint = colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            CommentsSection(
+                video = video,
+                comments = comments,
+                totalCount = commentsTotal,
+                loading = commentsLoading,
+                hasMore = commentsHasMore,
+                disabled = commentsDisabled,
+                error = commentsError,
+                commentReplies = commentReplies,
+                replyLoading = replyLoading,
+                replyHasMore = replyHasMore,
+                replyError = replyError,
+                onLoadMore = onLoadMore,
+                onRetry = onRetry,
+                onLoadReplies = onLoadReplies,
+                onRetryReplies = onRetryReplies,
+                onOpenOnYouTube = onOpenOnYouTube,
+                showHeader = false
+            )
+        }
+    }
+}
+
+/**
+ * Sheet "Danh sách kết hợp" giống YouTube: nổi lên từ đáy màn hình, có bìa
+ * ghép, tên mix và toàn bộ danh sách theo đúng thứ tự (kể cả video đã phát).
+ * Video đang phát được đánh dấu đỏ như trong ứng dụng thật.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MixQueueSheet(
+    video: VideoItem,
+    mix: MixPlaylist,
+    queue: List<VideoItem>,
+    onSelectVideo: (VideoItem) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
+    val sheetColor = if (isSystemInDarkTheme()) {
+        colorScheme.surfaceContainerHigh
+    } else {
+        colorScheme.surface
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = sheetColor
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                MixCover(
+                    videos = queue.take(4),
+                    modifier = Modifier
+                        .width(96.dp)
+                        .aspectRatio(16f / 9f)
+                )
+
+                Spacer(modifier = Modifier.width(12.dp))
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = mixDisplayTitle(mix.title, video.title),
+                        color = colorScheme.onSurface,
+                        fontSize = 16.sp,
+                        lineHeight = 21.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = "Danh sách kết hợp • ${queue.size} video",
+                        color = colorScheme.onSurfaceVariant,
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp
+                    )
+                }
+
+                IconButton(onClick = onDismiss) {
+                    Icon(
+                        imageVector = Icons.Filled.Close,
+                        contentDescription = "Đóng",
+                        tint = colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+            HorizontalDivider(
+                color = colorScheme.outlineVariant.copy(alpha = 0.6f)
+            )
+
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 520.dp),
+                contentPadding = PaddingValues(bottom = 24.dp)
+            ) {
+                items(
+                    count = queue.size,
+                    key = { index -> "sheet_mix_${queue[index].id}" }
+                ) { index ->
+                    val mixVideo = queue[index]
+                    MixQueueRow(
+                        video = mixVideo,
+                        position = index + 1,
+                        isCurrent = mixVideo.id == video.id,
+                        onClick = { onSelectVideo(mixVideo) }
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -1396,17 +1632,16 @@ private fun ExpandedDescription(
  * Toàn bộ phần "Video tiếp theo" dùng chung cho cả bố cục điện thoại và
  * tablet.
  *
- * Giống YouTube: "Danh sách kết hợp" mặc định chỉ hiện một thẻ thu gọn; chạm
- * vào thẻ mới xổ ra danh sách đầy đủ (giữ nguyên thứ tự và các video đã phát).
- * Phía dưới luôn là các video gợi ý kế tiếp như bản cũ.
+ * Giống YouTube: "Danh sách kết hợp" chỉ hiện một thẻ; chạm vào thẻ sẽ mở
+ * bottom sheet danh sách phát nổi lên từ đáy màn hình. Phía dưới luôn là các
+ * video gợi ý kế tiếp như bản cũ.
  */
 private fun LazyListScope.upNextSection(
     video: VideoItem,
     mixPlaylist: MixPlaylist?,
     mixQueue: List<VideoItem>,
     related: List<VideoItem>,
-    mixExpanded: Boolean,
-    onToggleMixExpanded: () -> Unit,
+    onOpenMixSheet: () -> Unit,
     isAutoNextEnabled: Boolean,
     favoriteIds: Set<String>,
     watchLaterIds: Set<String>,
@@ -1438,30 +1673,13 @@ private fun LazyListScope.upNextSection(
                 video = video,
                 mix = mixPlaylist,
                 queue = mixQueue,
-                expanded = mixExpanded,
-                onToggle = onToggleMixExpanded,
+                onClick = onOpenMixSheet,
                 modifier = Modifier.padding(
                     start = 16.dp,
                     end = 16.dp,
-                    bottom = if (mixExpanded) 4.dp else 8.dp
+                    bottom = 8.dp
                 )
             )
-        }
-
-        if (mixExpanded) {
-            items(
-                count = mixQueue.size,
-                key = { index -> "mix_${mixQueue[index].id}" }
-            ) { index ->
-                val mixVideo = mixQueue[index]
-                MixQueueRow(
-                    video = mixVideo,
-                    position = index + 1,
-                    isCurrent = mixVideo.id == video.id,
-                    onClick = { onSelectVideo(mixVideo) },
-                    modifier = Modifier.animateItem()
-                )
-            }
         }
     }
 
@@ -1542,16 +1760,15 @@ private fun UpNextHeader(
  * và dòng phụ đề do YouTube tạo. Tên thô từ NewPipe có thể là "Mix - …" nên
  * được chuẩn hoá sang tiếng Việt giống ứng dụng YouTube.
  *
- * Cả thẻ là một nút: chạm để xổ ra hoặc thu gọn danh sách bên dưới, mũi tên
- * xoay theo trạng thái giống panel "Video tiếp theo" của YouTube.
+ * Cả thẻ là một nút: chạm để mở bottom sheet danh sách phát nổi lên từ đáy
+ * màn hình, đúng kiểu playlist panel của YouTube.
  */
 @Composable
 private fun MixHeaderCard(
     video: VideoItem,
     mix: MixPlaylist,
     queue: List<VideoItem>,
-    expanded: Boolean,
-    onToggle: () -> Unit,
+    onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colorScheme = MaterialTheme.colorScheme
@@ -1560,23 +1777,18 @@ private fun MixHeaderCard(
     } else {
         colorScheme.surfaceContainer
     }
-    val chevronRotation by animateFloatAsState(
-        targetValue = if (expanded) 180f else 0f,
-        animationSpec = tween(200),
-        label = "mixChevron"
-    )
     val currentIndex = queue.indexOfFirst { it.id == video.id }
-    val subtitle = when {
-        expanded && currentIndex >= 0 -> "Đang phát ${currentIndex + 1}/${queue.size}"
-        expanded -> "${queue.size} video"
-        else -> "YouTube tạo danh sách phát này cho riêng bạn"
+    val subtitle = if (currentIndex >= 0) {
+        "Đang phát ${currentIndex + 1}/${queue.size}"
+    } else {
+        "${queue.size} video • YouTube tạo cho riêng bạn"
     }
 
     Surface(
         modifier = modifier.fillMaxWidth(),
         color = cardColor,
         shape = RoundedCornerShape(12.dp),
-        onClick = onToggle
+        onClick = onClick
     ) {
         Row(
             modifier = Modifier.padding(10.dp),
@@ -1616,15 +1828,9 @@ private fun MixHeaderCard(
 
             Icon(
                 imageVector = Icons.Filled.KeyboardArrowDown,
-                contentDescription = if (expanded) {
-                    "Thu gọn danh sách kết hợp"
-                } else {
-                    "Mở danh sách kết hợp"
-                },
+                contentDescription = "Mở danh sách kết hợp",
                 tint = colorScheme.onSurfaceVariant,
-                modifier = Modifier
-                    .size(24.dp)
-                    .rotate(chevronRotation)
+                modifier = Modifier.size(24.dp)
             )
         }
     }
