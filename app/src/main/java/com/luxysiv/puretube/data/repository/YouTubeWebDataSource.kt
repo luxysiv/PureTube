@@ -223,6 +223,17 @@ object YouTubeWebDataSource {
             ?.optJSONObject("browseEndpoint")
             ?.optString("browseId") ?: ""
 
+        // Avatar kênh nằm trong channelThumbnailSupportedRenderers của
+        // videoRenderer (một số renderer trả về trực tiếp ở channelThumbnail).
+        val channelAvatarUrl = renderer
+            .optJSONObject("channelThumbnailSupportedRenderers")
+            ?.optJSONObject("channelThumbnailWithLinkRenderer")
+            ?.optJSONObject("thumbnail")
+            ?.let { bestThumbnailUrl(it) }
+            ?: renderer.optJSONObject("channelThumbnail")
+                ?.let { bestThumbnailUrl(it) }
+            ?: ""
+
         return VideoItem(
             id = id,
             title = runsText(renderer.optJSONObject("title"))
@@ -236,8 +247,27 @@ object YouTubeWebDataSource {
                 ?: "",
             publishedTime = renderer.optJSONObject("publishedTimeText")?.optString("simpleText")
                 ?: "",
-            category = "YouTube"
+            category = "YouTube",
+            channelAvatarUrl = channelAvatarUrl
         )
+    }
+
+    /** Chọn ảnh đại diện lớn nhất trong object `thumbnail` của YouTube. */
+    private fun bestThumbnailUrl(thumbnail: JSONObject): String {
+        val thumbnails = thumbnail.optJSONArray("thumbnails") ?: return ""
+        var bestUrl = ""
+        var bestArea = -1
+        for (i in 0 until thumbnails.length()) {
+            val item = thumbnails.optJSONObject(i) ?: continue
+            val url = item.optString("url")
+            if (url.isBlank()) continue
+            val area = item.optInt("width") * item.optInt("height")
+            if (area >= bestArea) {
+                bestUrl = url
+                bestArea = area
+            }
+        }
+        return bestUrl
     }
 
     private fun runsText(obj: JSONObject?): String? {

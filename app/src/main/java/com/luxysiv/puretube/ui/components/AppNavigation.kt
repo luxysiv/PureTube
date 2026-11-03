@@ -58,6 +58,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.media3.common.Player
 import com.luxysiv.puretube.player.PlaybackPosition
 import com.luxysiv.puretube.player.PurePlayerState
 import com.luxysiv.puretube.ui.AppTab
@@ -151,6 +152,7 @@ private fun NavIcon(tab: AppTab, selected: Boolean) {
 @Composable
 fun PureTubeScaffold(
     currentTab: AppTab,
+    player: Player,
     playerState: PurePlayerState,
     positionFlow: StateFlow<PlaybackPosition>,
     snackbarHostState: SnackbarHostState,
@@ -182,6 +184,7 @@ fun PureTubeScaffold(
             ) + fadeOut(tween(120))
         ) {
             MiniPlayerBar(
+                mediaPlayer = player,
                 playerState = playerState,
                 positionFlow = positionFlow,
                 onExpand = onExpandPlayer,

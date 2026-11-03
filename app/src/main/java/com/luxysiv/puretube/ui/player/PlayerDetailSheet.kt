@@ -85,12 +85,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -189,6 +191,16 @@ fun PlayerDetailSheet(
     // "Danh sách kết hợp" nổi lên từ đáy màn hình như playlist panel của
     // YouTube; đóng/mở độc lập với video đang phát.
     var showMixSheet by remember(mixPlaylist != null) { mutableStateOf(false) }
+
+    // Vuốt xuống trên video để thu nhỏ: màn hình đi theo ngón tay, thu nhỏ dần
+    // và trượt xuống mini player. Thả tay chưa đủ xa thì bật lại như YouTube.
+    val density = LocalDensity.current
+    val swipeScreenHeightPx = with(density) {
+        LocalConfiguration.current.screenHeightDp.dp.toPx()
+    }
+    val swipeThresholdPx = with(density) { 110.dp.toPx() }
+    val swipeScope = rememberCoroutineScope()
+    var swipeOffsetPx by remember { mutableFloatStateOf(0f) }
 
     // Nút back: các bottom sheet tự xử lý back để đóng trước; khi không còn
     // sheet thì thoát toàn màn hình hoặc thu nhỏ trình phát.
@@ -303,7 +315,36 @@ fun PlayerDetailSheet(
             onEnterPiP = onEnterPiP,
             onNext = onNext,
             onRetry = onRetry,
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier.fillMaxSize(),
+            onSwipeDown = { delta ->
+                if (!playerState.isFullscreen) {
+                    swipeOffsetPx = (swipeOffsetPx + delta)
+                        .coerceIn(0f, swipeScreenHeightPx)
+                }
+            },
+            onSwipeDownEnd = {
+                if (swipeOffsetPx > 0f) {
+                    val minimize = swipeOffsetPx >= swipeThresholdPx
+                    swipeScope.launch {
+                        animate(
+                            initialValue = swipeOffsetPx,
+                            targetValue = if (minimize) swipeScreenHeightPx else 0f,
+                            animationSpec = if (minimize) {
+                                tween(durationMillis = 220)
+                            } else {
+                                spring(
+                                    dampingRatio = Spring.DampingRatioNoBouncy,
+                                    stiffness = Spring.StiffnessMediumLow
+                                )
+                            }
+                        ) { value, _ -> swipeOffsetPx = value }
+                        if (minimize) {
+                            swipeOffsetPx = 0f
+                            onMinimize()
+                        }
+                    }
+                }
+            }
         )
     }
 
@@ -351,6 +392,18 @@ fun PlayerDetailSheet(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
+            .graphicsLayer {
+                // Chỉ áp dụng khi đang xem thường; toàn màn hình giữ nguyên.
+                val offset = if (playerState.isFullscreen) 0f else swipeOffsetPx
+                translationY = offset
+                val ratio = (offset / (swipeScreenHeightPx * 0.55f))
+                    .coerceIn(0f, 1f)
+                val shrink = 1f - 0.22f * ratio
+                scaleX = shrink
+                scaleY = shrink
+                transformOrigin = TransformOrigin(0.5f, 0f)
+                alpha = 1f - 0.18f * ratio
+            }
             .background(colorScheme.background)
     ) {
         if (playerState.isFullscreen) {

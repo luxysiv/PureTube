@@ -192,6 +192,7 @@ class MainActivity : ComponentActivity() {
                     if (!isInPiP) {
                         PureTubeScaffold(
                             currentTab = currentTab,
+                            player = viewModel.player,
                             playerState = playerState,
                             positionFlow = viewModel.position,
                             snackbarHostState = snackbarHostState,

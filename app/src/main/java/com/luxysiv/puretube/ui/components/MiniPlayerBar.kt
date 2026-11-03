@@ -32,26 +32,28 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil.compose.AsyncImage
-import coil.request.ImageRequest
+import androidx.media3.common.Player
+import androidx.media3.ui.PlayerView
+import com.luxysiv.puretube.R
 import com.luxysiv.puretube.player.PlaybackPosition
 import com.luxysiv.puretube.player.PurePlayerState
 import kotlinx.coroutines.flow.StateFlow
 
 /**
- * Mini player kiểu YouTube hiện tại: một thẻ bo tròn nổi phía trên thanh điều
- * hướng, có bóng đổ nhẹ, ảnh thu nhỏ, tiêu đề/kênh và vạch tiến độ đỏ.
+ * Mini player kiểu YouTube: một thẻ bo tròn nổi phía trên thanh điều hướng,
+ * có bóng đổ nhẹ, **video đang phát thật** (không phải ảnh thumbnail tĩnh),
+ * tiêu đề/kênh và vạch tiến độ đỏ.
  */
 @Composable
 fun MiniPlayerBar(
+    mediaPlayer: Player,
     playerState: PurePlayerState,
     positionFlow: StateFlow<PlaybackPosition>,
     onExpand: () -> Unit,
@@ -63,7 +65,6 @@ fun MiniPlayerBar(
 ) {
     val video = playerState.currentVideo ?: return
     val position by positionFlow.collectAsStateWithLifecycle()
-    val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
     val dark = isSystemInDarkTheme()
 
@@ -102,14 +103,20 @@ fun MiniPlayerBar(
                             .clip(RoundedCornerShape(8.dp))
                             .background(Color.Black)
                     ) {
-                        AsyncImage(
-                            model = ImageRequest.Builder(context)
-                                .data(video.thumbnailUrl)
-                                .crossfade(true)
-                                .build(),
-                            contentDescription = video.title,
-                            modifier = Modifier.fillMaxSize(),
-                            contentScale = ContentScale.Crop
+                        AndroidView(
+                            factory = { ctx ->
+                                val view = android.view.LayoutInflater.from(ctx)
+                                    .inflate(R.layout.view_mini_player, null) as PlayerView
+                                view.player = mediaPlayer
+                                view
+                            },
+                            update = { view ->
+                                if (view.player !== mediaPlayer) {
+                                    view.player = mediaPlayer
+                                }
+                            },
+                            onRelease = { view -> view.player = null },
+                            modifier = Modifier.fillMaxSize()
                         )
 
                         if (playerState.isBuffering) {

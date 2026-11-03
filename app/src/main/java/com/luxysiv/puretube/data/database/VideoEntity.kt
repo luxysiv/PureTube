@@ -18,6 +18,8 @@ data class VideoEntity(
     val publishedTime: String = "",
     val thumbnailUrl: String = "",
     val category: String = "General",
+    /** Avatar kênh để thẻ video trong Lịch sử/Yêu thích vẫn hiện đúng ảnh. */
+    val channelAvatarUrl: String = "",
     val isFavorite: Boolean = false,
     val isWatchLater: Boolean = false,
     val lastWatchedTimestamp: Long = 0L,
@@ -36,7 +38,8 @@ data class VideoEntity(
             viewCount = viewCount,
             publishedTime = publishedTime,
             thumbnailUrl = if (thumbnailUrl.isNotBlank()) thumbnailUrl else "https://i.ytimg.com/vi/$videoId/hqdefault.jpg",
-            category = category
+            category = category,
+            channelAvatarUrl = channelAvatarUrl
         )
     }
 
@@ -61,6 +64,7 @@ data class VideoEntity(
                 publishedTime = item.publishedTime,
                 thumbnailUrl = item.thumbnailUrl,
                 category = item.category,
+                channelAvatarUrl = item.channelAvatarUrl,
                 isFavorite = isFavorite,
                 isWatchLater = isWatchLater,
                 lastWatchedTimestamp = lastWatchedTimestamp,

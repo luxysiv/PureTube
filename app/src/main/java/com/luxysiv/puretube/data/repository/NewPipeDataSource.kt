@@ -635,7 +635,8 @@ object NewPipeDataSource {
             publishedTime = textualUploadDate.orEmpty(),
             thumbnailUrl = thumbnails?.lastOrNull()?.url
                 ?: "https://i.ytimg.com/vi/$id/hqdefault.jpg",
-            category = "YouTube"
+            category = "YouTube",
+            channelAvatarUrl = uploaderAvatars.bestAvatarUrl()
         )
     }
 

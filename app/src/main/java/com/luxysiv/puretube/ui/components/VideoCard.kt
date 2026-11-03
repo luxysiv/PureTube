@@ -310,7 +310,11 @@ fun VideoCard(
                     .padding(top = 12.dp),
                 verticalAlignment = Alignment.Top
             ) {
-                ChannelAvatar(name = video.channelTitle, size = 36.dp)
+                ChannelAvatar(
+                    name = video.channelTitle,
+                    size = 36.dp,
+                    avatarUrl = video.channelAvatarUrl
+                )
 
                 Spacer(modifier = Modifier.width(12.dp))
 

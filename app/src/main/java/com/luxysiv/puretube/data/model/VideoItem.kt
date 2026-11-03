@@ -10,7 +10,9 @@ data class VideoItem(
     val viewCount: String = "0",
     val publishedTime: String = "",
     val thumbnailUrl: String = "https://i.ytimg.com/vi/$id/hqdefault.jpg",
-    val category: String = "General"
+    val category: String = "General",
+    /** Avatar thật của kênh (nếu nguồn dữ liệu trả về), dùng cho thẻ video. */
+    val channelAvatarUrl: String = ""
 ) {
     val shareUrl: String
         get() = "https://www.youtube.com/watch?v=$id"
