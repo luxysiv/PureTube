@@ -203,18 +203,12 @@ fun PlayerDetailSheet(
         )
     }
 
-    // "Danh sách kết hợp" của YouTube: hiển thị từ video đang phát trở đi.
-    // Video đã phát trước đó không còn nằm trong "Video tiếp theo"; video kế
-    // tiếp được đánh dấu rõ để không lẫn với danh sách video liên quan.
+    // "Danh sách kết hợp" của YouTube là một playlist đầy đủ: video đã phát
+    // vẫn nằm trong danh sách (giữ nguyên số thứ tự), video hiện tại được đánh
+    // dấu bằng icon phát màu đỏ và nhãn "Đang phát" trên thumbnail. Không cắt
+    // bỏ lịch sử khi hiển thị hay khi chuyển bài.
     val mixVideos = mixPlaylist?.videos.orEmpty()
-    val mixCurrentIndex = mixVideos.indexOfFirst { it.id == video.id }
-    val mixQueue = if (mixCurrentIndex >= 0) {
-        mixVideos.drop(mixCurrentIndex)
-    } else {
-        mixVideos
-    }
-    val mixFirstPosition = if (mixCurrentIndex >= 0) mixCurrentIndex + 1 else 1
-    val nextMixVideo = mixQueue.firstOrNull { it.id != video.id }
+    val mixQueue = mixVideos
 
     // Video liên quan đứng sau mix và không lặp lại video nào đã có trong mix.
     val mixIds = mixVideos.mapTo(mutableSetOf()) { it.id }
@@ -393,8 +387,6 @@ fun PlayerDetailSheet(
                         video = video,
                         mixPlaylist = mixPlaylist,
                         mixQueue = mixQueue,
-                        mixFirstPosition = mixFirstPosition,
-                        nextMixVideo = nextMixVideo,
                         related = related,
                         isAutoNextEnabled = playerState.isAutoNextEnabled,
                         favoriteIds = favoriteIds,
@@ -574,8 +566,6 @@ fun PlayerDetailSheet(
                                 video = video,
                                 mixPlaylist = mixPlaylist,
                                 mixQueue = mixQueue,
-                                mixFirstPosition = mixFirstPosition,
-                                nextMixVideo = nextMixVideo,
                                 related = related,
                                 isAutoNextEnabled = playerState.isAutoNextEnabled,
                                 favoriteIds = favoriteIds,
@@ -1393,8 +1383,6 @@ private fun LazyListScope.upNextSection(
     video: VideoItem,
     mixPlaylist: MixPlaylist?,
     mixQueue: List<VideoItem>,
-    mixFirstPosition: Int,
-    nextMixVideo: VideoItem?,
     related: List<VideoItem>,
     isAutoNextEnabled: Boolean,
     favoriteIds: Set<String>,
@@ -1441,9 +1429,8 @@ private fun LazyListScope.upNextSection(
             val mixVideo = mixQueue[index]
             MixQueueRow(
                 video = mixVideo,
-                position = mixFirstPosition + index,
+                position = index + 1,
                 isCurrent = mixVideo.id == video.id,
-                isNext = mixVideo.id == nextMixVideo?.id,
                 onClick = { onSelectVideo(mixVideo) },
                 modifier = Modifier.animateItem()
             )
@@ -1693,32 +1680,37 @@ private fun MixCoverTile(
 }
 
 /**
- * Một dòng trong mix: số thứ tự, thumbnail nhỏ, tiêu đề/kênh và thời lượng.
- * Video đang phát được tô đỏ; video kế tiếp có nhãn "Tiếp theo".
+ * Một dòng trong "Danh sách kết hợp" đúng kiểu YouTube: số thứ tự ở lề trái,
+ * thumbnail 16:9 kèm thời lượng ở góc phải, tiêu đề và tên kênh ở bên cạnh.
+ *
+ * Video đang phát giữ nguyên số thứ tự trong danh sách nhưng số được thay bằng
+ * tam giác phát màu đỏ; thumbnail có thêm nhãn "Đang phát" và cả hàng dùng nền
+ * xám nhạt giống playlist panel của YouTube. Video đã phát trước đó vẫn hiện
+ * bình thường, chỉ khác là không được đánh dấu.
  */
 @Composable
 private fun MixQueueRow(
     video: VideoItem,
     position: Int,
     isCurrent: Boolean,
-    isNext: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val context = LocalContext.current
     val rowColor = if (isCurrent) {
-        colorScheme.primary.copy(alpha = 0.10f)
+        if (isSystemInDarkTheme()) Color(0xFF383838) else Color(0xFFF2F2F2)
     } else {
         Color.Transparent
     }
+    val hasDuration = video.duration.isNotBlank() && video.duration != "--:--"
 
     Row(
         modifier = modifier
             .fillMaxWidth()
             .background(rowColor)
             .clickable(enabled = !isCurrent, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = 16.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
@@ -1729,14 +1721,15 @@ private fun MixQueueRow(
                 Icon(
                     imageVector = Icons.Filled.PlayArrow,
                     contentDescription = "Đang phát",
-                    tint = colorScheme.primary,
-                    modifier = Modifier.size(18.dp)
+                    tint = YouTubeRed,
+                    modifier = Modifier.size(14.dp)
                 )
             } else {
                 Text(
                     text = position.toString(),
                     color = colorScheme.onSurfaceVariant,
-                    fontSize = 12.sp
+                    fontSize = 12.sp,
+                    maxLines = 1
                 )
             }
         }
@@ -1745,7 +1738,7 @@ private fun MixQueueRow(
 
         Box(
             modifier = Modifier
-                .width(96.dp)
+                .width(100.dp)
                 .aspectRatio(16f / 9f)
                 .clip(RoundedCornerShape(8.dp))
                 .background(colorScheme.surfaceContainerHighest)
@@ -1759,6 +1752,36 @@ private fun MixQueueRow(
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop
             )
+
+            if (hasDuration) {
+                Text(
+                    text = video.duration,
+                    color = Color.White,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(4.dp)
+                        .background(Color(0xCC000000), RoundedCornerShape(3.dp))
+                        .padding(horizontal = 4.dp, vertical = 1.dp)
+                )
+            }
+
+            if (isCurrent) {
+                Text(
+                    text = "Đang phát",
+                    color = Color.White,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(4.dp)
+                        .background(Color(0xCC000000), RoundedCornerShape(3.dp))
+                        .padding(horizontal = 4.dp, vertical = 1.dp)
+                )
+            }
         }
 
         Spacer(modifier = Modifier.width(12.dp))
@@ -1766,59 +1789,22 @@ private fun MixQueueRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = video.title,
-                color = if (isCurrent) colorScheme.primary else colorScheme.onSurface,
-                fontSize = 13.sp,
-                lineHeight = 18.sp,
-                fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Medium,
+                color = colorScheme.onSurface,
+                fontSize = 14.sp,
+                lineHeight = 19.sp,
+                fontWeight = FontWeight.Medium,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
             Spacer(modifier = Modifier.height(2.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = video.channelTitle,
-                    color = colorScheme.onSurfaceVariant,
-                    fontSize = 11.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false)
-                )
-                if (isCurrent || isNext) {
-                    Spacer(modifier = Modifier.width(6.dp))
-                    MixStatusBadge(
-                        text = if (isCurrent) "Đang phát" else "Tiếp theo"
-                    )
-                }
-            }
-        }
-
-        if (video.duration.isNotBlank() && video.duration != "--:--") {
-            Spacer(modifier = Modifier.width(8.dp))
             Text(
-                text = video.duration,
+                text = video.channelTitle,
                 color = colorScheme.onSurfaceVariant,
-                fontSize = 11.sp,
-                maxLines = 1
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
-    }
-}
-
-@Composable
-private fun MixStatusBadge(text: String) {
-    val colorScheme = MaterialTheme.colorScheme
-    Surface(
-        color = colorScheme.primary.copy(alpha = 0.12f),
-        shape = RoundedCornerShape(4.dp)
-    ) {
-        Text(
-            text = text,
-            color = colorScheme.primary,
-            fontSize = 10.sp,
-            fontWeight = FontWeight.Medium,
-            maxLines = 1,
-            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
-        )
     }
 }
 
