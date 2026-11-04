@@ -773,5 +773,7 @@ Chỉ làm sau khi 1–3 ổn định.
 - Khi process bị kill, coordinator khôi phục metadata + vị trí now-playing nhưng **không tự phát**; người dùng bấm play mới resolve lại URL.
 - Auto-next tắt vẫn giữ hành vi cũ: `Lặp tất cả` không tự chuyển bài, còn `Lặp một` vẫn phát lại video hiện tại.
 - Chỉ prefetch đúng một video kế tiếp; cửa sổ playlist native được trim còn `[previous, current, next]`.
+- Sau mỗi thao tác hàng đợi (thêm, phát tiếp theo, xoá, di chuyển, xáo trộn, xoá hết, đổi chế độ lặp, cập nhật trending), coordinator prefetch lại bài kế để playlist native luôn khớp hàng đợi logic.
+- `PlaybackQueue.onAdvancedTo` báo lại khi auto-next native chuyển sang video nằm ngoài mix hiện tại; coordinator xoá mix cũ và tải mix mới cho video đó.
 
 > Tài liệu này là bản ghi quyết định. Khi triển khai, cập nhật lại trạng thái và ghi chú các sai lệch so với thiết kế.
