@@ -1,5 +1,6 @@
 package com.luxysiv.puretube.data.repository
 
+import com.luxysiv.puretube.data.model.SponsorSegment
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -31,8 +32,42 @@ class SponsorBlockParsingTest {
     }
 
     @Test
+    fun `hash prefix uses first four lowercase hex chars of sha256`() {
+        assertEquals("5f6b", SponsorBlockDataSource.hashPrefix("dQw4w9WgXcQ"))
+        assertEquals("6745", SponsorBlockDataSource.hashPrefix("jNQXAC9IVRw"))
+    }
+
+    @Test
     fun `empty json array yields no segments`() {
         assertEquals(0, SponsorBlockDataSource.parseSegments("[]").size)
+    }
+
+    @Test
+    fun `parses hash prefix groups and filters other videos`() {
+        val json = """
+            [
+              {
+                "videoID": "wanted",
+                "segments": [
+                  {"UUID":"a","segment":[1,4],"category":"sponsor","actionType":"skip"},
+                  {"UUID":"b","segment":[5,6],"category":"poi_highlight","actionType":"poi"}
+                ]
+              },
+              {
+                "videoID": "other",
+                "segments": [
+                  {"UUID":"c","segment":[7,8],"category":"sponsor","actionType":"skip"}
+                ]
+              }
+            ]
+        """.trimIndent()
+
+        val segments = SponsorBlockDataSource.parseSegments(json, "wanted")
+
+        assertEquals(2, segments.size)
+        assertEquals(listOf("a", "b"), segments.map { it.uuid })
+        assertEquals(1_000L, segments[0].startMs)
+        assertEquals("poi", segments[1].actionType)
     }
 
     @Test

@@ -1,6 +1,10 @@
 package com.luxysiv.puretube.player
 
+import com.luxysiv.puretube.data.model.SponsorMode
+import com.luxysiv.puretube.data.model.SponsorSegment
 import com.luxysiv.puretube.data.model.VideoItem
+import com.luxysiv.puretube.data.model.defaultSponsorCategoryModes
+import com.luxysiv.puretube.data.repository.SponsorBlockDataSource
 
 /**
  * Trạng thái "cấu trúc" của trình phát (video nào, đang phát hay dừng, cờ tính năng...).
@@ -21,6 +25,28 @@ data class PurePlayerState(
     val isAutoPiPEnabled: Boolean = true,
     val isResumeEnabled: Boolean = true,
     val isSponsorBlockEnabled: Boolean = true,
+    /** Các đoạn SponsorBlock của video hiện tại, đã lọc theo category bật. */
+    val sponsorSegments: List<SponsorSegment> = emptyList(),
+    /** Đoạn vừa được tự tua/bỏ qua, dùng cho nút "Hoàn tác". */
+    val sponsorLastSkipped: SponsorSegment? = null,
+    /** Còn trong cửa sổ 5 giây để hoàn tác lần bỏ qua gần nhất. */
+    val sponsorCanUnskip: Boolean = false,
+    /** Đoạn chế độ Thủ công đang đi qua, để hiện nút "Bỏ qua". */
+    val sponsorManualSegment: SponsorSegment? = null,
+    /** Chế độ xử lý từng category SponsorBlock (apiName -> SponsorMode). */
+    val sponsorCategoryModes: Map<String, SponsorMode> = defaultSponsorCategoryModes(),
+    /** Hiện thông báo ngắn mỗi lần tự tua. */
+    val sponsorNotify: Boolean = true,
+    /** Hiện nút Bỏ qua/Hoàn tác trên trình phát. */
+    val sponsorShowSkipButton: Boolean = true,
+    /** Tua lại vào đoạn đã bỏ qua thì tạm ngừng tự tua. */
+    val sponsorGracefulRewind: Boolean = true,
+    /** API SponsorBlock đang dùng (cho phép self-host). */
+    val sponsorApiUrl: String = SponsorBlockDataSource.DEFAULT_API_URL,
+    /** Số kênh đang được miễn trừ SponsorBlock. */
+    val sponsorWhitelistCount: Int = 0,
+    /** Kênh của video hiện tại nằm trong danh sách miễn trừ. */
+    val isCurrentChannelSponsorWhitelisted: Boolean = false,
     val sleepTimerMinutes: Int = 0,
     val isFavorite: Boolean = false,
     val isWatchLater: Boolean = false,
@@ -38,7 +64,11 @@ data class PurePlayerState(
     /** Ngôn ngữ phụ đề đã chọn; rỗng = track mặc định/ngôn ngữ thiết bị. */
     val captionLanguageTag: String = "",
     /** Mất mạng: hiện "Đang chờ mạng" và tự thử lại khi kết nối trở lại. */
-    val isWaitingForNetwork: Boolean = false
+    val isWaitingForNetwork: Boolean = false,
+    /** Ẩn bình luận/video liên quan/mô tả theo cài đặt nội dung. */
+    val hideComments: Boolean = false,
+    val hideRelated: Boolean = false,
+    val hideDescription: Boolean = false
 )
 
 /** Chế độ lặp của hàng đợi do người dùng tạo. */

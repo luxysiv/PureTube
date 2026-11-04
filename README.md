@@ -2,14 +2,14 @@
 
 Trình phát YouTube gọn nhẹ cho Android: xem video không quảng cáo, phát nền, hình trong hình (PiP) và lưu thư viện cá nhân ngay trên thiết bị.
 
-PureTube lấy dữ liệu công khai từ YouTube thông qua [NewPipe Extractor](https://github.com/TeamNewPipe/NewPipeExtractor) và phát trực tiếp bằng AndroidX Media3 (ExoPlayer). Ứng dụng **không** dùng API key, không có tài khoản, không gửi dữ liệu xem lên máy chủ nào.
+PureTube lấy dữ liệu công khai từ YouTube thông qua [NewPipe Extractor](https://github.com/TeamNewPipe/NewPipeExtractor) và phát trực tiếp bằng AndroidX Media3 (ExoPlayer). Ứng dụng **không** dùng API key, không có tài khoản. Khi bật SponsorBlock (mặc định bật), ứng dụng chỉ gửi 4 ký tự đầu của SHA-256(video ID) tới máy chủ SponsorBlock tương thích hash-prefix để lấy danh sách đoạn cộng đồng đánh dấu — có thể tắt hoàn toàn trong Cài đặt hoặc tự host máy chủ.
 
 ## Tính năng
 
 ### Xem video
 - Tìm kiếm video, gợi ý từ khóa thật từ YouTube, tìm bằng giọng nói.
 - Trình phát DASH/HLS/MP4 với tự động chuyển nguồn khi một nguồn lỗi.
-- Chọn chất lượng tối đa (Tự động, 1080p, 720p, 480p, 360p...), tốc độ phát 0.5x–2x, bật/tắt phụ đề có sẵn của video.
+- Chọn chất lượng tối đa (Tự động, 1080p, 720p, 480p, 360p...), tốc độ phát 0.5x–3x, bật/tắt phụ đề có sẵn của video.
 - Trình phát kiểu YouTube: nút play/pause lớn, tua 10 giây, video kế tiếp, thanh tiến trình đỏ kèm thời gian còn lại, khóa điều khiển khi xem toàn màn hình, tự ẩn HUD và chạm để hiện lại.
 - Tua 10 giây bằng double-tap trái/phải (kiểu YouTube), double-tap giữa để phát/tạm dừng; kéo ngang trên video hoặc kéo thanh tua để tìm vị trí; xem trực tiếp (live) có nhãn riêng.
 - Bảng cài đặt trong trình phát gồm chất lượng, tốc độ phát, phụ đề, hẹn giờ tắt và PiP.
@@ -17,6 +17,10 @@ PureTube lấy dữ liệu công khai từ YouTube thông qua [NewPipe Extractor
 - "Video tiếp theo" dùng thumbnail rộng, thông tin kênh bên dưới và công tắc tự động phát thật; trên tablet chuyển thành danh sách gọn ở cột phải.
 - Bình luận thật từ YouTube (kể cả bình luận ghim, tác giả, lượt thích, phản hồi), mở rộng "Xem N câu trả lời" và tải thêm theo trang, có nút thử lại khi lỗi mạng.
 - Tự bỏ qua đoạn tài trợ/quảng cáo trong video bằng dữ liệu cộng đồng SponsorBlock (sponsor, self-promo, tương tác...; hiện thông báo khi tua và có thể tắt trong Cài đặt).
+- **SponsorBlock nâng cao:** marker màu theo từng danh mục trên thanh tua, chế độ Tự động / Thủ công / Chỉ đánh dấu / Tắt cho từng danh mục, nút "Bỏ qua" và "Hoàn tác" trong 5 giây, tôn trọng thao tác tua lại, miễn trừ theo kênh, danh sách đoạn trong bảng cài đặt trình phát và API tự chọn (self-host).
+- Hàng đợi phát được lưu qua các phiên; thêm phát tiếp theo, sắp xếp, xáo trộn và xoá hàng đợi.
+- Ẩn/hiện bình luận, video liên quan và mô tả video trên trang xem (Cài đặt → Nội dung trang xem).
+- Xuất/khôi phục bản sao lưu JSON gồm cài đặt, video đã lưu, lịch sử xem, lịch sử tìm kiếm và danh sách kênh miễn trừ SponsorBlock.
 - Tự phát video liên quan khi hết video (có thể tắt trong Cài đặt).
 - Tiếp tục xem từ vị trí đã dừng, thanh tiến độ hiển thị trên thẻ video và trong Thư viện.
 
@@ -32,7 +36,8 @@ PureTube lấy dữ liệu công khai từ YouTube thông qua [NewPipe Extractor
 - Lịch sử xem kèm tiến độ, nhóm theo Hôm nay / Hôm qua / ngày cụ thể.
 - Tìm kiếm trong Thư viện, xoá từng video khỏi lịch sử hoặc xoá toàn bộ.
 - Lịch sử tìm kiếm lưu trên thiết bị, xoá từng từ khoá.
-- Mọi cài đặt (phát nền, tự phát tiếp, PiP, tốc độ, chất lượng, resume, SponsorBlock) được lưu qua các phiên.
+- Mọi cài đặt (phát nền, tự phát tiếp, PiP, tốc độ, chất lượng, resume, SponsorBlock, nội dung trang xem) được lưu qua các phiên.
+- Xuất bản sao lưu JSON và khôi phục trên thiết bị khác qua bộ chọn tệp của hệ thống.
 
 ## Giao diện kiểu YouTube
 
@@ -115,7 +120,8 @@ MainActivity (Compose UI, PiP, immersive)
             │       ├── YouTubeWebDataSource    # dự phòng khi extractor lỗi
             │       └── SearchSuggestionDataSource
             ├── Room (VideoDao)                 # yêu thích, xem sau, lịch sử
-            ├── SettingsStore / SearchHistoryStore
+            ├── SettingsStore / SearchHistoryStore / QueueStore / BackupManager
+            ├── SponsorBlockDataSource          # API hash-prefix, cache, parse đoạn
             └── PlaybackEngineProvider          # ExoPlayer duy nhất
                     └── PlaybackService         # MediaSession + foreground notification
 ```

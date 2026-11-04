@@ -11,6 +11,7 @@ import android.util.Rational
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -77,6 +78,17 @@ class MainActivity : ComponentActivity() {
         requestNotificationPermission()
 
         setContent {
+            val backupExportLauncher = rememberLauncherForActivityResult(
+                ActivityResultContracts.CreateDocument("application/json")
+            ) { uri ->
+                uri?.let { viewModel.exportBackup(applicationContext, it) }
+            }
+            val backupImportLauncher = rememberLauncherForActivityResult(
+                ActivityResultContracts.OpenDocument()
+            ) { uri ->
+                uri?.let { viewModel.importBackup(applicationContext, it) }
+            }
+
             MyApplicationTheme {
                 val currentTab by viewModel.currentTab.collectAsStateWithLifecycle()
                 val playerState by viewModel.playerState.collectAsStateWithLifecycle()
@@ -332,6 +344,15 @@ class MainActivity : ComponentActivity() {
                                         mobileQualityLabel = playerState.mobileQualityLabel,
                                         isDataSaverEnabled = playerState.isDataSaverEnabled,
                                         availableQualities = playerState.availableQualities,
+                                        sponsorNotify = playerState.sponsorNotify,
+                                        sponsorShowSkipButton = playerState.sponsorShowSkipButton,
+                                        sponsorGracefulRewind = playerState.sponsorGracefulRewind,
+                                        sponsorApiUrl = playerState.sponsorApiUrl,
+                                        sponsorCategoryModes = playerState.sponsorCategoryModes,
+                                        sponsorWhitelistCount = playerState.sponsorWhitelistCount,
+                                        hideComments = playerState.hideComments,
+                                        hideRelated = playerState.hideRelated,
+                                        hideDescription = playerState.hideDescription,
                                         onToggleBackgroundPlay = viewModel::toggleBackgroundPlay,
                                         onToggleAutoNext = viewModel::toggleAutoNext,
                                         onToggleAutoPiP = viewModel::toggleAutoPiP,
@@ -344,8 +365,25 @@ class MainActivity : ComponentActivity() {
                                         onSetWifiQuality = viewModel::setWifiQuality,
                                         onSetMobileQuality = viewModel::setMobileQuality,
                                         onToggleDataSaver = viewModel::toggleDataSaver,
+                                        onSetSponsorNotify = viewModel::setSponsorNotify,
+                                        onSetSponsorShowSkipButton = viewModel::setSponsorShowSkipButton,
+                                        onSetSponsorGracefulRewind = viewModel::setSponsorGracefulRewind,
+                                        onSetSponsorApiUrl = viewModel::setSponsorApiUrl,
+                                        onSetSponsorCategoryMode = viewModel::setSponsorCategoryMode,
+                                        onClearSponsorWhitelist = viewModel::clearSponsorWhitelist,
+                                        onSetHideComments = viewModel::setHideComments,
+                                        onSetHideRelated = viewModel::setHideRelated,
+                                        onSetHideDescription = viewModel::setHideDescription,
                                         onClearHistory = viewModel::clearWatchHistory,
                                         onClearSearchHistory = viewModel::clearSearchHistory,
+                                        onExportBackup = {
+                                            backupExportLauncher.launch("puretube-backup.json")
+                                        },
+                                        onImportBackup = {
+                                            backupImportLauncher.launch(
+                                                arrayOf("application/json", "text/plain", "*/*")
+                                            )
+                                        },
                                         onBack = { viewModel.selectTab(AppTab.LIBRARY) }
                                     )
                                 }
@@ -418,6 +456,10 @@ class MainActivity : ComponentActivity() {
                             onMinimize = { isPlayerExpanded = false },
                             onEnterPiP = { enterPiPMode() },
                             onNext = { viewModel.playNextVideo(force = true) },
+                            onSkipSponsor = viewModel::skipCurrentSponsorSegment,
+                            onUnskipSponsor = viewModel::unskipCurrentSponsorSegment,
+                            onToggleSponsorWhitelist =
+                                viewModel::toggleCurrentChannelSponsorWhitelist,
                             onRetry = viewModel::retryPlayback,
                             onPlayQueueItem = viewModel::playQueueItem,
                             onRemoveQueueItem = viewModel::removeQueueItem,

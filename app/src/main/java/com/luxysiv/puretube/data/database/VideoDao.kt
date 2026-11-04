@@ -61,4 +61,12 @@ interface VideoDao {
 
     @Query("DELETE FROM saved_videos WHERE videoId = :videoId")
     suspend fun delete(videoId: String)
+
+    /** Toàn bộ bản ghi, dùng cho xuất bản sao lưu. */
+    @Query("SELECT * FROM saved_videos")
+    suspend fun getAllVideosOnce(): List<VideoEntity>
+
+    /** Ghi đè/khôi phục hàng loạt từ bản sao lưu. */
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(videos: List<VideoEntity>)
 }

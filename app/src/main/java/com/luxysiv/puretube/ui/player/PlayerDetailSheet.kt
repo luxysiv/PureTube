@@ -176,6 +176,9 @@ fun PlayerDetailSheet(
     onMinimize: () -> Unit,
     onEnterPiP: () -> Unit,
     onNext: () -> Unit,
+    onSkipSponsor: () -> Unit,
+    onUnskipSponsor: () -> Unit,
+    onToggleSponsorWhitelist: () -> Unit,
     onRetry: () -> Unit,
     onPlayQueueItem: (Int) -> Unit,
     onRemoveQueueItem: (Int) -> Unit,
@@ -348,6 +351,9 @@ fun PlayerDetailSheet(
             onSetSleepTimer = onSetSleepTimer,
             onToggleFullscreen = onToggleFullscreen,
             onOpenQueue = { showQueueSheet = true },
+            onSkipSponsor = onSkipSponsor,
+            onUnskipSponsor = onUnskipSponsor,
+            onToggleSponsorWhitelist = onToggleSponsorWhitelist,
             onClose = {
                 // Nút X trên HUD: thoát toàn màn hình hoặc thu nhỏ (giữ phát),
                 // đóng hẳn trình phát bằng nút X ở mini player.
@@ -501,54 +507,60 @@ fun PlayerDetailSheet(
                         )
                     ) {
                         item(key = "info") { infoSection() }
-                        item(key = "description") {
-                            Spacer(modifier = Modifier.height(12.dp))
-                            descriptionSection()
+                        if (!playerState.hideDescription) {
+                            item(key = "description") {
+                                Spacer(modifier = Modifier.height(12.dp))
+                                descriptionSection()
+                            }
                         }
-                        item(key = "comments") {
-                            Spacer(modifier = Modifier.height(8.dp))
-                            HorizontalDivider(
-                                color = colorScheme.outlineVariant.copy(alpha = 0.6f)
-                            )
-                            commentSection()
+                        if (!playerState.hideComments) {
+                            item(key = "comments") {
+                                Spacer(modifier = Modifier.height(8.dp))
+                                HorizontalDivider(
+                                    color = colorScheme.outlineVariant.copy(alpha = 0.6f)
+                                )
+                                commentSection()
+                            }
                         }
                     }
                 }
 
-                Box(
-                    modifier = Modifier
-                        .width(1.dp)
-                        .fillMaxHeight()
-                        .background(colorScheme.outlineVariant.copy(alpha = 0.5f))
-                )
+                if (!playerState.hideRelated) {
+                    Box(
+                        modifier = Modifier
+                            .width(1.dp)
+                            .fillMaxHeight()
+                            .background(colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    )
 
-                LazyColumn(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight(),
-                    contentPadding = PaddingValues(
-                        start = 0.dp,
-                        end = 0.dp,
-                        top = 8.dp,
-                        bottom = 24.dp
-                    )
-                ) {
-                    upNextSection(
-                        video = video,
-                        mixPlaylist = mixPlaylist,
-                        mixQueue = mixQueue,
-                        related = related,
-                        onOpenMixSheet = { showMixSheet = true },
-                        isAutoNextEnabled = playerState.isAutoNextEnabled,
-                        favoriteIds = favoriteIds,
-                        watchLaterIds = watchLaterIds,
-                        watchProgress = watchProgress,
-                        onToggleAutoNext = onToggleAutoNext,
-                        onSelectVideo = onSelectRelatedVideo,
-                        onToggleFavorite = onToggleFavorite,
-                        onToggleWatchLater = onToggleWatchLater,
-                        showTopDivider = false
-                    )
+                    LazyColumn(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight(),
+                        contentPadding = PaddingValues(
+                            start = 0.dp,
+                            end = 0.dp,
+                            top = 8.dp,
+                            bottom = 24.dp
+                        )
+                    ) {
+                        upNextSection(
+                            video = video,
+                            mixPlaylist = mixPlaylist,
+                            mixQueue = mixQueue,
+                            related = related,
+                            onOpenMixSheet = { showMixSheet = true },
+                            isAutoNextEnabled = playerState.isAutoNextEnabled,
+                            favoriteIds = favoriteIds,
+                            watchLaterIds = watchLaterIds,
+                            watchProgress = watchProgress,
+                            onToggleAutoNext = onToggleAutoNext,
+                            onSelectVideo = onSelectRelatedVideo,
+                            onToggleFavorite = onToggleFavorite,
+                            onToggleWatchLater = onToggleWatchLater,
+                            showTopDivider = false
+                        )
+                    }
                 }
             }
         } else {
@@ -600,24 +612,28 @@ fun PlayerDetailSheet(
                     // Hai thẻ chồng lớp: vuốt ngang để trượt thẻ trên đi và lộ
                     // thẻ dưới; chạm vào thẻ nào thì mở bottom sheet của thẻ đó
                     // (giống YouTube, lớp phủ đè lên toàn bộ giao diện).
-                    item(key = "meta_cards") {
-                        Column {
-                            Spacer(modifier = Modifier.height(4.dp))
-                            DescriptionCommentsStack(
-                                videoId = video.id,
-                                video = video,
-                                details = videoDetails,
-                                comments = comments,
-                                totalCount = commentsTotal,
-                                commentsLoading = commentsLoading,
-                                commentsDisabled = commentsDisabled,
-                                commentsError = commentsError,
-                                onExpand = { expandedCard = it }
-                            )
+                    if (!playerState.hideDescription || !playerState.hideComments) {
+                        item(key = "meta_cards") {
+                            Column {
+                                Spacer(modifier = Modifier.height(4.dp))
+                                DescriptionCommentsStack(
+                                    videoId = video.id,
+                                    video = video,
+                                    details = videoDetails,
+                                    comments = comments,
+                                    totalCount = commentsTotal,
+                                    commentsLoading = commentsLoading,
+                                    commentsDisabled = commentsDisabled,
+                                    commentsError = commentsError,
+                                    showDescription = !playerState.hideDescription,
+                                    showComments = !playerState.hideComments,
+                                    onExpand = { expandedCard = it }
+                                )
+                            }
                         }
                     }
 
-                    if (mixQueue.isNotEmpty() || related.isNotEmpty()) {
+                    if (!playerState.hideRelated && (mixQueue.isNotEmpty() || related.isNotEmpty())) {
                         upNextSection(
                             video = video,
                             mixPlaylist = mixPlaylist,
@@ -1070,6 +1086,8 @@ private fun DescriptionCommentsStack(
     commentsLoading: Boolean,
     commentsDisabled: Boolean,
     commentsError: Boolean,
+    showDescription: Boolean = true,
+    showComments: Boolean = true,
     onExpand: (MetaCard) -> Unit
 ) {
     val colorScheme = MaterialTheme.colorScheme
@@ -1079,7 +1097,37 @@ private fun DescriptionCommentsStack(
         colorScheme.surfaceContainer
     }
 
-    var frontCard by remember(videoId) { mutableStateOf(MetaCard.Description) }
+    val visibleCards = buildList {
+        if (showDescription) add(MetaCard.Description)
+        if (showComments) add(MetaCard.Comments)
+    }
+    if (visibleCards.isEmpty()) return
+
+    var frontCard by remember(videoId) { mutableStateOf(visibleCards.first()) }
+    // Cài đặt nội dung có thể đổi trong lúc xem: đảm bảo thẻ đang mở vẫn hợp lệ.
+    val activeCard = if (frontCard in visibleCards) frontCard else visibleCards.first()
+
+    // Chỉ còn một thẻ: không cần lớp vuốt ngang.
+    if (visibleCards.size == 1) {
+        MetaPreviewCard(
+            card = activeCard,
+            video = video,
+            details = details,
+            comments = comments,
+            totalCount = totalCount,
+            commentsLoading = commentsLoading,
+            commentsDisabled = commentsDisabled,
+            commentsError = commentsError,
+            cardColor = cardColor,
+            enabled = true,
+            onClick = { onExpand(activeCard) },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(148.dp)
+        )
+        return
+    }
+
     var dragOffset by remember(videoId) { mutableFloatStateOf(0f) }
     var settling by remember(videoId) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -1127,7 +1175,7 @@ private fun DescriptionCommentsStack(
                         targetValue = direction * widthPx * 1.15f,
                         animationSpec = tween(durationMillis = 220)
                     ) { value, _ -> dragOffset = value }
-                    frontCard = frontCard.other()
+                    frontCard = activeCard.other()
                     dragOffset = 0f
                     settling = false
                 }
@@ -1139,7 +1187,7 @@ private fun DescriptionCommentsStack(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .pointerInput(frontCard, widthPx) {
+                .pointerInput(activeCard, widthPx) {
                     detectHorizontalDragGestures(
                         onHorizontalDrag = { change, dragAmount ->
                             if (!settling) {
@@ -1155,7 +1203,7 @@ private fun DescriptionCommentsStack(
         ) {
             // Thẻ phía sau: thu nhỏ và thụt xuống để lộ mép dưới.
             MetaPreviewCard(
-                card = frontCard.other(),
+                card = activeCard.other(),
                 video = video,
                 details = details,
                 comments = comments,
@@ -1178,7 +1226,7 @@ private fun DescriptionCommentsStack(
 
             // Thẻ phía trên: di chuyển theo thao tác vuốt.
             MetaPreviewCard(
-                card = frontCard,
+                card = activeCard,
                 video = video,
                 details = details,
                 comments = comments,
@@ -1188,7 +1236,7 @@ private fun DescriptionCommentsStack(
                 commentsError = commentsError,
                 cardColor = cardColor,
                 enabled = true,
-                onClick = { onExpand(frontCard) },
+                onClick = { onExpand(activeCard) },
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(148.dp)

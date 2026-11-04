@@ -46,6 +46,11 @@ class SearchHistoryStore(context: Context) {
         prefs.edit().remove(KEY_HISTORY).apply()
     }
 
+    /** Thay toàn bộ lịch sử (dùng khi khôi phục bản sao lưu). */
+    fun replaceAll(items: List<String>) {
+        save(items.map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(10))
+    }
+
     private fun save(items: List<String>) {
         val array = JSONArray()
         items.forEach { array.put(it) }

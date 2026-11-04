@@ -95,6 +95,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.Tracks
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import com.luxysiv.puretube.data.model.SponsorSegment
 import com.luxysiv.puretube.player.PlaybackPosition
 import com.luxysiv.puretube.player.PurePlayerState
 import com.luxysiv.puretube.ui.theme.YouTubeRed
@@ -141,6 +142,9 @@ fun PureVideoPlayerView(
     onSetSleepTimer: (Int) -> Unit,
     onToggleFullscreen: () -> Unit,
     onOpenQueue: () -> Unit,
+    onSkipSponsor: () -> Unit,
+    onUnskipSponsor: () -> Unit,
+    onToggleSponsorWhitelist: () -> Unit,
     onClose: () -> Unit,
     onEnterPiP: () -> Unit,
     onNext: () -> Unit,
@@ -653,6 +657,7 @@ fun PureVideoPlayerView(
                             position = position,
                             isSeeking = isSeeking,
                             seekFraction = seekFraction,
+                            sponsorSegments = playerState.sponsorSegments,
                             onSeekStart = { fraction ->
                                 isSeeking = true
                                 seekFraction = fraction
@@ -807,6 +812,38 @@ fun PureVideoPlayerView(
             }
         }
 
+        // SponsorBlock: nút Bỏ qua/Hoàn tác luôn hiển thị, kể cả khi HUD đã ẩn.
+        val sponsorAction = when {
+            isLocked || playbackFailed -> null
+            !playerState.sponsorShowSkipButton -> null
+            playerState.sponsorCanUnskip -> "Hoàn tác" to onUnskipSponsor
+            playerState.sponsorManualSegment != null -> {
+                val label = playerState.sponsorManualSegment?.categoryInfo?.label
+                (if (label.isNullOrBlank()) "Bỏ qua đoạn" else "Bỏ qua $label") to
+                    onSkipSponsor
+            }
+            else -> null
+        }
+        if (sponsorAction != null) {
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 16.dp, bottom = 96.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable { sponsorAction.second() }
+                    .testTag("player_sponsor_skip_btn"),
+                color = Color.White
+            ) {
+                Text(
+                    text = sponsorAction.first,
+                    color = Color.Black,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
+                )
+            }
+        }
+
         // Khi khóa: chỉ còn nút mở khóa, tránh chạm nhầm.
         if (isLocked) {
             Box(
@@ -855,6 +892,8 @@ fun PureVideoPlayerView(
             onToggleSkipSilence = onToggleSkipSilence,
             onResetPlaybackParameters = onResetPlaybackParameters,
             onSetSleepTimer = onSetSleepTimer,
+            onSeekTo = onSeekTo,
+            onToggleSponsorWhitelist = onToggleSponsorWhitelist,
             onEnterPiP = onEnterPiP,
             onDismiss = { settingsOpen = false }
         )
@@ -870,6 +909,7 @@ private fun PlayerTimeline(
     position: PlaybackPosition,
     isSeeking: Boolean,
     seekFraction: Float,
+    sponsorSegments: List<SponsorSegment> = emptyList(),
     onSeekStart: (Float) -> Unit,
     onSeekChange: (Float) -> Unit,
     onSeekEnd: () -> Unit,
@@ -937,6 +977,31 @@ private fun PlayerTimeline(
                 cornerRadius = CornerRadius(trackHeight / 2f)
             )
         }
+
+        // Marker SponsorBlock: vạch màu theo category nằm ngay trên rãnh tua.
+        if (position.durationSeconds > 0f && sponsorSegments.isNotEmpty()) {
+            val durationMs = position.durationSeconds * 1000f
+            val markerHeight = 2.dp.toPx()
+            val markerY = centerY - trackHeight / 2f - markerHeight - 1.dp.toPx()
+            sponsorSegments.forEach { segment ->
+                val start = (segment.startMs / durationMs).coerceIn(0f, 1f)
+                val end = (segment.endMs / durationMs).coerceIn(0f, 1f)
+                if (end <= start) return@forEach
+                val color = segment.categoryInfo?.colorArgb
+                    ?.let { Color(it) }
+                    ?: Color.White.copy(alpha = 0.7f)
+                drawRoundRect(
+                    color = color,
+                    topLeft = Offset(size.width * start, markerY),
+                    size = Size(
+                        (size.width * (end - start)).coerceAtLeast(2.dp.toPx()),
+                        markerHeight
+                    ),
+                    cornerRadius = CornerRadius(markerHeight / 2f)
+                )
+            }
+        }
+
         drawRoundRect(
             color = YouTubeRed,
             topLeft = Offset(0f, centerY - trackHeight / 2f),
@@ -955,7 +1020,10 @@ private fun PlayerTimeline(
 /* Bảng cài đặt trình phát                                                    */
 /* ------------------------------------------------------------------------- */
 
-private val speedOptions = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
+private val speedOptions = listOf(
+    0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.75f,
+    2.0f, 2.25f, 2.5f, 2.75f, 3.0f
+)
 private val pitchOptions = listOf(0.85f, 0.9f, 0.95f, 1.0f, 1.05f, 1.1f, 1.15f)
 
 @Composable
@@ -972,6 +1040,8 @@ private fun PlayerSettingsSheet(
     onToggleSkipSilence: () -> Unit,
     onResetPlaybackParameters: () -> Unit,
     onSetSleepTimer: (Int) -> Unit,
+    onSeekTo: (Float) -> Unit,
+    onToggleSponsorWhitelist: () -> Unit,
     onEnterPiP: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -1059,6 +1129,58 @@ private fun PlayerSettingsSheet(
                 }
             }
 
+            if (playerState.sponsorSegments.isNotEmpty()) {
+                SettingsSectionTitle("Đoạn SponsorBlock")
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    playerState.sponsorSegments.take(8).forEach { segment ->
+                        val info = segment.categoryInfo
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable {
+                                    onSeekTo(segment.startMs / 1000f)
+                                    onDismiss()
+                                }
+                                .padding(vertical = 5.dp, horizontal = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        info?.colorArgb?.let { Color(it) }
+                                            ?: Color.White.copy(alpha = 0.7f)
+                                    )
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(
+                                text = info?.label ?: segment.category,
+                                color = Color.White,
+                                fontSize = 13.sp,
+                                modifier = Modifier.weight(1f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = buildString {
+                                    append(
+                                        PlaybackPosition.formatTime(segment.startMs / 1000)
+                                    )
+                                    append(" – ")
+                                    append(
+                                        PlaybackPosition.formatTime(segment.endMs / 1000)
+                                    )
+                                },
+                                color = Color.White.copy(alpha = 0.6f),
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
+                }
+            }
+
             SettingsSectionTitle("Cao độ")
             Row(
                 modifier = Modifier
@@ -1105,6 +1227,39 @@ private fun PlayerSettingsSheet(
                 Switch(
                     checked = playerState.isSkipSilenceEnabled,
                     onCheckedChange = { onToggleSkipSilence() },
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = Color.White,
+                        checkedTrackColor = YouTubeRed,
+                        uncheckedThumbColor = Color.White.copy(alpha = 0.85f),
+                        uncheckedTrackColor = Color.White.copy(alpha = 0.24f)
+                    )
+                )
+            }
+
+            // SponsorBlock: miễn trừ kênh đang xem.
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable(onClick = onToggleSponsorWhitelist)
+                    .padding(vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Miễn trừ kênh này",
+                        color = Color.White,
+                        fontSize = 14.sp
+                    )
+                    Text(
+                        text = "Không tự tua đoạn tài trợ của kênh đang xem",
+                        color = Color.White.copy(alpha = 0.6f),
+                        fontSize = 12.sp
+                    )
+                }
+                Switch(
+                    checked = playerState.isCurrentChannelSponsorWhitelisted,
+                    onCheckedChange = { onToggleSponsorWhitelist() },
                     colors = SwitchDefaults.colors(
                         checkedThumbColor = Color.White,
                         checkedTrackColor = YouTubeRed,

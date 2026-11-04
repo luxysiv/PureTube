@@ -4,6 +4,8 @@ package com.luxysiv.puretube.player
 
 import android.content.Context
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -16,6 +18,7 @@ import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import com.luxysiv.puretube.data.model.PlaybackPlan
 import com.luxysiv.puretube.data.model.PlaybackSource
@@ -84,6 +87,9 @@ class PlaybackEngine(context: Context) {
     private var playbackSpeed = 1.0f
     private var playbackPitch = 1.0f
     private var skipSilence = false
+
+    /** Trả seek parameters về mặc định sau khi SponsorBlock tua chính xác. */
+    private val exactSeekHandler = Handler(Looper.getMainLooper())
 
     /** Video đang nạp trong engine (dùng để khôi phục UI sau khi Activity bị tạo lại). */
     val nowPlaying: VideoItem? get() = currentVideo
@@ -286,6 +292,25 @@ class PlaybackEngine(context: Context) {
         player.seekTo(positionMs.coerceAtLeast(0L))
     }
 
+    /**
+     * Tua chính xác cho SponsorBlock.
+     *
+     * Media3 mặc định có thể nhảy về keyframe gần nhất, khiến vị trí rơi lại
+     * vào đầu đoạn và bị tua lặp. Tạm đặt [SeekParameters.EXACT] cho lần tua
+     * này rồi trả lại chế độ mặc định sau 800 ms để không ảnh hưởng thao tác
+     * tua thường (và không làm chậm seek trên video dài).
+     */
+    fun seekToExact(positionMs: Long) {
+        val target = positionMs.coerceAtLeast(0L)
+        player.seekParameters = SeekParameters.EXACT
+        player.seekTo(target)
+        exactSeekHandler.removeCallbacksAndMessages(null)
+        exactSeekHandler.postDelayed(
+            { player.seekParameters = SeekParameters.DEFAULT },
+            EXACT_SEEK_RESTORE_MS
+        )
+    }
+
     fun setSpeed(speed: Float) {
         playbackSpeed = speed
         applyPlaybackParameters()
@@ -450,6 +475,8 @@ class PlaybackEngine(context: Context) {
 
     private companion object {
         const val TAG = "PlaybackEngine"
+
+        const val EXACT_SEEK_RESTORE_MS = 800L
 
         /** UA trình duyệt: tránh việc CDN YouTube trả 403 với UA mặc định của ExoPlayer. */
         const val USER_AGENT =
