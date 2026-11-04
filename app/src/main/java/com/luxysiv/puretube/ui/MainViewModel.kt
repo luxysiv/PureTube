@@ -401,7 +401,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _playerState.update { it.copy(isBuffering = buffering) }
         }
 
-        // Điều khiển bằng Bluetooth/tai nghe: next chuyển bài, previous quay lại.
+        // Bluetooth/tai nghe và nút next/previous trên notification/System UI.
         playbackEngine.onNextRequested = { playNextVideo(force = true) }
         playbackEngine.onPreviousRequested = { playPreviousVideo() }
 
@@ -1907,7 +1907,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * Phím "bài trước" (Bluetooth/tai nghe).
+     * Nút "bài trước" (Bluetooth/tai nghe, notification hoặc System UI).
      *
      * Đang xem dở (quá 3 giây) thì quay về đầu video như YouTube; nếu đã ở đầu
      * video thì lùi về video trước đó trong "danh sách kết hợp" (hoặc trong

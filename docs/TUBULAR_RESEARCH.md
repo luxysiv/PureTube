@@ -238,7 +238,7 @@ PureTube đã có nhiều thứ trong danh sách này (PiP, background, sleep ti
 | Backup/restore | Có | Không | Thiếu |
 | Search filter server-side | Có | Chỉ sort local | Thiếu |
 | Content language/country | Có | Hardcode `vi`/`VN` | Thiếu |
-| Notification actions | Có | Mặc định | Thiếu |
+| Notification actions | Có | Previous / play-pause / next (qua `QueueNavigationPlayer`) | Đủ cơ bản |
 | Seek preview thumbnail | Có | Không | Thiếu |
 | Tốc độ phát > 2x | Có | 0.5x–2x | Thiếu |
 | Bình luận, mix, autoplay | Có | Có | — |
