@@ -156,10 +156,17 @@ class PlaybackService : MediaSessionService() {
         )
 
         val engine = PlaybackEngineProvider.get(this)
-        mediaSession = MediaSession.Builder(this, engine.player)
+        val session = MediaSession.Builder(this, engine.player)
             .setSessionActivity(sessionActivity)
             .setCallback(callback)
             .build()
+        mediaSession = session
+
+        // UI dùng trực tiếp engine.player nên không có MediaController nào kết nối
+        // vào service. Nếu không tự thêm session, Media3 sẽ không tạo "media
+        // notification controller" và notification hệ thống không bao giờ hiện.
+        // addSession() mới là thứ kích hoạt MediaNotificationManager.
+        addSession(session)
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? =
