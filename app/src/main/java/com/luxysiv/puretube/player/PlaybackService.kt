@@ -5,12 +5,16 @@ package com.luxysiv.puretube.player
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.os.Bundle
 import android.view.KeyEvent
 import androidx.core.content.IntentCompat
-import androidx.media3.common.ForwardingPlayer
-import androidx.media3.common.Player
+import androidx.media3.session.CommandButton
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionResult
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
 import com.luxysiv.puretube.MainActivity
 
 /**
@@ -28,90 +32,85 @@ class PlaybackService : MediaSessionService() {
 
     private var mediaSession: MediaSession? = null
 
+    /** Session command riêng cho hai nút chuyển bài trên notification. */
+    private val previousCommand = SessionCommand(ACTION_PREVIOUS, Bundle.EMPTY)
+    private val nextCommand = SessionCommand(ACTION_NEXT, Bundle.EMPTY)
+
     /**
-     * Lớp bọc player để MediaSession (và notification) thấy được khả năng chuyển bài.
+     * Hai nút previous/next của notification.
      *
      * ExoPlayer chỉ chứa một [androidx.media3.common.MediaItem] tại một thời điểm nên
-     * `COMMAND_SEEK_TO_NEXT/PREVIOUS` không khả dụng, khiến Media3 bỏ nút previous/next
-     * khỏi notification. Ta quảng bá các lệnh đó và chuyển yêu cầu về ViewModel qua
-     * [PlaybackEngine] — giống cách app YouTube điều khiển danh sách phát.
+     * không quảng bá `COMMAND_SEEK_TO_NEXT/PREVIOUS`; vì vậy
+     * `DefaultMediaNotificationProvider` không tự thêm hai nút này.
+     *
+     * Media3 cho phép khai báo "media button preferences" bằng session command riêng:
+     * notification vẫn hiện nút như bình thường, khi bấm sẽ gọi
+     * [MediaSession.Callback.onCustomCommand]. Cách này **không** bọc hay thay đổi
+     * player của MediaSession, nên metadata mà Bluetooth/AVRCP đọc từ legacy session
+     * (tên video, kênh, ảnh bìa) giữ nguyên như bản 1.5.0.
      */
-    private class QueueNavigationPlayer(
-        player: Player,
-        private val engine: PlaybackEngine
-    ) : ForwardingPlayer(player) {
+    private val notificationButtons: List<CommandButton> = listOf(
+        CommandButton.Builder(CommandButton.ICON_PREVIOUS)
+            .setSessionCommand(previousCommand)
+            .setDisplayName("Bài trước")
+            .setSlots(CommandButton.SLOT_BACK)
+            .build(),
+        CommandButton.Builder(CommandButton.ICON_NEXT)
+            .setSessionCommand(nextCommand)
+            .setDisplayName("Bài kế tiếp")
+            .setSlots(CommandButton.SLOT_FORWARD)
+            .build()
+    )
+
+    private val callback = object : MediaSession.Callback {
 
         /**
-         * Bản đồ listener gốc -> listener đã bọc.
+         * Cấp thêm hai session command của notification cho controller.
          *
-         * MediaSession lắng nghe ExoPlayer qua listener; khi ExoPlayer đổi bộ lệnh khả dụng
-         * (ví dụ lúc chuyển STATE_IDLE/BUFFERING) nó phát đúng bộ lệnh của ExoPlayer, tức là
-         * **không** có next/previous. Nếu chuyển tiếp nguyên văn, MediaSession sẽ ghi đè bộ
-         * lệnh của controller (và PlaybackState của System UI) và nút next/previous biến mất.
-         * Vì vậy ta bọc listener để luôn báo bộ lệnh đã bổ sung.
+         * Bộ lệnh player/session còn lại giữ đúng mặc định của Media3
+         * ([MediaSession.ConnectionResult.AcceptedResultBuilder]), nhờ vậy legacy
+         * session (Bluetooth/AVRCP) không bị thay đổi hành vi.
          */
-        private val wrappedListeners: MutableMap<Player.Listener, Player.Listener> =
-            java.util.IdentityHashMap<Player.Listener, Player.Listener>()
-
-        private val extraCommands = intArrayOf(
-            Player.COMMAND_SEEK_TO_NEXT,
-            Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM,
-            Player.COMMAND_SEEK_TO_PREVIOUS,
-            Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM
-        )
-
-        override fun getAvailableCommands(): Player.Commands {
-            val builder = super.getAvailableCommands().buildUpon()
-            extraCommands.forEach { builder.add(it) }
-            return builder.build()
+        override fun onConnectAsync(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo
+        ): ListenableFuture<MediaSession.ConnectionResult> {
+            val defaults =
+                MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller).build()
+            val sessionCommands = defaults.availableSessionCommands.buildUpon()
+                .add(previousCommand)
+                .add(nextCommand)
+                .build()
+            val result = MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
+                .setAvailableSessionCommands(sessionCommands)
+                .setMediaButtonPreferences(notificationButtons)
+                .build()
+            return Futures.immediateFuture(result)
         }
 
-        override fun isCommandAvailable(command: Int): Boolean =
-            command in extraCommands || super.isCommandAvailable(command)
-
-        override fun addListener(listener: Player.Listener) {
-            val wrapped = wrappedListeners.getOrPut(listener) {
-                object : Player.Listener by listener {
-                    override fun onAvailableCommandsChanged(availableCommands: Player.Commands) {
-                        listener.onAvailableCommandsChanged(
-                            this@QueueNavigationPlayer.getAvailableCommands()
-                        )
-                    }
-                }
+        /** Nhận lệnh từ hai nút previous/next trên notification. */
+        override fun onCustomCommand(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            customCommand: SessionCommand,
+            args: Bundle
+        ): ListenableFuture<SessionResult> {
+            val engine = PlaybackEngineProvider.get(this@PlaybackService)
+            when (customCommand.customAction) {
+                ACTION_PREVIOUS -> engine.onPreviousRequested?.invoke()
+                ACTION_NEXT -> engine.onNextRequested?.invoke()
             }
-            super.addListener(wrapped)
+            return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
         }
 
-        override fun removeListener(listener: Player.Listener) {
-            super.removeListener(wrappedListeners.remove(listener) ?: listener)
-        }
-
-        override fun seekToNext() {
-            engine.onNextRequested?.invoke()
-        }
-
-        override fun seekToNextMediaItem() {
-            engine.onNextRequested?.invoke()
-        }
-
-        override fun seekToPrevious() {
-            engine.onPreviousRequested?.invoke()
-        }
-
-        override fun seekToPreviousMediaItem() {
-            engine.onPreviousRequested?.invoke()
-        }
-    }
-
-    /**
-     * Phím media trên Bluetooth/tai nghe (AVRCP).
-     *
-     * [QueueNavigationPlayer] đã quảng bá lệnh next/previous cho Media3, nhưng một số
-     * thiết bị vẫn gửi thẳng phím media vào đây. Ta bắt sự kiện và chuyển cho ViewModel
-     * (qua PlaybackEngine) để chuyển bài / quay lại đầu bài, tránh phụ thuộc hành vi
-     * mặc định của ExoPlayer khi chỉ có một MediaItem.
-     */
-    private val mediaButtonCallback = object : MediaSession.Callback {
+        /**
+         * Phím media trên Bluetooth/tai nghe (AVRCP).
+         *
+         * Một số thiết bị gửi thẳng phím media vào đây thay vì dùng
+         * `COMMAND_SEEK_TO_NEXT/PREVIOUS`. Ta bắt sự kiện và chuyển cho ViewModel
+         * (qua PlaybackEngine) để chuyển bài / quay lại đầu bài, tránh phụ thuộc
+         * hành vi mặc định của ExoPlayer khi chỉ có một MediaItem.
+         */
         override fun onMediaButtonEvent(
             session: MediaSession,
             controllerInfo: MediaSession.ControllerInfo,
@@ -157,12 +156,9 @@ class PlaybackService : MediaSessionService() {
         )
 
         val engine = PlaybackEngineProvider.get(this)
-        mediaSession = MediaSession.Builder(
-            this,
-            QueueNavigationPlayer(engine.player, engine)
-        )
+        mediaSession = MediaSession.Builder(this, engine.player)
             .setSessionActivity(sessionActivity)
-            .setCallback(mediaButtonCallback)
+            .setCallback(callback)
             .build()
     }
 
@@ -187,6 +183,9 @@ class PlaybackService : MediaSessionService() {
     }
 
     companion object {
+        private const val ACTION_PREVIOUS = "com.luxysiv.puretube.action.PREVIOUS"
+        private const val ACTION_NEXT = "com.luxysiv.puretube.action.NEXT"
+
         /**
          * Dùng startService (không phải startForegroundService) vì service được
          * khởi động từ foreground; Media3 sẽ tự gọi startForeground khi phát.
