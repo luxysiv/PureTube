@@ -978,11 +978,12 @@ private fun PlayerTimeline(
             )
         }
 
-        // Marker SponsorBlock: vạch màu theo category nằm ngay trên rãnh tua.
+        // SponsorBlock: tô màu đoạn trực tiếp lên rãnh tua thay vì vẽ một
+        // thanh marker riêng phía trên. Đoạn được vẽ dày hơn rãnh một chút
+        // để khi phần đã phát (màu đỏ) phủ lên vẫn còn thấy viền màu category.
         if (position.durationSeconds > 0f && sponsorSegments.isNotEmpty()) {
             val durationMs = position.durationSeconds * 1000f
-            val markerHeight = 2.dp.toPx()
-            val markerY = centerY - trackHeight / 2f - markerHeight - 1.dp.toPx()
+            val segmentHeight = 5.dp.toPx()
             sponsorSegments.forEach { segment ->
                 val start = (segment.startMs / durationMs).coerceIn(0f, 1f)
                 val end = (segment.endMs / durationMs).coerceIn(0f, 1f)
@@ -992,12 +993,12 @@ private fun PlayerTimeline(
                     ?: Color.White.copy(alpha = 0.7f)
                 drawRoundRect(
                     color = color,
-                    topLeft = Offset(size.width * start, markerY),
+                    topLeft = Offset(size.width * start, centerY - segmentHeight / 2f),
                     size = Size(
                         (size.width * (end - start)).coerceAtLeast(2.dp.toPx()),
-                        markerHeight
+                        segmentHeight
                     ),
-                    cornerRadius = CornerRadius(markerHeight / 2f)
+                    cornerRadius = CornerRadius(segmentHeight / 2f)
                 )
             }
         }
