@@ -126,12 +126,13 @@ object SponsorBlockDataSource {
         }
     }
 
-    /** 4 ký tự đầu của SHA-256(videoId), đúng định dạng hash-prefix của SponsorBlock. */
+    /** 4 ký tự hex đầu của SHA-256(videoId), đúng định dạng hash-prefix của SponsorBlock. */
     internal fun hashPrefix(videoId: String): String {
         val digest = MessageDigest.getInstance("SHA-256")
             .digest(videoId.toByteArray(Charsets.UTF_8))
-        return digest.take(HASH_PREFIX_LENGTH)
-            .joinToString("") { "%02x".format(it.toInt() and 0xff) }
+        // HASH_PREFIX_LENGTH tính bằng ký tự hex, không phải byte: mỗi byte = 2 ký tự.
+        return digest.joinToString("") { "%02x".format(it.toInt() and 0xff) }
+            .take(HASH_PREFIX_LENGTH)
     }
 
     /**
