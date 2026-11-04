@@ -1,7 +1,7 @@
 # Thiết kế lại Player của PureTube
 
 - **Ngày:** 04/11/2026
-- **Trạng thái:** đã duyệt hướng đầy đủ, **chưa triển khai code**
+- **Trạng thái:** giai đoạn 1–3 đã triển khai; giai đoạn 4 bỏ qua theo D12; giai đoạn 5 chưa bắt đầu
 - **Phạm vi:** tầng phát (player module), không bao gồm feed/search/comments/library
 - **Mốc tham chiếu:** Media3 `1.11.1`, commit `cc72f27`
 - **Tài liệu liên quan:** [`TUBULAR_RESEARCH.md`](./TUBULAR_RESEARCH.md)
@@ -759,10 +759,19 @@ Chỉ làm sau khi 1–3 ổn định.
 |---|---|
 | Tài liệu thiết kế | **Đã viết** |
 | Giai đoạn 0 — notification + metadata | **Đã xong** (`16dd55f`, `cc72f27`) |
-| Giai đoạn 1 — extract | Chưa bắt đầu |
-| Giai đoạn 2 — playlist thật | Chưa bắt đầu |
-| Giai đoạn 3 — background | Chưa bắt đầu |
-| Giai đoạn 4 — MediaController | Tuỳ chọn |
-| Giai đoạn 5 — UI/state split | Chưa bắt đầu |
+| Giai đoạn 1 — extract | **Đã xong** |
+| Giai đoạn 2 — playlist thật | **Đã xong** |
+| Giai đoạn 3 — background | **Đã xong** |
+| Giai đoạn 4 — MediaController | **Bỏ qua** (D12) |
+| Giai đoạn 5 — UI/state split | **Chưa bắt đầu** |
+| Kiểm thử đơn vị hàng đợi | **Đã thêm** (`PlaybackQueueTest`, CI `testDebugUnitTest`) |
+
+### Sai lệch / ghi chú triển khai
+
+- `PurePlayerState` vẫn được giữ như state tổng hợp cho Compose trong giai đoạn chuyển tiếp; nguồn dữ liệu là các `StateFlow` của coordinator. Tài liệu cho phép bước chuyển này.
+- `PlaybackCoordinator` sở hữu thêm `PlaybackHistoryRepository`, `SponsorBlockController`, `PlaybackNetworkMonitor`, sleep timer và auto-retry để các phần này chạy cả khi UI bị huỷ.
+- Khi process bị kill, coordinator khôi phục metadata + vị trí now-playing nhưng **không tự phát**; người dùng bấm play mới resolve lại URL.
+- Auto-next tắt vẫn giữ hành vi cũ: `Lặp tất cả` không tự chuyển bài, còn `Lặp một` vẫn phát lại video hiện tại.
+- Chỉ prefetch đúng một video kế tiếp; cửa sổ playlist native được trim còn `[previous, current, next]`.
 
 > Tài liệu này là bản ghi quyết định. Khi triển khai, cập nhật lại trạng thái và ghi chú các sai lệch so với thiết kế.

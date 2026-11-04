@@ -1,0 +1,1215 @@
+@file:OptIn(androidx.media3.common.util.UnstableApi::class)
+
+package com.luxysiv.puretube.player
+
+import android.content.Context
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import com.luxysiv.puretube.data.database.AppDatabase
+import com.luxysiv.puretube.data.database.VideoDao
+import com.luxysiv.puretube.data.local.AppSettings
+import com.luxysiv.puretube.data.local.NowPlayingState
+import com.luxysiv.puretube.data.local.QueueStore
+import com.luxysiv.puretube.data.local.SettingsStore
+import com.luxysiv.puretube.data.model.SponsorCategory
+import com.luxysiv.puretube.data.model.SponsorMode
+import com.luxysiv.puretube.data.model.VideoDetails
+import com.luxysiv.puretube.data.model.VideoItem
+import com.luxysiv.puretube.data.repository.SponsorBlockDataSource
+import com.luxysiv.puretube.data.repository.YouTubeDataRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+
+/**
+ * Bộ điều phối phát cấp process.
+ *
+ * Đây là nơi duy nhất quyết định "phát gì tiếp theo": nó sở hữu [PlaybackQueue]
+ * (hàng đợi logic), [PlaybackQueueManager] (cửa sổ playlist ExoPlayer), listener
+ * duy nhất của player, SponsorBlock, lịch sử, retry và sleep timer. Vì scope
+ * không gắn với ViewModel, mọi logic vẫn chạy khi UI đã bị huỷ.
+ */
+class PlaybackCoordinator(
+    context: Context,
+    private val engine: PlaybackEngine,
+    private val settingsStore: SettingsStore,
+    private val queueStore: QueueStore,
+    private val videoDao: VideoDao
+) {
+
+    private val appContext = context.applicationContext
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    private val resolver = PlaybackResolver()
+    private val queueManager = PlaybackQueueManager(engine, resolver)
+    private val networkMonitor = PlaybackNetworkMonitor(appContext)
+
+    private val queue = PlaybackQueue(
+        initialQueue = queueStore.load(),
+        mixLoader = { videoId -> YouTubeDataRepository.getMixPlaylist(videoId) },
+        moreMixLoader = { mixId -> YouTubeDataRepository.getMoreMix(mixId) },
+        persistQueue = { items -> queueStore.save(items) },
+        clearPersistedQueue = { queueStore.clear() }
+    )
+
+    private val history = PlaybackHistoryRepository(videoDao) {
+        settings.value.resumePlayback
+    }
+
+    private val sponsor = SponsorBlockController(
+        engine = engine,
+        scope = scope,
+        settingsProvider = { settings.value },
+        onPositionSeek = { positionMs ->
+            lastKnownPositionMs = positionMs
+            _position.update { it.copy(currentSeconds = positionMs / 1000f) }
+        },
+        onMessage = { message -> _messages.tryEmit(message) }
+    )
+
+    private val _playback = MutableStateFlow(PlaybackUiState())
+    val playback: StateFlow<PlaybackUiState> = _playback.asStateFlow()
+
+    private val _position = MutableStateFlow(PlaybackPosition())
+    val position: StateFlow<PlaybackPosition> = _position.asStateFlow()
+
+    private val _plan = MutableStateFlow<com.luxysiv.puretube.data.model.PlaybackPlan?>(null)
+    val plan: StateFlow<com.luxysiv.puretube.data.model.PlaybackPlan?> = _plan.asStateFlow()
+
+    private val _details = MutableStateFlow<VideoDetails?>(null)
+    val details: StateFlow<VideoDetails?> = _details.asStateFlow()
+
+    private val _libraryFlags = MutableStateFlow(LibraryFlags())
+    val libraryFlags: StateFlow<LibraryFlags> = _libraryFlags.asStateFlow()
+
+    private val _settings = MutableStateFlow(settingsStore.load())
+    val settings: StateFlow<AppSettings> = _settings.asStateFlow()
+
+    private val _isMeteredNetwork = MutableStateFlow(false)
+    val isMeteredNetwork: StateFlow<Boolean> = _isMeteredNetwork.asStateFlow()
+
+    private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    val messages: SharedFlow<String> = _messages.asSharedFlow()
+
+    val queueState: StateFlow<QueueUiState> = queue.state
+    val sponsorState: StateFlow<SponsorUiState> = sponsor.state
+
+    val player: Player get() = engine.player
+
+    private var currentVideo: VideoItem? = null
+    private var currentResolved: ResolvedMedia? = null
+
+    private var generation = 0
+    private var resolveJob: Job? = null
+    private var prefetchJob: Job? = null
+    private var mixJob: Job? = null
+    private var mixMoreJob: Job? = null
+    private var autoRetryJob: Job? = null
+    private var autoRetryAttempt = 0
+    private var sleepTimerJob: Job? = null
+    private var tickerJob: Job? = null
+
+    private var stoppedBySleepTimer = false
+    private var suppressAutoAdvance = false
+    private var lastKnownPositionMs = 0L
+    private var lastHistorySaveAt = 0L
+    private var lastEndHandledAt = 0L
+
+    private val listener = object : Player.Listener {
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            _playback.update { it.copy(isPlaying = isPlaying) }
+            if (isPlaying) {
+                PlaybackService.start(appContext)
+                sponsor.onIsPlayingChanged(true)
+            } else {
+                flushHistory()
+                saveNowPlaying()
+            }
+        }
+
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            when (playbackState) {
+                Player.STATE_BUFFERING -> _playback.update { it.copy(isBuffering = true) }
+                Player.STATE_READY -> _playback.update {
+                    it.copy(isBuffering = false, durationMs = engine.durationMs())
+                }
+
+                Player.STATE_ENDED -> {
+                    _playback.update { it.copy(isBuffering = false) }
+                    onPlaybackEnded()
+                }
+
+                Player.STATE_IDLE -> _playback.update { it.copy(isBuffering = false) }
+            }
+        }
+
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            if (!playWhenReady &&
+                reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM
+            ) {
+                onPlaybackEnded()
+            }
+        }
+
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            val video = queueManager.videoFor(mediaItem?.mediaId) ?: return
+            val auto = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO
+
+            if (video.id == currentVideo?.id) {
+                queueManager.updateWindow()
+                return
+            }
+
+            if (auto && (!settings.value.autoNext || suppressAutoAdvance)) {
+                engine.pause()
+                return
+            }
+
+            adoptVideo(video)
+        }
+
+        override fun onPlayerError(error: PlaybackException) {
+            val positionMs = maxOf(lastKnownPositionMs, engine.currentPositionMs())
+            val mediaId = engine.player.currentMediaItem?.mediaId
+            if (queueManager.replaceCandidate(mediaId, positionMs)) {
+                currentResolved = queueManager.resolvedFor(mediaId)
+                _plan.value = currentResolved?.plan
+                _playback.update { it.copy(failure = null, isBuffering = true) }
+                return
+            }
+            engine.pause()
+            onFailure(
+                message = "Không phát được video",
+                detail = describe(error),
+                waitingForNetwork = !networkMonitor.isNetworkAvailable()
+            )
+        }
+    }
+
+    init {
+        val loaded = settings.value
+        _playback.value = PlaybackUiState(
+            speed = loaded.playbackSpeed,
+            pitch = loaded.playbackPitch,
+            skipSilence = loaded.skipSilence,
+            captionsEnabled = loaded.captionsEnabled,
+            captionLanguageTag = loaded.captionLanguageTag,
+            isAutoNextEnabled = loaded.autoNext,
+            isResumeEnabled = loaded.resumePlayback
+        )
+
+        engine.player.repeatMode = Player.REPEAT_MODE_OFF
+        engine.player.pauseAtEndOfMediaItems = !loaded.autoNext
+        engine.setSpeed(loaded.playbackSpeed)
+        engine.setPitch(loaded.playbackPitch)
+        engine.setSkipSilenceEnabled(loaded.skipSilence)
+        engine.setCaptions(loaded.captionsEnabled, loaded.captionLanguageTag)
+        _isMeteredNetwork.value = networkMonitor.isMeteredNetwork()
+        applyNetworkQuality()
+        engine.player.addListener(listener)
+
+        networkMonitor.start(
+            onAvailable = {
+                scope.launch {
+                    _playback.update { it.copy(isWaitingForNetwork = false) }
+                    if (_playback.value.failure != null) {
+                        autoRetryJob?.cancel()
+                        autoRetryJob = null
+                        autoRetryAttempt = 0
+                        retryInternal()
+                    }
+                }
+            },
+            onLost = {
+                scope.launch {
+                    applyNetworkQuality()
+                    if (_playback.value.failure != null &&
+                        !networkMonitor.isNetworkAvailable()
+                    ) {
+                        autoRetryJob?.cancel()
+                        autoRetryJob = null
+                        _playback.update { it.copy(isWaitingForNetwork = true) }
+                    }
+                }
+            },
+            onCapabilitiesChanged = {
+                scope.launch { applyNetworkQuality() }
+            }
+        )
+
+        restoreSession()
+    }
+
+    // ------------------------------------------------------------------
+    // Lệnh phát
+    // ------------------------------------------------------------------
+
+    fun play(
+        video: VideoItem,
+        origin: PlaybackOrigin = PlaybackOrigin.USER,
+        addToBackStack: Boolean = true,
+        startPositionMs: Long? = null,
+        clearFailure: Boolean = true,
+        isAutoRetry: Boolean = false
+    ) {
+        if (!isAutoRetry) {
+            autoRetryJob?.cancel()
+            autoRetryJob = null
+            autoRetryAttempt = 0
+        }
+
+        resolveJob?.cancel()
+        prefetchJob?.cancel()
+        mixMoreJob?.cancel()
+        tickerJob?.cancel()
+
+        stoppedBySleepTimer = false
+        suppressAutoAdvance = false
+        generation += 1
+        val requestGeneration = generation
+
+        if (clearFailure) {
+            _playback.update {
+                it.copy(failure = null, isWaitingForNetwork = false)
+            }
+        }
+        _plan.value = null
+        _details.value = null
+        _libraryFlags.value = LibraryFlags()
+        _playback.update {
+            it.copy(
+                video = video,
+                isPlaying = true,
+                isBuffering = true,
+                availableQualities = emptyList(),
+                isLive = false
+            )
+        }
+        _position.value = PlaybackPosition()
+
+        // `close()` đưa repeatMode về OFF; đồng bộ lại cờ dừng-cuối-bài theo
+        // cài đặt hiện tại và chế độ lặp của hàng đợi trước khi nạp bài mới.
+        engine.player.repeatMode = Player.REPEAT_MODE_OFF
+        engine.player.pauseAtEndOfMediaItems = !settings.value.autoNext ||
+            queue.state.value.repeatMode == RepeatMode.ONE
+
+        engine.pause()
+        PlaybackService.start(appContext)
+
+        val previousVideo = currentVideo
+        val mixNeedsLoad = queue.onPlayStarted(
+            video = video,
+            origin = origin,
+            previous = previousVideo,
+            addToBackStack = addToBackStack
+        )
+        currentVideo = video
+        currentResolved = null
+
+        resolveJob = scope.launch {
+            val start = history.onStarted(video)
+            if (generation != requestGeneration) return@launch
+
+            _libraryFlags.value = LibraryFlags(
+                isFavorite = start.isFavorite,
+                isWatchLater = start.isWatchLater,
+                watchProgressSeconds = start.resumeSeconds
+            )
+            _position.value = PlaybackPosition(
+                currentSeconds = start.resumeSeconds.toFloat()
+            )
+
+            val resumeMs = startPositionMs ?: (start.resumeSeconds * 1000L)
+            sponsor.reset(video)
+            sponsor.load(video)
+            if (mixNeedsLoad) startMixLoad(video.id, requestGeneration)
+
+            if (!networkMonitor.isNetworkAvailable()) {
+                engine.stop()
+                onFailure(
+                    message = "Không có kết nối mạng",
+                    detail = null,
+                    waitingForNetwork = true
+                )
+                return@launch
+            }
+
+            val resolution = resolver.resolve(video)
+            if (generation != requestGeneration) return@launch
+
+            val plan = resolution?.plan
+            if (resolution == null || plan == null) {
+                engine.stop()
+                _plan.value = null
+                _details.value = resolution?.details
+                queue.setRelated(resolution?.related.orEmpty())
+                onFailure(
+                    message = "Không trích xuất được link phát (NewPipe)",
+                    detail = if (networkMonitor.isNetworkAvailable()) {
+                        null
+                    } else {
+                        "Không có kết nối mạng"
+                    },
+                    waitingForNetwork = !networkMonitor.isNetworkAvailable()
+                )
+                return@launch
+            }
+
+            _plan.value = plan
+            _details.value = resolution.details
+            queue.setRelated(resolution.related)
+            _playback.update {
+                it.copy(
+                    isLive = plan.isLive,
+                    availableQualities = plan.qualities.sortedDescending()
+                )
+            }
+
+            engine.setSpeed(settings.value.playbackSpeed)
+            engine.setPitch(settings.value.playbackPitch)
+            engine.setSkipSilenceEnabled(settings.value.skipSilence)
+            engine.setQualityHeight(effectiveQualityHeight().takeIf { it > 0 })
+
+            val resolved = ResolvedMedia(
+                video = video,
+                plan = plan,
+                candidateIndex = 0,
+                startPositionMs = resumeMs,
+                related = resolution.related,
+                details = resolution.details
+            )
+            currentResolved = resolved
+            val previousResolved = previousVideo?.let { queueManager.resolvedFor(it.id) }
+            queueManager.loadCurrent(
+                resolved = resolved,
+                startPositionMs = resumeMs,
+                previous = previousResolved,
+                includePrevious = previousResolved != null,
+                autoPlay = true
+            )
+
+            autoRetryJob?.cancel()
+            autoRetryJob = null
+            autoRetryAttempt = 0
+            _playback.update {
+                it.copy(failure = null, isWaitingForNetwork = false)
+            }
+            lastKnownPositionMs = resumeMs
+            saveNowPlaying()
+            startTicker()
+            prefetchNext(requestGeneration)
+        }
+    }
+
+    fun retry() {
+        val video = currentVideo ?: return
+        autoRetryJob?.cancel()
+        autoRetryJob = null
+        autoRetryAttempt = 0
+        _playback.update { it.copy(failure = null, isWaitingForNetwork = false) }
+        play(
+            video = video,
+            origin = PlaybackOrigin.RESTORE,
+            addToBackStack = false,
+            clearFailure = true
+        )
+    }
+
+    private fun retryInternal() {
+        val video = currentVideo ?: return
+        play(
+            video = video,
+            origin = PlaybackOrigin.RESTORE,
+            addToBackStack = false,
+            clearFailure = false,
+            isAutoRetry = true
+        )
+    }
+
+    fun next(force: Boolean = false) {
+        if (!force && !settings.value.autoNext) return
+        if (stoppedBySleepTimer && !force) return
+
+        val requestGeneration = generation
+        val target = queue.nextTarget()
+        if (target == null) {
+            if (queue.state.value.mix?.hasMore == true && mixMoreJob?.isActive != true) {
+                mixMoreJob = scope.launch {
+                    val loaded = queue.loadMoreMix()
+                    if (!loaded) queue.markMixExhausted()
+                    if (generation != requestGeneration) return@launch
+                    val next = queue.nextTarget()
+                    if (next == null) {
+                        // Trang mới không có bài nào dùng được: đánh dấu hết để
+                        // không gọi mạng lại mỗi lần bấm Next.
+                        queue.markMixExhausted()
+                    } else {
+                        play(
+                            video = next,
+                            origin = PlaybackOrigin.NEXT,
+                            addToBackStack = false
+                        )
+                    }
+                }
+            }
+            return
+        }
+
+        if (queueManager.hasNext(target.id)) {
+            engine.player.seekToNext()
+            if (!engine.player.isPlaying) engine.play()
+        } else {
+            play(
+                video = target,
+                origin = PlaybackOrigin.NEXT,
+                addToBackStack = false
+            )
+        }
+    }
+
+    fun previous() {
+        val player = engine.player
+        if (player.hasPreviousMediaItem()) {
+            val previousIndex = player.currentMediaItemIndex
+            player.seekToPrevious()
+            // Media3 tự tua về đầu bài hiện tại nếu đã xem quá 3 giây; chỉ phát
+            // tiếp khi thực sự chuyển sang bài trước (giống hành vi cũ).
+            if (player.currentMediaItemIndex != previousIndex && !player.isPlaying) {
+                engine.play()
+            }
+            return
+        }
+        if (player.currentPosition > MAX_SEEK_TO_PREVIOUS_POSITION_MS) {
+            engine.seekTo(0L)
+            return
+        }
+        val target = queue.previousTarget()
+        if (target != null) {
+            play(
+                video = target,
+                origin = PlaybackOrigin.PREVIOUS,
+                addToBackStack = false
+            )
+        } else {
+            engine.seekTo(0L)
+        }
+    }
+
+    fun togglePlayPause() {
+        stoppedBySleepTimer = false
+        if (engine.player.mediaItemCount == 0) {
+            val video = currentVideo ?: return
+            play(
+                video = video,
+                origin = PlaybackOrigin.RESTORE,
+                addToBackStack = false
+            )
+            return
+        }
+        if (engine.player.isPlaying) {
+            engine.pause()
+        } else {
+            // Người dùng chủ động phát lại sau sleep timer: bỏ cờ chặn auto-next.
+            suppressAutoAdvance = false
+            engine.play()
+            PlaybackService.start(appContext)
+        }
+    }
+
+    fun close() {
+        generation += 1
+        resolveJob?.cancel()
+        resolveJob = null
+        prefetchJob?.cancel()
+        prefetchJob = null
+        mixJob?.cancel()
+        mixJob = null
+        mixMoreJob?.cancel()
+        mixMoreJob = null
+        autoRetryJob?.cancel()
+        autoRetryJob = null
+        autoRetryAttempt = 0
+        sleepTimerJob?.cancel()
+        sleepTimerJob = null
+        tickerJob?.cancel()
+        tickerJob = null
+
+        flushHistory()
+        engine.stop()
+        PlaybackService.stop(appContext)
+        queueManager.clear()
+        queue.onClosed()
+        sponsor.reset(null)
+        queueStore.clearNowPlaying()
+
+        currentVideo = null
+        currentResolved = null
+        lastKnownPositionMs = 0L
+        stoppedBySleepTimer = false
+        suppressAutoAdvance = false
+        _plan.value = null
+        _details.value = null
+        _libraryFlags.value = LibraryFlags()
+        _position.value = PlaybackPosition()
+        _playback.update {
+            it.copy(
+                video = null,
+                isPlaying = false,
+                isBuffering = false,
+                isLive = false,
+                durationMs = 0L,
+                availableQualities = emptyList(),
+                isWaitingForNetwork = false,
+                sleepTimerMinutes = 0,
+                failure = null
+            )
+        }
+    }
+
+    fun onAppBackgrounded() {
+        if (!settings.value.backgroundPlay && engine.player.isPlaying) {
+            engine.pause()
+        }
+    }
+
+    fun seekTo(seconds: Float) {
+        val duration = _position.value.durationSeconds
+        val target = if (duration > 0f) {
+            seconds.coerceIn(0f, duration)
+        } else {
+            seconds.coerceAtLeast(0f)
+        }
+        val targetMs = (target * 1000f).toLong()
+        sponsor.onUserSeek(targetMs)
+        engine.seekTo(targetMs)
+        lastKnownPositionMs = targetMs
+        _position.value = _position.value.copy(currentSeconds = target)
+    }
+
+    fun forward10Seconds() = seekTo(_position.value.currentSeconds + 10f)
+
+    fun rewind10Seconds() = seekTo(_position.value.currentSeconds - 10f)
+
+    // ------------------------------------------------------------------
+    // Cài đặt phát
+    // ------------------------------------------------------------------
+
+    fun setPlaybackSpeed(speed: Float) {
+        updateSettings { it.copy(playbackSpeed = speed) }
+        engine.setSpeed(speed)
+    }
+
+    fun setPlaybackPitch(pitch: Float) {
+        updateSettings { it.copy(playbackPitch = pitch) }
+        engine.setPitch(pitch)
+    }
+
+    fun toggleSkipSilence() {
+        val updated = updateSettings { it.copy(skipSilence = !it.skipSilence) }
+        engine.setSkipSilenceEnabled(updated.skipSilence)
+    }
+
+    fun resetPlaybackParameters() {
+        updateSettings { it.copy(playbackSpeed = 1.0f, playbackPitch = 1.0f) }
+        engine.setSpeed(1.0f)
+        engine.setPitch(1.0f)
+    }
+
+    fun setQuality(height: Int?) {
+        val normalized = height?.takeIf { it > 0 }
+        updateSettings {
+            if (networkMonitor.isMeteredNetwork()) {
+                it.copy(qualityMobileHeight = normalized ?: 0)
+            } else {
+                it.copy(qualityHeight = normalized ?: 0)
+            }
+        }
+    }
+
+    fun setWifiQuality(height: Int?) {
+        updateSettings { it.copy(qualityHeight = height?.takeIf { it > 0 } ?: 0) }
+    }
+
+    fun setMobileQuality(height: Int?) {
+        updateSettings { it.copy(qualityMobileHeight = height?.takeIf { it > 0 } ?: 0) }
+    }
+
+    fun toggleDataSaver() {
+        updateSettings { it.copy(dataSaver = !it.dataSaver) }
+    }
+
+    fun toggleBackgroundPlay() {
+        updateSettings { it.copy(backgroundPlay = !it.backgroundPlay) }
+    }
+
+    fun toggleAutoNext() {
+        val updated = updateSettings { it.copy(autoNext = !it.autoNext) }
+        engine.player.pauseAtEndOfMediaItems = !updated.autoNext ||
+            queue.state.value.repeatMode == RepeatMode.ONE
+    }
+
+    fun toggleAutoPiP() {
+        updateSettings { it.copy(autoPiP = !it.autoPiP) }
+    }
+
+    fun toggleResumePlayback() {
+        updateSettings { it.copy(resumePlayback = !it.resumePlayback) }
+    }
+
+    fun toggleCaptions() {
+        setCaptionsEnabled(!settings.value.captionsEnabled)
+    }
+
+    fun setCaptionsEnabled(enabled: Boolean) {
+        val updated = updateSettings { it.copy(captionsEnabled = enabled) }
+        engine.setCaptions(enabled, updated.captionLanguageTag)
+    }
+
+    fun setCaptionLanguage(languageTag: String) {
+        val updated = updateSettings {
+            it.copy(captionsEnabled = true, captionLanguageTag = languageTag)
+        }
+        engine.setCaptions(true, updated.captionLanguageTag)
+    }
+
+    fun toggleSponsorBlock() {
+        updateSettings { it.copy(skipSponsors = !it.skipSponsors) }
+        sponsor.onSettingsChanged()
+    }
+
+    fun setSponsorCategoryMode(category: SponsorCategory, mode: SponsorMode) {
+        updateSettings {
+            it.copy(sponsorCategoryModes = it.sponsorCategoryModes + (category.apiName to mode))
+        }
+        SponsorBlockDataSource.clearCache()
+        sponsor.onSettingsChanged()
+    }
+
+    fun setSponsorNotify(enabled: Boolean) {
+        updateSettings { it.copy(sponsorNotify = enabled) }
+    }
+
+    fun setSponsorShowSkipButton(enabled: Boolean) {
+        updateSettings { it.copy(sponsorShowSkipButton = enabled) }
+        sponsor.onSettingsChanged()
+    }
+
+    fun setSponsorGracefulRewind(enabled: Boolean) {
+        updateSettings { it.copy(sponsorGracefulRewind = enabled) }
+        sponsor.onSettingsChanged()
+    }
+
+    fun setSponsorApiUrl(url: String) {
+        val normalized = url.trim().ifBlank { SponsorBlockDataSource.DEFAULT_API_URL }
+        updateSettings { it.copy(sponsorApiUrl = normalized) }
+        SponsorBlockDataSource.clearCache()
+        sponsor.onSettingsChanged()
+    }
+
+    fun toggleCurrentChannelSponsorWhitelist() {
+        val video = currentVideo ?: return
+        val key = sponsorChannelKey(video)
+        if (key.isBlank()) return
+        val whitelist = if (key in settings.value.sponsorWhitelist) {
+            settings.value.sponsorWhitelist - key
+        } else {
+            settings.value.sponsorWhitelist + key
+        }
+        updateSettings { it.copy(sponsorWhitelist = whitelist) }
+        sponsor.onSettingsChanged()
+        _messages.tryEmit(
+            if (key in whitelist) {
+                "Đã miễn trừ kênh khỏi SponsorBlock"
+            } else {
+                "Đã áp dụng SponsorBlock cho kênh"
+            }
+        )
+    }
+
+    fun clearSponsorWhitelist() {
+        updateSettings { it.copy(sponsorWhitelist = emptySet()) }
+        sponsor.onSettingsChanged()
+    }
+
+    /** Bỏ qua đoạn Thủ công đang đi qua (nút "Bỏ qua" trên trình phát). */
+    fun skipCurrentSponsorSegment() = sponsor.skipCurrent()
+
+    /** Hoàn tác lần bỏ qua gần nhất (nút "Hoàn tác"). */
+    fun unskipCurrentSponsorSegment() = sponsor.unskip()
+
+    fun setHideComments(enabled: Boolean) {
+        updateSettings { it.copy(hideComments = enabled) }
+    }
+
+    fun setHideRelated(enabled: Boolean) {
+        updateSettings { it.copy(hideRelated = enabled) }
+    }
+
+    fun setHideDescription(enabled: Boolean) {
+        updateSettings { it.copy(hideDescription = enabled) }
+    }
+
+    fun setSleepTimer(minutes: Int) {
+        sleepTimerJob?.cancel()
+        stoppedBySleepTimer = false
+        _playback.update { it.copy(sleepTimerMinutes = minutes) }
+
+        if (minutes > 0) {
+            sleepTimerJob = scope.launch {
+                delay(minutes * 60 * 1000L)
+                stoppedBySleepTimer = true
+                suppressAutoAdvance = true
+                engine.pause()
+                _playback.update {
+                    it.copy(isPlaying = false, sleepTimerMinutes = 0)
+                }
+            }
+        }
+    }
+
+    fun replaceSettings(newSettings: AppSettings) {
+        _settings.value = newSettings
+        settingsStore.save(newSettings)
+        publishSettings(newSettings)
+        engine.setSpeed(newSettings.playbackSpeed)
+        engine.setPitch(newSettings.playbackPitch)
+        engine.setSkipSilenceEnabled(newSettings.skipSilence)
+        engine.setCaptions(newSettings.captionsEnabled, newSettings.captionLanguageTag)
+        engine.player.pauseAtEndOfMediaItems = !newSettings.autoNext ||
+            queue.state.value.repeatMode == RepeatMode.ONE
+        SponsorBlockDataSource.clearCache()
+        sponsor.onSettingsChanged()
+        applyNetworkQuality()
+    }
+
+    // ------------------------------------------------------------------
+    // Hàng đợi
+    // ------------------------------------------------------------------
+
+    fun addToQueue(video: VideoItem) {
+        when (queue.addToQueue(video)) {
+            QueueAddResult.ADDED -> _messages.tryEmit("Đã thêm vào hàng đợi")
+            QueueAddResult.ALREADY_PLAYING -> _messages.tryEmit("Video này đang phát")
+            QueueAddResult.ALREADY_QUEUED -> _messages.tryEmit("Video đã có trong hàng đợi")
+        }
+    }
+
+    fun playNextInQueue(video: VideoItem) {
+        when (queue.playNextInQueue(video)) {
+            QueueAddResult.ADDED -> _messages.tryEmit("Sẽ phát tiếp theo")
+            QueueAddResult.ALREADY_PLAYING -> _messages.tryEmit("Video này đang phát")
+            QueueAddResult.ALREADY_QUEUED -> _messages.tryEmit("Video đã có trong hàng đợi")
+        }
+    }
+
+    fun playQueueItem(index: Int) {
+        val video = queue.prepareQueueItem(index) ?: return
+        play(video = video, origin = PlaybackOrigin.USER)
+    }
+
+    fun removeQueueItem(index: Int) {
+        queue.removeQueueItem(index)
+    }
+
+    fun moveQueueItem(from: Int, to: Int) {
+        queue.moveQueueItem(from, to)
+    }
+
+    fun shuffleQueue() {
+        if (queue.state.value.queue.size < 2) return
+        queue.shuffleQueue()
+        _messages.tryEmit("Đã xáo trộn hàng đợi")
+    }
+
+    fun clearQueue() {
+        queue.clearQueue()
+        _messages.tryEmit("Đã xoá hàng đợi")
+    }
+
+    fun cycleRepeatMode() {
+        queue.cycleRepeatMode()
+        engine.player.pauseAtEndOfMediaItems = !settings.value.autoNext ||
+            queue.state.value.repeatMode == RepeatMode.ONE
+    }
+
+    fun setTrending(videos: List<VideoItem>) {
+        queue.setTrending(videos)
+    }
+
+    fun refreshLibraryFlags(videoId: String) {
+        scope.launch {
+            val entity = videoDao.getVideoById(videoId) ?: return@launch
+            if (currentVideo?.id == videoId) {
+                _libraryFlags.value = LibraryFlags(
+                    isFavorite = entity.isFavorite,
+                    isWatchLater = entity.isWatchLater,
+                    watchProgressSeconds = entity.watchProgressSeconds
+                )
+            }
+        }
+    }
+
+    fun refreshDetails(video: VideoItem) {
+        scope.launch {
+            val details = YouTubeDataRepository.getVideoDetails(video.id) ?: return@launch
+            if (currentVideo?.id == video.id) _details.value = details
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Nội bộ
+    // ------------------------------------------------------------------
+
+    private fun adoptVideo(video: VideoItem) {
+        val previous = currentVideo
+        flushHistory(previous)
+        queue.onAdvancedTo(video)
+        currentVideo = video
+        lastKnownPositionMs = 0L
+
+        val resolved = queueManager.resolvedFor(video.id)
+        currentResolved = resolved
+        _plan.value = resolved?.plan
+        if (resolved != null) {
+            _details.value = resolved.details
+            queue.setRelated(resolved.related)
+        }
+        _playback.update {
+            it.copy(
+                video = video,
+                isLive = resolved?.plan?.isLive == true,
+                availableQualities = resolved?.plan?.qualities?.sortedDescending().orEmpty(),
+                isBuffering = false,
+                isWaitingForNetwork = false,
+                failure = null
+            )
+        }
+        _position.value = PlaybackPosition()
+
+        sponsor.reset(video)
+        sponsor.load(video)
+        startTicker()
+        queueManager.updateWindow()
+
+        val requestGeneration = generation
+        scope.launch {
+            val start = history.onStarted(video)
+            if (generation != requestGeneration || currentVideo?.id != video.id) {
+                return@launch
+            }
+            _libraryFlags.value = LibraryFlags(
+                isFavorite = start.isFavorite,
+                isWatchLater = start.isWatchLater,
+                watchProgressSeconds = start.resumeSeconds
+            )
+            if (start.resumeSeconds > 0L) {
+                engine.seekTo(start.resumeSeconds * 1000L)
+                _position.value = PlaybackPosition(
+                    currentSeconds = start.resumeSeconds.toFloat()
+                )
+            }
+            prefetchNext(requestGeneration)
+        }
+    }
+
+    private fun startMixLoad(videoId: String, requestGeneration: Int) {
+        mixJob?.cancel()
+        mixMoreJob?.cancel()
+        mixJob = scope.launch {
+            queue.loadMix(videoId)
+            if (generation != requestGeneration) return@launch
+            prefetchNext(requestGeneration)
+        }
+    }
+
+    private fun prefetchNext(requestGeneration: Int) {
+        prefetchJob?.cancel()
+        prefetchJob = scope.launch {
+            if (currentResolved?.plan?.isLive == true) {
+                queueManager.removeNext()
+                return@launch
+            }
+
+            var target = queue.nextTarget()
+            if (target == null && queue.state.value.mix?.hasMore == true) {
+                val loaded = queue.loadMoreMix()
+                if (generation != requestGeneration) return@launch
+                if (!loaded || queue.nextTarget() == null) {
+                    queue.markMixExhausted()
+                }
+                target = queue.nextTarget()
+            }
+
+            if (target == null) {
+                queueManager.removeNext()
+                return@launch
+            }
+            if (queueManager.hasNext(target.id)) return@launch
+
+            val resolution = resolver.resolve(target)
+            if (generation != requestGeneration) return@launch
+            if (currentVideo?.id != queue.current?.id) return@launch
+            val plan = resolution?.plan ?: return@launch
+            queueManager.prefetchNext(
+                ResolvedMedia(
+                    video = target,
+                    plan = plan,
+                    related = resolution.related,
+                    details = resolution.details
+                )
+            )
+        }
+    }
+
+    private fun onPlaybackEnded() {
+        val now = System.currentTimeMillis()
+        if (now - lastEndHandledAt < END_DEBOUNCE_MS) return
+        lastEndHandledAt = now
+
+        if (stoppedBySleepTimer || suppressAutoAdvance) return
+
+        if (queue.state.value.repeatMode == RepeatMode.ONE) {
+            engine.seekTo(0L)
+            lastKnownPositionMs = 0L
+            _position.value = _position.value.copy(currentSeconds = 0f)
+            engine.play()
+            return
+        }
+
+        // Auto-next tắt thì dừng hẳn ở cuối bài (kể cả khi đang Lặp tất cả),
+        // giống hành vi cũ. Repeat ONE đã được xử lý ở trên.
+        if (settings.value.autoNext) {
+            next(force = true)
+        }
+    }
+
+    private fun onFailure(message: String, detail: String?, waitingForNetwork: Boolean) {
+        suppressAutoAdvance = true
+        _playback.update {
+            it.copy(
+                isPlaying = false,
+                isBuffering = false,
+                isWaitingForNetwork = waitingForNetwork,
+                failure = PlaybackFailure(
+                    message = message,
+                    detail = detail,
+                    canRetry = true
+                )
+            )
+        }
+        if (waitingForNetwork) {
+            autoRetryJob?.cancel()
+            autoRetryJob = null
+        } else {
+            scheduleAutoRetry()
+        }
+    }
+
+    private fun scheduleAutoRetry() {
+        if (autoRetryAttempt >= AUTO_RETRY_DELAYS_MS.size) return
+        autoRetryJob?.cancel()
+        val delayMs = AUTO_RETRY_DELAYS_MS[autoRetryAttempt]
+        autoRetryAttempt += 1
+        val requestGeneration = generation
+        val video = currentVideo ?: return
+        autoRetryJob = scope.launch {
+            delay(delayMs)
+            if (generation != requestGeneration) return@launch
+            if (currentVideo?.id != video.id) return@launch
+            if (_playback.value.failure == null) return@launch
+            autoRetryJob = null
+            retryInternal()
+        }
+    }
+
+    private fun startTicker() {
+        if (tickerJob?.isActive == true) return
+        tickerJob = scope.launch {
+            while (isActive) {
+                val video = currentVideo ?: break
+                val positionMs = engine.currentPositionMs()
+                lastKnownPositionMs = positionMs
+                val durationMs = engine.durationMs()
+                val bufferedFraction = if (durationMs > 0L) {
+                    (engine.bufferedPositionMs().toFloat() / durationMs).coerceIn(0f, 1f)
+                } else {
+                    0f
+                }
+
+                _position.value = PlaybackPosition(
+                    currentSeconds = positionMs / 1000f,
+                    durationSeconds = if (durationMs > 0L) {
+                        durationMs / 1000f
+                    } else {
+                        _position.value.durationSeconds
+                    },
+                    bufferedFraction = bufferedFraction
+                )
+                if (_playback.value.durationMs != durationMs) {
+                    _playback.update { it.copy(durationMs = durationMs) }
+                }
+
+                sponsor.onPosition(positionMs, engine.player.isPlaying)
+
+                val now = System.currentTimeMillis()
+                if (positionMs > 5_000L && now - lastHistorySaveAt > HISTORY_SAVE_INTERVAL_MS) {
+                    lastHistorySaveAt = now
+                    history.saveProgress(video.id, positionMs)
+                    queueStore.saveNowPlaying(video, positionMs)
+                }
+
+                delay(TICKER_INTERVAL_MS)
+            }
+        }
+    }
+
+    private fun flushHistory(video: VideoItem? = currentVideo) {
+        val id = video?.id ?: return
+        val positionMs = if (video.id == currentVideo?.id) {
+            maxOf(lastKnownPositionMs, engine.currentPositionMs())
+        } else {
+            lastKnownPositionMs
+        }
+        if (positionMs <= 0L) return
+        scope.launch { history.flush(id, positionMs) }
+    }
+
+    private fun saveNowPlaying() {
+        val video = currentVideo ?: return
+        val positionMs = maxOf(lastKnownPositionMs, engine.currentPositionMs())
+        queueStore.saveNowPlaying(video, positionMs)
+    }
+
+    private fun restoreSession() {
+        if (engine.player.mediaItemCount > 0) return
+        val saved: NowPlayingState = queueStore.loadNowPlaying() ?: return
+        currentVideo = saved.video
+        lastKnownPositionMs = saved.positionMs
+        _playback.update {
+            it.copy(
+                video = saved.video,
+                isPlaying = false,
+                isBuffering = false
+            )
+        }
+        _position.value = PlaybackPosition(
+            currentSeconds = saved.positionMs / 1000f
+        )
+        refreshLibraryFlags(saved.video.id)
+        refreshDetails(saved.video)
+    }
+
+    private fun updateSettings(transform: (AppSettings) -> AppSettings): AppSettings {
+        val updated = transform(_settings.value)
+        _settings.value = updated
+        settingsStore.save(updated)
+        publishSettings(updated)
+        engine.player.pauseAtEndOfMediaItems = !updated.autoNext ||
+            queue.state.value.repeatMode == RepeatMode.ONE
+        applyNetworkQuality()
+        return updated
+    }
+
+    private fun publishSettings(settings: AppSettings) {
+        _playback.update {
+            it.copy(
+                speed = settings.playbackSpeed,
+                pitch = settings.playbackPitch,
+                skipSilence = settings.skipSilence,
+                isAutoNextEnabled = settings.autoNext,
+                isResumeEnabled = settings.resumePlayback,
+                captionsEnabled = settings.captionsEnabled,
+                captionLanguageTag = settings.captionLanguageTag
+            )
+        }
+    }
+
+    private fun applyNetworkQuality() {
+        val metered = networkMonitor.isMeteredNetwork()
+        _isMeteredNetwork.value = metered
+        val configured = if (metered) {
+            settings.value.qualityMobileHeight
+        } else {
+            settings.value.qualityHeight
+        }
+        val effective = if (metered && configured <= 0 && settings.value.dataSaver) {
+            480
+        } else {
+            configured
+        }
+        engine.setQualityHeight(effective.takeIf { it > 0 })
+        _playback.update { it.copy(selectedQuality = qualityLabel(configured)) }
+    }
+
+    private fun effectiveQualityHeight(): Int {
+        val metered = networkMonitor.isMeteredNetwork()
+        val configured = if (metered) {
+            settings.value.qualityMobileHeight
+        } else {
+            settings.value.qualityHeight
+        }
+        return if (metered && configured <= 0 && settings.value.dataSaver) 480 else configured
+    }
+
+    private fun describe(error: PlaybackException): String {
+        val resolved = currentResolved
+        val mime = resolved?.plan?.candidates?.getOrNull(resolved.candidateIndex)?.mimeType
+        val cause = generateSequence(error.cause) { it.cause }
+            .mapNotNull { it.message?.takeIf { message -> message.isNotBlank() } }
+            .firstOrNull()
+        return buildString {
+            append(error.errorCodeName)
+            cause?.let { append(" • ").append(it.take(120)) }
+            mime?.let { append(" • ").append(it) }
+        }
+    }
+
+    private fun sponsorChannelKey(video: VideoItem): String =
+        video.channelId.ifBlank { video.channelTitle }
+
+    private fun qualityLabel(height: Int): String =
+        if (height > 0) "${height}p" else "Tự động"
+
+    private companion object {
+        const val TICKER_INTERVAL_MS = 500L
+        const val HISTORY_SAVE_INTERVAL_MS = 5_000L
+        const val END_DEBOUNCE_MS = 500L
+        const val MAX_SEEK_TO_PREVIOUS_POSITION_MS = 3_000L
+        val AUTO_RETRY_DELAYS_MS = longArrayOf(1_000L, 3_000L, 6_000L, 12_000L)
+    }
+}
+
+/**
+ * Singleton cấp process. Service và ViewModel dùng chung một coordinator để
+ * logic phát không phụ thuộc vòng đời UI.
+ */
+object PlaybackCoordinatorProvider {
+    @Volatile
+    private var instance: PlaybackCoordinator? = null
+
+    fun get(context: Context): PlaybackCoordinator =
+        instance ?: synchronized(this) {
+            instance ?: PlaybackCoordinator(
+                context = context.applicationContext,
+                engine = PlaybackEngineProvider.get(context),
+                settingsStore = SettingsStore(context),
+                queueStore = QueueStore(context),
+                videoDao = AppDatabase.getDatabase(context).videoDao()
+            ).also { instance = it }
+        }
+
+    /** Trả coordinator đang có mà không khởi tạo (dùng trong service lifecycle). */
+    fun peek(): PlaybackCoordinator? = instance
+}

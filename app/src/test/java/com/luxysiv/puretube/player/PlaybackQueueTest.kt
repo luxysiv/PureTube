@@ -1,0 +1,178 @@
+package com.luxysiv.puretube.player
+
+import com.luxysiv.puretube.data.model.MixPlaylist
+import com.luxysiv.puretube.data.model.VideoItem
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Kiểm tra thứ tự ưu tiên, vòng lặp và playStack của hàng đợi logic. */
+class PlaybackQueueTest {
+
+    private fun video(id: String) = VideoItem(
+        id = id,
+        title = "Video $id",
+        channelTitle = "Channel"
+    )
+
+    private val a = video("a")
+    private val b = video("b")
+    private val c = video("c")
+    private val related = video("related")
+    private val queued = video("queued")
+
+    @Test
+    fun `user queue is used before mix and related`() {
+        val queue = PlaybackQueue()
+        queue.onPlayStarted(a, PlaybackOrigin.USER, previous = null)
+        queue.setRelated(listOf(related))
+
+        assertEquals(related, queue.nextTarget())
+
+        queue.addToQueue(queued)
+        assertEquals(queued, queue.nextTarget())
+    }
+
+    @Test
+    fun `adding to queue rejects the current video and duplicates`() {
+        val queue = PlaybackQueue()
+        queue.onPlayStarted(a, PlaybackOrigin.USER, previous = null)
+
+        assertEquals(QueueAddResult.ALREADY_PLAYING, queue.addToQueue(a))
+        assertEquals(QueueAddResult.ADDED, queue.addToQueue(b))
+        assertEquals(QueueAddResult.ALREADY_QUEUED, queue.addToQueue(b))
+        assertEquals(listOf(b), queue.state.value.queue)
+    }
+
+    @Test
+    fun `play next inserts at the front and removes an existing copy`() {
+        val queue = PlaybackQueue()
+        queue.addToQueue(b)
+        queue.addToQueue(c)
+
+        assertEquals(QueueAddResult.ADDED, queue.playNextInQueue(c))
+        assertEquals(listOf(c, b), queue.state.value.queue)
+    }
+
+    @Test
+    fun `prepare queue item drops every item up to the chosen one`() {
+        val queue = PlaybackQueue()
+        queue.addToQueue(b)
+        queue.addToQueue(c)
+
+        assertEquals(c, queue.prepareQueueItem(1))
+        assertTrue(queue.state.value.queue.isEmpty())
+    }
+
+    @Test
+    fun `remove and move keep the requested order`() {
+        val queue = PlaybackQueue()
+        queue.addToQueue(a)
+        queue.addToQueue(b)
+        queue.addToQueue(c)
+
+        queue.moveQueueItem(0, 2)
+        assertEquals(listOf(b, c, a), queue.state.value.queue)
+
+        queue.removeQueueItem(1)
+        assertEquals(listOf(b, a), queue.state.value.queue)
+    }
+
+    @Test
+    fun `clear queue clears the persisted list`() {
+        var persisted: List<VideoItem>? = listOf(a, b)
+        val queue = PlaybackQueue(
+            initialQueue = listOf(a, b),
+            clearPersistedQueue = { persisted = null }
+        )
+
+        queue.clearQueue()
+
+        assertTrue(queue.state.value.queue.isEmpty())
+        assertNull(persisted)
+    }
+
+    @Test
+    fun `repeat all replays the cycle before falling back to the mix`() {
+        val queue = PlaybackQueue()
+        queue.onPlayStarted(a, PlaybackOrigin.USER, previous = null)
+        queue.onPlayStarted(b, PlaybackOrigin.USER, previous = a)
+        queue.onPlayStarted(c, PlaybackOrigin.USER, previous = b)
+        queue.setRepeatMode(RepeatMode.ALL)
+        queue.setRelated(listOf(related))
+
+        // Đang ở c: quay vòng các bài đã phát trước khi dùng related.
+        assertEquals(a, queue.nextTarget())
+    }
+
+    @Test
+    fun `repeat off does not replay the cycle`() {
+        val queue = PlaybackQueue()
+        queue.onPlayStarted(a, PlaybackOrigin.USER, previous = null)
+        queue.onPlayStarted(b, PlaybackOrigin.USER, previous = a)
+        queue.setRelated(listOf(related))
+
+        assertEquals(related, queue.nextTarget())
+    }
+
+    @Test
+    fun `play stack supplies previous and is consumed by previous origin`() {
+        val queue = PlaybackQueue()
+        queue.onPlayStarted(a, PlaybackOrigin.USER, previous = null)
+        queue.onPlayStarted(b, PlaybackOrigin.USER, previous = a)
+
+        assertEquals(a, queue.previousTarget())
+
+        queue.onPlayStarted(a, PlaybackOrigin.PREVIOUS, previous = b, addToBackStack = false)
+        assertNull(queue.previousTarget())
+    }
+
+    @Test
+    fun `previous follows the mix index when the video belongs to the mix`() {
+        val mix = MixPlaylist(id = "mix", videos = listOf(a, b, c))
+        val queue = PlaybackQueue(mixLoader = { mix })
+
+        queue.onPlayStarted(c, PlaybackOrigin.USER, previous = null)
+        runBlocking { assertTrue(queue.loadMix(c.id)) }
+
+        assertEquals(b, queue.previousTarget())
+        // Đang ở cuối trang mix và chưa có related: không tự quay vòng.
+        assertNull(queue.nextTarget())
+    }
+
+    @Test
+    fun `loading more mix merges pages without duplicates`() {
+        val first = MixPlaylist(id = "mix", videos = listOf(a, b), hasMore = true)
+        val second = MixPlaylist(id = "mix", videos = listOf(b, c), hasMore = false)
+        val queue = PlaybackQueue(
+            mixLoader = { first },
+            moreMixLoader = { second }
+        )
+
+        queue.onPlayStarted(a, PlaybackOrigin.USER, previous = null)
+        runBlocking {
+            assertTrue(queue.loadMix(a.id))
+            assertTrue(queue.loadMoreMix())
+        }
+
+        val merged = queue.state.value.mix
+        assertEquals(listOf(a, b, c), merged?.videos)
+        assertEquals(false, merged?.hasMore)
+    }
+
+    @Test
+    fun `native advance consumes the user queue and the play stack`() {
+        val queue = PlaybackQueue()
+        queue.onPlayStarted(a, PlaybackOrigin.USER, previous = null)
+        queue.onPlayStarted(b, PlaybackOrigin.USER, previous = a)
+        queue.addToQueue(c)
+
+        // ExoPlayer tự chuyển sang c (đã nằm trong playlist native).
+        queue.onAdvancedTo(c)
+
+        assertTrue(queue.state.value.queue.isEmpty())
+        assertEquals(c, queue.current)
+    }
+}
