@@ -302,11 +302,13 @@ class PlaybackEngine(context: Context) {
      */
     fun seekToExact(positionMs: Long) {
         val target = positionMs.coerceAtLeast(0L)
-        player.seekParameters = SeekParameters.EXACT
+        // Media3 1.11 khai báo setter với tham số @Nullable nên Kotlin không
+        // tổng hợp thành property `var`; phải gọi hàm setter trực tiếp.
+        player.setSeekParameters(SeekParameters.EXACT)
         player.seekTo(target)
         exactSeekHandler.removeCallbacksAndMessages(null)
         exactSeekHandler.postDelayed(
-            { player.seekParameters = SeekParameters.DEFAULT },
+            { player.setSeekParameters(SeekParameters.DEFAULT) },
             EXACT_SEEK_RESTORE_MS
         )
     }
