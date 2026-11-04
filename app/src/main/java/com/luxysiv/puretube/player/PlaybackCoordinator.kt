@@ -875,7 +875,7 @@ class PlaybackCoordinator(
     private fun adoptVideo(video: VideoItem) {
         val previous = currentVideo
         flushHistory(previous)
-        queue.onAdvancedTo(video)
+        val mixNeedsLoad = queue.onAdvancedTo(video)
         currentVideo = video
         lastKnownPositionMs = 0L
 
@@ -904,6 +904,7 @@ class PlaybackCoordinator(
         queueManager.updateWindow()
 
         val requestGeneration = generation
+        if (mixNeedsLoad) startMixLoad(video.id, requestGeneration)
         scope.launch {
             val start = history.onStarted(video)
             if (generation != requestGeneration || currentVideo?.id != video.id) {

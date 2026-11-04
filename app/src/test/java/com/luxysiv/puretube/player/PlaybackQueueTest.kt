@@ -4,6 +4,7 @@ import com.luxysiv.puretube.data.model.MixPlaylist
 import com.luxysiv.puretube.data.model.VideoItem
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -174,5 +175,31 @@ class PlaybackQueueTest {
 
         assertTrue(queue.state.value.queue.isEmpty())
         assertEquals(c, queue.current)
+    }
+
+    @Test
+    fun `native advance inside the mix keeps it`() {
+        val mix = MixPlaylist(id = "mix", videos = listOf(a, b))
+        val queue = PlaybackQueue(mixLoader = { mix })
+        queue.onPlayStarted(a, PlaybackOrigin.USER, previous = null)
+        runBlocking { queue.loadMix(a.id) }
+
+        val needsNewMix = queue.onAdvancedTo(b)
+
+        assertFalse(needsNewMix)
+        assertEquals(mix, queue.state.value.mix)
+    }
+
+    @Test
+    fun `native advance outside the mix drops the stale mix`() {
+        val mix = MixPlaylist(id = "mix", videos = listOf(a, b))
+        val queue = PlaybackQueue(mixLoader = { mix })
+        queue.onPlayStarted(a, PlaybackOrigin.USER, previous = null)
+        runBlocking { queue.loadMix(a.id) }
+
+        val needsNewMix = queue.onAdvancedTo(queued)
+
+        assertTrue(needsNewMix)
+        assertNull(queue.state.value.mix)
     }
 }

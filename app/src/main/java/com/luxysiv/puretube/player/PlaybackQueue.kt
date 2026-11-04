@@ -107,14 +107,21 @@ class PlaybackQueue(
     }
 
     /** Ghi nhận video đã chuyển sang do auto-next/seek native. */
-    fun onAdvancedTo(video: VideoItem) {
+    fun onAdvancedTo(video: VideoItem): Boolean {
         // Nếu bài mới chính là bài vừa được lấy từ playStack thì bỏ khỏi stack
         // để bấm "bài trước" lần nữa không quay lại đúng bài đó.
         if (playStack.lastOrNull()?.id == video.id) playStack.removeLast()
+        val videoInCurrentMix = mix?.videos?.any { it.id == video.id } == true
         consume(video)
         currentId = video.id
         currentVideo = video
+        if (!videoInCurrentMix) {
+            // Chuyển native sang bài ngoài mix (hàng đợi/related): mix cũ không
+            // còn đúng, coordinator cần tải mix mới cho bài này.
+            mix = null
+        }
         publish()
+        return !videoInCurrentMix
     }
 
     /**
