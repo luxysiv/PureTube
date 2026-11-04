@@ -36,7 +36,8 @@ class PlaybackNetworkMonitor(context: Context) {
         onLost: () -> Unit,
         onCapabilitiesChanged: () -> Unit
     ) {
-        if (manager == null || callback != null) return
+        val connectivity = manager ?: return
+        if (callback != null) return
         val networkCallback = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) = onAvailable()
             override fun onLost(network: Network) = onLost()
@@ -46,7 +47,7 @@ class PlaybackNetworkMonitor(context: Context) {
             ) = onCapabilitiesChanged()
         }
         callback = networkCallback
-        runCatching { manager.registerDefaultNetworkCallback(networkCallback) }
+        runCatching { connectivity.registerDefaultNetworkCallback(networkCallback) }
     }
 
     fun stop() {
