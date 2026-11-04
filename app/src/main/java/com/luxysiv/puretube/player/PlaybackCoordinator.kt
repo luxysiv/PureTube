@@ -804,6 +804,7 @@ class PlaybackCoordinator(
             QueueAddResult.ALREADY_PLAYING -> _messages.tryEmit("Video này đang phát")
             QueueAddResult.ALREADY_QUEUED -> _messages.tryEmit("Video đã có trong hàng đợi")
         }
+        refreshPrefetch()
     }
 
     fun playNextInQueue(video: VideoItem) {
@@ -812,6 +813,7 @@ class PlaybackCoordinator(
             QueueAddResult.ALREADY_PLAYING -> _messages.tryEmit("Video này đang phát")
             QueueAddResult.ALREADY_QUEUED -> _messages.tryEmit("Video đã có trong hàng đợi")
         }
+        refreshPrefetch()
     }
 
     fun playQueueItem(index: Int) {
@@ -821,31 +823,37 @@ class PlaybackCoordinator(
 
     fun removeQueueItem(index: Int) {
         queue.removeQueueItem(index)
+        refreshPrefetch()
     }
 
     fun moveQueueItem(from: Int, to: Int) {
         queue.moveQueueItem(from, to)
+        refreshPrefetch()
     }
 
     fun shuffleQueue() {
         if (queue.state.value.queue.size < 2) return
         queue.shuffleQueue()
         _messages.tryEmit("Đã xáo trộn hàng đợi")
+        refreshPrefetch()
     }
 
     fun clearQueue() {
         queue.clearQueue()
         _messages.tryEmit("Đã xoá hàng đợi")
+        refreshPrefetch()
     }
 
     fun cycleRepeatMode() {
         queue.cycleRepeatMode()
         engine.player.pauseAtEndOfMediaItems = !settings.value.autoNext ||
             queue.state.value.repeatMode == RepeatMode.ONE
+        refreshPrefetch()
     }
 
     fun setTrending(videos: List<VideoItem>) {
         queue.setTrending(videos)
+        refreshPrefetch()
     }
 
     fun refreshLibraryFlags(videoId: String) {
@@ -972,6 +980,12 @@ class PlaybackCoordinator(
                 )
             )
         }
+    }
+
+    /** Đồng bộ lại bài kế trong playlist native sau khi hàng đợi đổi. */
+    private fun refreshPrefetch() {
+        if (currentVideo == null) return
+        prefetchNext(generation)
     }
 
     private fun onPlaybackEnded() {
