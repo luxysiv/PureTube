@@ -106,8 +106,10 @@ class MainActivity : ComponentActivity() {
                 ) {
                     applyKeepScreenOn()
                 }
-                val relatedVideos by viewModel.relatedVideos.collectAsStateWithLifecycle()
-                val mixPlaylist by viewModel.mixPlaylist.collectAsStateWithLifecycle()
+                // Hàng đợi + mix + related do trình phát sở hữu; UI chỉ đọc lại.
+                val queueState by viewModel.queueState.collectAsStateWithLifecycle()
+                val relatedVideos = queueState.related
+                val mixPlaylist = queueState.mix
                 val videoDetails by viewModel.videoDetails.collectAsStateWithLifecycle()
                 val comments by viewModel.comments.collectAsStateWithLifecycle()
                 val commentsLoading by viewModel.commentsLoading.collectAsStateWithLifecycle()
@@ -134,8 +136,8 @@ class MainActivity : ComponentActivity() {
                 val recentSearches by viewModel.recentSearches.collectAsStateWithLifecycle()
                 val popularSearches by viewModel.popularSearches.collectAsStateWithLifecycle()
                 val message by viewModel.message.collectAsStateWithLifecycle()
-                val playbackQueue by viewModel.queue.collectAsStateWithLifecycle()
-                val repeatMode by viewModel.repeatMode.collectAsStateWithLifecycle()
+                val playbackQueue = queueState.queue
+                val repeatMode = queueState.repeatMode
 
                 val favorites by viewModel.favorites.collectAsStateWithLifecycle(initialValue = emptyList())
                 val history by viewModel.history.collectAsStateWithLifecycle(initialValue = emptyList())

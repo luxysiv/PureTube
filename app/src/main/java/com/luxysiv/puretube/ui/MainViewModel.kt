@@ -13,7 +13,6 @@ import com.luxysiv.puretube.data.local.BackupManager
 import com.luxysiv.puretube.data.local.SearchHistoryStore
 import com.luxysiv.puretube.data.model.CommentItem
 import com.luxysiv.puretube.data.model.HomeMix
-import com.luxysiv.puretube.data.model.MixPlaylist
 import com.luxysiv.puretube.data.model.PlaybackPlan
 import com.luxysiv.puretube.data.model.SponsorCategory
 import com.luxysiv.puretube.data.model.SponsorMode
@@ -27,7 +26,7 @@ import com.luxysiv.puretube.player.PlaybackControllerProvider
 import com.luxysiv.puretube.player.PlaybackOrigin
 import com.luxysiv.puretube.player.PlaybackPosition
 import com.luxysiv.puretube.player.PurePlayerState
-import com.luxysiv.puretube.player.RepeatMode
+import com.luxysiv.puretube.player.QueueUiState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -142,11 +141,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _playerState = MutableStateFlow(PurePlayerState())
     val playerState: StateFlow<PurePlayerState> = _playerState.asStateFlow()
 
-    private val _queue = MutableStateFlow(playbackController.queueState.value.queue)
-    val queue: StateFlow<List<VideoItem>> = _queue.asStateFlow()
-
-    private val _repeatMode = MutableStateFlow(playbackController.queueState.value.repeatMode)
-    val repeatMode: StateFlow<RepeatMode> = _repeatMode.asStateFlow()
+    /**
+     * Hàng đợi + mix + related do trình phát sở hữu. UI đọc trực tiếp flow này
+     * thay vì giữ bản sao trong ViewModel, tránh hai nguồn sự thật lệch nhau.
+     */
+    val queueState: StateFlow<QueueUiState> = playbackController.queueState
 
     /** Tiến độ phát lấy trực tiếp từ coordinator (cập nhật 2 lần/giây). */
     val position: StateFlow<PlaybackPosition> = playbackController.position
@@ -161,25 +160,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _playbackFailureDetail = MutableStateFlow<String?>(null)
     val playbackFailureDetail: StateFlow<String?> = _playbackFailureDetail.asStateFlow()
 
-    /** Danh sách video liên quan THẬT của video đang phát (từ NewPipe Extractor). */
-    private val _relatedVideos = MutableStateFlow(playbackController.queueState.value.related)
-    val relatedVideos: StateFlow<List<VideoItem>> = _relatedVideos.asStateFlow()
-
-    /**
-     * "Danh sách kết hợp" YouTube của video đang phát.
-     *
-     * Khi có mix, nút Next và chế độ tự động phát đi theo đúng thứ tự mix này
-     * (kể cả tải thêm trang khi hết 25 video đầu); [relatedVideos] chỉ còn là
-     * phương án dự phòng khi YouTube không trả mix.
-     */
-    private val _mixPlaylist = MutableStateFlow(playbackController.queueState.value.mix)
-    val mixPlaylist: StateFlow<MixPlaylist?> = _mixPlaylist.asStateFlow()
-
     /**
      * Mix của những video vừa xem, dùng cho kệ "Danh sách kết hợp" ở trang chủ.
      *
-     * Tách hẳn khỏi [mixPlaylist]: tải gợi ý trang chủ không được thay đổi mix
-     * mà trình phát đang dùng cho nút Next/Previous.
+     * Tách hẳn khỏi mix của trình phát ([queueState]): tải gợi ý trang chủ không
+     * được thay đổi mix mà trình phát đang dùng cho nút Next/Previous.
      */
     private val _homeMixes = MutableStateFlow<List<HomeMix>>(emptyList())
     val homeMixes: StateFlow<List<HomeMix>> = _homeMixes.asStateFlow()
@@ -189,8 +174,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val homeSuggestions: StateFlow<List<VideoItem>> = _homeSuggestions.asStateFlow()
 
     /** Mô tả đầy đủ + lượt xem/thích/avatar kênh thật của video đang xem. */
-    private val _videoDetails = MutableStateFlow(playbackController.details.value)
-    val videoDetails: StateFlow<VideoDetails?> = _videoDetails.asStateFlow()
+    val videoDetails: StateFlow<VideoDetails?> = playbackController.details
 
     // Bình luận thật của video đang xem (phân trang qua CommentsExtractor)
     private val _comments = MutableStateFlow<List<CommentItem>>(emptyList())
@@ -254,9 +238,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             playbackController.playback.collect { syncPlaybackState() }
         }
         viewModelScope.launch {
-            playbackController.queueState.collect { syncPlaybackState() }
-        }
-        viewModelScope.launch {
             playbackController.sponsorState.collect { syncPlaybackState() }
         }
         viewModelScope.launch {
@@ -264,9 +245,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         viewModelScope.launch {
             playbackController.libraryFlags.collect { syncPlaybackState() }
-        }
-        viewModelScope.launch {
-            playbackController.details.collect { syncPlaybackState() }
         }
         viewModelScope.launch {
             playbackController.isMeteredNetwork.collect { syncPlaybackState() }
@@ -283,19 +261,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** Gom trạng thái phát + cấu hình + thư viện thành [PurePlayerState] cho UI. */
     private fun syncPlaybackState() {
         val playback = playbackController.playback.value
-        val queueState = playbackController.queueState.value
         val sponsor = playbackController.sponsorState.value
         val settings = playbackController.settings.value
         val library = playbackController.libraryFlags.value
-        val details = playbackController.details.value
         val metered = playbackController.isMeteredNetwork.value
         val failure = playback.failure
 
-        _queue.value = queueState.queue
-        _repeatMode.value = queueState.repeatMode
-        _mixPlaylist.value = queueState.mix
-        _relatedVideos.value = queueState.related
-        _videoDetails.value = details
         _playbackFailed.value = failure != null
         _playbackFailureDetail.value = failure?.detail ?: failure?.message
 

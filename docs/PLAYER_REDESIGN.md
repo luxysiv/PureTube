@@ -775,5 +775,6 @@ Chỉ làm sau khi 1–3 ổn định.
 - Chỉ prefetch đúng một video kế tiếp; cửa sổ playlist native được trim còn `[previous, current, next]`.
 - Sau mỗi thao tác hàng đợi (thêm, phát tiếp theo, xoá, di chuyển, xáo trộn, xoá hết, đổi chế độ lặp, cập nhật trending), coordinator prefetch lại bài kế để playlist native luôn khớp hàng đợi logic.
 - `PlaybackQueue.onAdvancedTo` báo lại khi auto-next native chuyển sang video nằm ngoài mix hiện tại; coordinator xoá mix cũ và tải mix mới cho video đó.
+- Hàng đợi, mix và related chỉ tồn tại trong `PlaybackCoordinator.queueState`; `MainViewModel`/`MainActivity` đọc trực tiếp flow này thay vì giữ bản sao, nên không còn hai nguồn sự thật cho danh sách mix.
 
 > Tài liệu này là bản ghi quyết định. Khi triển khai, cập nhật lại trạng thái và ghi chú các sai lệch so với thiết kế.
