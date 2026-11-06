@@ -316,10 +316,15 @@ fun PlayerDetailSheet(
         PlaybackQueueSheet(
             currentVideo = video,
             queue = queue,
+            mixVideos = mixQueue,
             repeatMode = repeatMode,
             onPlay = { index ->
                 showQueueSheet = false
                 onPlayQueueItem(index)
+            },
+            onPlayMixVideo = { selected ->
+                showQueueSheet = false
+                onSelectRelatedVideo(selected)
             },
             onRemove = onRemoveQueueItem,
             onMove = onMoveQueueItem,
@@ -329,6 +334,8 @@ fun PlayerDetailSheet(
             onDismiss = { showQueueSheet = false }
         )
     }
+
+    val hasMix = mixPlaylist != null && mixQueue.isNotEmpty()
 
     val playerContent: @Composable () -> Unit = {
         PureVideoPlayerView(
@@ -351,8 +358,10 @@ fun PlayerDetailSheet(
             onSelectCaptionLanguage = onSelectCaptionLanguage,
             onSetSleepTimer = onSetSleepTimer,
             onToggleFullscreen = onToggleFullscreen,
+            // Hàng đợi hiển thị cả "Danh sách kết hợp" phía sau, nên không cần
+            // chuyển hướng sang sheet mix khi hàng đợi rỗng.
             onOpenQueue = { showQueueSheet = true },
-            hasMix = mixPlaylist != null && mixQueue.isNotEmpty(),
+            hasMix = hasMix,
             onOpenMix = { showMixSheet = true },
             onSkipSponsor = onSkipSponsor,
             onUnskipSponsor = onUnskipSponsor,

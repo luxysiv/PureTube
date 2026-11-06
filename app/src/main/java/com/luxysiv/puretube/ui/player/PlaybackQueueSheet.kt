@@ -61,8 +61,10 @@ import com.luxysiv.puretube.player.RepeatMode
 fun PlaybackQueueSheet(
     currentVideo: VideoItem?,
     queue: List<VideoItem>,
+    mixVideos: List<VideoItem>,
     repeatMode: RepeatMode,
     onPlay: (Int) -> Unit,
+    onPlayMixVideo: (VideoItem) -> Unit,
     onRemove: (Int) -> Unit,
     onMove: (Int, Int) -> Unit,
     onShuffle: () -> Unit,
@@ -77,6 +79,18 @@ fun PlaybackQueueSheet(
     } else {
         colorScheme.surface
     }
+
+    // "Danh sách kết hợp" nằm ngay sau hàng đợi người dùng, giống YouTube:
+    // chỉ lấy các video sau video đang phát và bỏ video đã có trong hàng đợi.
+    val currentMixIndex = mixVideos.indexOfFirst { it.id == currentVideo?.id }
+    val mixAfterCurrent = if (currentMixIndex >= 0) {
+        mixVideos.drop(currentMixIndex + 1)
+    } else {
+        mixVideos.filter { it.id != currentVideo?.id }
+    }
+    val queueIds = queue.mapTo(mutableSetOf()) { it.id }
+    val upNextMix = mixAfterCurrent.filter { it.id !in queueIds }
+    val nextCount = queue.size + upNextMix.size
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -98,10 +112,10 @@ fun PlaybackQueueSheet(
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        text = if (queue.isEmpty()) {
+                        text = if (nextCount == 0) {
                             "Chưa có video nào đang chờ"
                         } else {
-                            "${queue.size} video tiếp theo"
+                            "$nextCount video tiếp theo"
                         },
                         color = colorScheme.onSurfaceVariant,
                         fontSize = 12.sp
@@ -219,7 +233,7 @@ fun PlaybackQueueSheet(
                     )
                 }
 
-                if (queue.isEmpty()) {
+                if (queue.isEmpty() && upNextMix.isEmpty()) {
                     item(key = "queue_empty") {
                         Text(
                             text = "Dùng nút ⋮ trên thẻ video để thêm vào hàng đợi.",
@@ -246,6 +260,39 @@ fun PlaybackQueueSheet(
                     )
                 }
 
+                if (upNextMix.isNotEmpty()) {
+                    item(key = "queue_mix_header") {
+                        Text(
+                            text = "DANH SÁCH KẾT HỢP",
+                            color = colorScheme.onSurfaceVariant,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.padding(
+                                start = 16.dp,
+                                end = 16.dp,
+                                top = 12.dp,
+                                bottom = 4.dp
+                            )
+                        )
+                    }
+                    itemsIndexed(
+                        items = upNextMix,
+                        key = { index, video -> "queue_mix_${video.id}_$index" }
+                    ) { _, video ->
+                        QueueRow(
+                            video = video,
+                            isCurrent = false,
+                            canMoveUp = false,
+                            canMoveDown = false,
+                            showActions = false,
+                            onPlay = { onPlayMixVideo(video) },
+                            onRemove = null,
+                            onMoveUp = {},
+                            onMoveDown = {}
+                        )
+                    }
+                }
+
                 item(key = "queue_bottom_spacer") {
                     Spacer(modifier = Modifier.height(24.dp))
                 }
@@ -263,7 +310,8 @@ private fun QueueRow(
     onPlay: () -> Unit,
     onRemove: (() -> Unit)?,
     onMoveUp: () -> Unit,
-    onMoveDown: () -> Unit
+    onMoveDown: () -> Unit,
+    showActions: Boolean = true
 ) {
     val context = LocalContext.current
     val colorScheme = MaterialTheme.colorScheme
@@ -334,48 +382,54 @@ private fun QueueRow(
         }
 
         if (!isCurrent) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                IconButton(
-                    onClick = onMoveUp,
-                    enabled = canMoveUp,
-                    modifier = Modifier.size(28.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.KeyboardArrowUp,
-                        contentDescription = "Chuyển lên",
-                        tint = colorScheme.onSurfaceVariant.copy(
-                            alpha = if (canMoveUp) 1f else 0.3f
-                        ),
-                        modifier = Modifier.size(18.dp)
-                    )
+            if (showActions) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    IconButton(
+                        onClick = onMoveUp,
+                        enabled = canMoveUp,
+                        modifier = Modifier.size(28.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.KeyboardArrowUp,
+                            contentDescription = "Chuyển lên",
+                            tint = colorScheme.onSurfaceVariant.copy(
+                                alpha = if (canMoveUp) 1f else 0.3f
+                            ),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    IconButton(
+                        onClick = onMoveDown,
+                        enabled = canMoveDown,
+                        modifier = Modifier.size(28.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.KeyboardArrowDown,
+                            contentDescription = "Chuyển xuống",
+                            tint = colorScheme.onSurfaceVariant.copy(
+                                alpha = if (canMoveDown) 1f else 0.3f
+                            ),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
-                IconButton(
-                    onClick = onMoveDown,
-                    enabled = canMoveDown,
-                    modifier = Modifier.size(28.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.KeyboardArrowDown,
-                        contentDescription = "Chuyển xuống",
-                        tint = colorScheme.onSurfaceVariant.copy(
-                            alpha = if (canMoveDown) 1f else 0.3f
-                        ),
-                        modifier = Modifier.size(18.dp)
-                    )
+                if (onRemove != null) {
+                    IconButton(
+                        onClick = onRemove,
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.DeleteOutline,
+                            contentDescription = "Xoá khỏi hàng đợi",
+                            tint = colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
-            }
-            if (onRemove != null) {
-                IconButton(
-                    onClick = onRemove,
-                    modifier = Modifier.size(36.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.DeleteOutline,
-                        contentDescription = "Xoá khỏi hàng đợi",
-                        tint = colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
+            } else {
+                // Video trong "Danh sách kết hợp" chỉ để chọn phát, không
+                // xoá/đổi thứ tự như hàng đợi người dùng.
+                Spacer(modifier = Modifier.width(8.dp))
             }
         } else {
             Spacer(modifier = Modifier.width(8.dp))
