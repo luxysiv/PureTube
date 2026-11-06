@@ -1682,7 +1682,9 @@ private fun MixQueueSheet(
     onDismiss: () -> Unit
 ) {
     val colorScheme = MaterialTheme.colorScheme
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
+    // Mở rộng toàn bộ như playlist panel của YouTube. Nếu chỉ mở một nửa,
+    // người dùng dễ chỉ thấy đúng dòng video đang phát ở đầu danh sách.
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val sheetColor = if (isSystemInDarkTheme()) {
         colorScheme.surfaceContainerHigh
     } else {

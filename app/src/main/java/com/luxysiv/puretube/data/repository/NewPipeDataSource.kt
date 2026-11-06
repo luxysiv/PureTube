@@ -56,6 +56,12 @@ object NewPipeDataSource {
     private const val MIME_TTML = "application/ttml+xml"
     private const val MIME_SRT = "application/x-subrip"
 
+    /** Mix do YouTube trả mặc định 25 video/trang; dưới ngưỡng này coi là trang đầu bị thiếu. */
+    private const val MIX_MIN_INITIAL_ITEMS = 10
+
+    /** Tối đa số trang tự tải thêm khi trang đầu của mix quá ngắn, tránh chậm mở video. */
+    private const val MIX_MAX_AUTO_PAGES = 2
+
     private val initLock = Any()
 
     @Volatile
@@ -333,6 +339,44 @@ object NewPipeDataSource {
     private var requestedMixId: String? = null
 
     /**
+     * Trang đầu của mix đôi khi chỉ có đúng video hiện tại (YouTube A/B test hoặc
+     * khác vùng/phiên). Khi đó nếu còn trang kế tiếp, tải thêm vài trang ngay để
+     * danh sách kết hợp trong player không bị hiện đúng một dòng.
+     */
+    private fun fillShortMix(
+        info: PlaylistInfo,
+        url: String,
+        initial: List<VideoItem>
+    ): List<VideoItem> {
+        if (initial.size >= MIX_MIN_INITIAL_ITEMS) return initial
+        var page = info.nextPage ?: return initial
+        var items = initial
+        val knownIds = items.mapTo(mutableSetOf()) { it.id }
+        var fetchedPages = 0
+        while (page != null &&
+            items.size < MIX_MIN_INITIAL_ITEMS &&
+            fetchedPages < MIX_MAX_AUTO_PAGES
+        ) {
+            val result = try {
+                PlaylistInfo.getMoreItems(ServiceList.YouTube, url, page)
+            } catch (_: Exception) {
+                break
+            }
+            val more = result.items
+                .orEmpty()
+                .filterIsInstance<StreamInfoItem>()
+                .mapNotNull { it.toVideoItem() }
+                .filter { knownIds.add(it.id) }
+            items = items + more
+            page = result.nextPage
+            fetchedPages++
+        }
+        // Giữ continuation mới nhất cho [moreMixBlocking].
+        info.nextPage = page
+        return items
+    }
+
+    /**
      * Lấy "danh sách kết hợp" YouTube của một video.
      *
      * YouTube tự sinh mix với id `RD<videoId>`; dùng URL watch kèm `list` để
@@ -347,11 +391,15 @@ object NewPipeDataSource {
             ensureInit()
             val url = "https://www.youtube.com/watch?v=$videoId&list=$mixId"
             val info = PlaylistInfo.getInfo(ServiceList.YouTube, url)
-            val videos = info.relatedItems
-                .orEmpty()
-                .filterIsInstance<StreamInfoItem>()
-                .mapNotNull { it.toVideoItem() }
-                .distinctBy { it.id }
+            val videos = fillShortMix(
+                info = info,
+                url = url,
+                initial = info.relatedItems
+                    .orEmpty()
+                    .filterIsInstance<StreamInfoItem>()
+                    .mapNotNull { it.toVideoItem() }
+                    .distinctBy { it.id }
+            )
             if (videos.isEmpty()) return null
 
             synchronized(mixLock) {
@@ -385,11 +433,15 @@ object NewPipeDataSource {
             ensureInit()
             val url = "https://www.youtube.com/watch?v=$videoId&list=$mixId"
             val info = PlaylistInfo.getInfo(ServiceList.YouTube, url)
-            val videos = info.relatedItems
-                .orEmpty()
-                .filterIsInstance<StreamInfoItem>()
-                .mapNotNull { it.toVideoItem() }
-                .distinctBy { it.id }
+            val videos = fillShortMix(
+                info = info,
+                url = url,
+                initial = info.relatedItems
+                    .orEmpty()
+                    .filterIsInstance<StreamInfoItem>()
+                    .mapNotNull { it.toVideoItem() }
+                    .distinctBy { it.id }
+            )
             if (videos.isEmpty()) return null
             MixPlaylist(
                 id = mixId,
