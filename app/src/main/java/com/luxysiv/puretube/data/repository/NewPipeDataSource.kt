@@ -328,9 +328,9 @@ object NewPipeDataSource {
         val id: String,
         val url: String,
         val title: String,
-        /** Có giá trị khi mix lấy bằng NewPipe; null khi lấy trực tiếp từ InnerTube. */
+        /** Có giá trị khi mix lấy bằng NewPipe; null khi đọc từ trang watch. */
         val info: PlaylistInfo?,
-        /** Video mốc để xin trang kế tiếp từ InnerTube (video cuối đã biết). */
+        /** Video mốc để xin trang kế tiếp từ trang watch (video cuối đã biết). */
         var lastVideoId: String,
         /** Id đã trả cho trình phát, tránh tải lại cùng một vòng mix. */
         val seenIds: MutableSet<String>
@@ -345,7 +345,7 @@ object NewPipeDataSource {
     private var requestedMixId: String? = null
 
     /**
-     * Dự phòng khi InnerTube lỗi: trang đầu của NewPipe đôi khi chỉ có đúng video
+     * Dự phòng khi trang watch lỗi: trang đầu của NewPipe đôi khi chỉ có đúng video
      * hiện tại. Khi đó nếu còn trang kế tiếp, tải thêm vài trang ngay để danh
      * sách kết hợp trong player không bị hiện đúng một dòng.
      */
@@ -385,9 +385,9 @@ object NewPipeDataSource {
     /**
      * Lấy "danh sách kết hợp" YouTube của một video.
      *
-     * Ưu tiên gọi thẳng InnerTube `next` (cùng dữ liệu youtube.com dùng để vẽ
-     * playlist panel), vì NewPipe đôi khi chỉ trả về đúng video hiện tại.
-     * NewPipe Extractor chỉ còn là dự phòng khi InnerTube lỗi.
+     * Ưu tiên đọc `ytInitialData` của trang watch (cùng dữ liệu youtube.com
+     * dùng để vẽ playlist panel), vì NewPipe đôi khi chỉ trả về đúng video
+     * hiện tại. NewPipe Extractor chỉ còn là dự phòng.
      * Trả về null khi cả hai nguồn lỗi/trả về dưới 2 video, để UI quay về danh
      * sách video liên quan thay vì hiện một "mix" một dòng.
      */
@@ -396,8 +396,8 @@ object NewPipeDataSource {
         val mixId = "RD$videoId"
         synchronized(mixLock) { requestedMixId = mixId }
 
-        // InnerTube trả đúng trang đầu 25 video, giống youtube.com. NewPipe chỉ
-        // còn là dự phòng khi mạng/InnerTube lỗi.
+        // Trang watch trả đúng trang đầu 25 video, giống youtube.com. NewPipe
+        // chỉ còn là dự phòng khi trang watch lỗi.
         val direct = runCatching {
             YouTubeWebDataSource.mixPageBlocking(videoId, mixId, includeAnchor = true)
         }.getOrNull()
@@ -509,7 +509,7 @@ object NewPipeDataSource {
         } ?: return null
 
         val info = session.info
-        if (info == null) return moreInnerTubeMixBlocking(session)
+        if (info == null) return moreWebMixBlocking(session)
 
         return try {
             ensureInit()
@@ -541,10 +541,10 @@ object NewPipeDataSource {
     }
 
     /**
-     * Trang kế tiếp của mix InnerTube: xin YouTube sinh lại mix quanh video cuối
-     * đã biết, bỏ video mốc, rồi chỉ giữ những id chưa từng trả cho trình phát.
+     * Trang kế tiếp của mix từ trang watch: tải lại trang với video cuối đã
+     * biết làm mốc, bỏ video mốc, rồi chỉ giữ id chưa từng trả cho trình phát.
      */
-    private fun moreInnerTubeMixBlocking(session: MixSession): MixPlaylist? {
+    private fun moreWebMixBlocking(session: MixSession): MixPlaylist? {
         val page = runCatching {
             YouTubeWebDataSource.mixPageBlocking(
                 anchorVideoId = session.lastVideoId,

@@ -34,7 +34,7 @@ object YouTubeWebDataSource {
 
     private val httpClient = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
-        .readTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(20, TimeUnit.SECONDS)
         .writeTimeout(10, TimeUnit.SECONDS)
         .retryOnConnectionFailure(true)
         .build()
@@ -121,18 +121,16 @@ object YouTubeWebDataSource {
     }
 
     // ------------------------------------------------------------------
-    // InnerTube (youtubei/v1/next) - Danh sách kết hợp
+    // Trang watch của YouTube - Danh sách kết hợp
     // ------------------------------------------------------------------
 
     /**
-     * Lấy một trang "Danh sách kết hợp" trực tiếp từ InnerTube.
+     * Lấy một trang "Danh sách kết hợp" bằng cách tải trang watch của YouTube
+     * và đọc `ytInitialData` — cùng nguồn dữ liệu mà trình phát web dùng.
      *
-     * YouTube trả 25 video quanh video mốc [anchorVideoId]:
-     *  - Trang đầu: mốc là chính video đang phát, [includeAnchor] = true.
-     *  - Trang sau: mốc là video cuối đã biết; YouTube đặt nó ở đầu trang nên
-     *    bỏ nó đi ([includeAnchor] = false) để lấy 24 video kế tiếp.
-     *
-     * Mix không trả continuation token, nên mỗi trang được sinh lại từ mốc.
+     * Không gọi InnerTube, không cần API key. Trang đầu dùng video đang phát
+     * làm mốc; trang sau dùng video cuối đã biết. YouTube đặt video mốc ở đầu
+     * danh sách nên bỏ nó đi ([includeAnchor] = false) để lấy 24 video kế tiếp.
      */
     internal fun mixPageBlocking(
         anchorVideoId: String,
@@ -140,43 +138,30 @@ object YouTubeWebDataSource {
         includeAnchor: Boolean
     ): MixPlaylist? {
         if (anchorVideoId.isBlank() || playlistId.isBlank()) return null
-        if (!ensureClientConfig()) return null
-        val key = apiKey ?: return null
-        val version = clientVersion ?: return null
 
-        val payload = JSONObject()
-            .put(
-                "context",
-                JSONObject().put(
-                    "client",
-                    JSONObject()
-                        .put("clientName", "WEB")
-                        .put("clientVersion", version)
-                        .put("hl", "vi")
-                        .put("gl", "VN")
-                )
-            )
-            .put("videoId", anchorVideoId)
-            .put("playlistId", playlistId)
-            .put("playlistIndex", 0)
-            .put("isAudioOnly", false)
-            .toString()
+        val url = "https://www.youtube.com/watch?v=$anchorVideoId&list=$playlistId"
+        val html = httpGet(url) ?: return null
+        val json = extractInitialData(html) ?: return null
+        return parseMixPlaylist(json, anchorVideoId, playlistId, includeAnchor)
+    }
 
-        val request = Request.Builder()
-            .url("https://www.youtube.com/youtubei/v1/next?key=$key&prettyPrint=false")
-            .header("User-Agent", DESKTOP_USER_AGENT)
-            .header("Accept", "application/json")
-            .header("Content-Type", "application/json")
-            .post(payload.toRequestBody(JSON_MEDIA_TYPE))
-            .build()
-
-        val body = execute(request) ?: return null
+    /**
+     * Tách riêng phần parse để test được bằng JSON mẫu (không cần mạng).
+     *
+     * [json] là nguyên `ytInitialData` của trang watch. Danh sách kết hợp nằm ở
+     * `contents.twoColumnWatchNextResults.playlist.playlist`.
+     */
+    internal fun parseMixPlaylist(
+        json: String,
+        anchorVideoId: String,
+        playlistId: String,
+        includeAnchor: Boolean
+    ): MixPlaylist? {
         val root = try {
-            JSONObject(body)
+            JSONObject(json)
         } catch (_: Exception) {
             return null
         }
-        if (root.has("error")) return null
 
         val playlist = root.optJSONObject("contents")
             ?.optJSONObject("twoColumnWatchNextResults")
