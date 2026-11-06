@@ -349,7 +349,7 @@ object NewPipeDataSource {
         initial: List<VideoItem>
     ): List<VideoItem> {
         if (initial.size >= MIX_MIN_INITIAL_ITEMS) return initial
-        var page = info.nextPage ?: return initial
+        var page: Page? = info.nextPage
         var items = initial
         val knownIds = items.mapTo(mutableSetOf()) { it.id }
         var fetchedPages = 0
