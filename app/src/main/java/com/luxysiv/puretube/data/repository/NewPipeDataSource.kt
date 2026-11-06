@@ -327,7 +327,13 @@ object NewPipeDataSource {
     private class MixSession(
         val id: String,
         val url: String,
-        val info: PlaylistInfo
+        val title: String,
+        /** Có giá trị khi mix lấy bằng NewPipe; null khi lấy trực tiếp từ InnerTube. */
+        val info: PlaylistInfo?,
+        /** Video mốc để xin trang kế tiếp từ InnerTube (video cuối đã biết). */
+        var lastVideoId: String,
+        /** Id đã trả cho trình phát, tránh tải lại cùng một vòng mix. */
+        val seenIds: MutableSet<String>
     )
 
     private val mixLock = Any()
@@ -339,9 +345,9 @@ object NewPipeDataSource {
     private var requestedMixId: String? = null
 
     /**
-     * Trang đầu của mix đôi khi chỉ có đúng video hiện tại (YouTube A/B test hoặc
-     * khác vùng/phiên). Khi đó nếu còn trang kế tiếp, tải thêm vài trang ngay để
-     * danh sách kết hợp trong player không bị hiện đúng một dòng.
+     * Dự phòng khi InnerTube lỗi: trang đầu của NewPipe đôi khi chỉ có đúng video
+     * hiện tại. Khi đó nếu còn trang kế tiếp, tải thêm vài trang ngay để danh
+     * sách kết hợp trong player không bị hiện đúng một dòng.
      */
     private fun fillShortMix(
         info: PlaylistInfo,
@@ -379,14 +385,39 @@ object NewPipeDataSource {
     /**
      * Lấy "danh sách kết hợp" YouTube của một video.
      *
-     * YouTube tự sinh mix với id `RD<videoId>`; dùng URL watch kèm `list` để
-     * NewPipe chọn đúng [org.schabi.newpipe.extractor.services.youtube.extractors.YoutubeMixPlaylistExtractor].
-     * Trả về null khi extractor lỗi để UI quay về danh sách video liên quan.
+     * Ưu tiên gọi thẳng InnerTube `next` (cùng dữ liệu youtube.com dùng để vẽ
+     * playlist panel), vì NewPipe đôi khi chỉ trả về đúng video hiện tại.
+     * NewPipe Extractor chỉ còn là dự phòng khi InnerTube lỗi.
+     * Trả về null khi cả hai nguồn lỗi/trả về dưới 2 video, để UI quay về danh
+     * sách video liên quan thay vì hiện một "mix" một dòng.
      */
     fun mixPlaylistBlocking(videoId: String): MixPlaylist? {
         if (videoId.isBlank()) return null
         val mixId = "RD$videoId"
         synchronized(mixLock) { requestedMixId = mixId }
+
+        // InnerTube trả đúng trang đầu 25 video, giống youtube.com. NewPipe chỉ
+        // còn là dự phòng khi mạng/InnerTube lỗi.
+        val direct = runCatching {
+            YouTubeWebDataSource.mixPageBlocking(videoId, mixId, includeAnchor = true)
+        }.getOrNull()
+        if (direct != null && direct.videos.size > 1) {
+            val url = "https://www.youtube.com/watch?v=$videoId&list=$mixId"
+            synchronized(mixLock) {
+                // Người dùng đã đổi video trong lúc chờ mạng: bỏ kết quả cũ.
+                if (requestedMixId != mixId) return null
+                mixSession = MixSession(
+                    id = mixId,
+                    url = url,
+                    title = direct.title,
+                    info = null,
+                    lastVideoId = direct.videos.last().id,
+                    seenIds = direct.videos.mapTo(mutableSetOf()) { it.id }
+                )
+            }
+            return direct.copy(id = mixId)
+        }
+
         return try {
             ensureInit()
             val url = "https://www.youtube.com/watch?v=$videoId&list=$mixId"
@@ -400,13 +431,19 @@ object NewPipeDataSource {
                     .mapNotNull { it.toVideoItem() }
                     .distinctBy { it.id }
             )
-            if (videos.isEmpty()) return null
+            // Mix thật luôn có nhiều video; một dòng là dữ liệu lỗi, đừng hiện.
+            if (videos.size <= 1) return null
 
             synchronized(mixLock) {
-                // Một video khác đã được chọn trong lúc mạng đang trả kết quả:
-                // bỏ kết quả này, không thay phiên mix hiện tại.
                 if (requestedMixId != mixId) return null
-                mixSession = MixSession(mixId, url, info)
+                mixSession = MixSession(
+                    id = mixId,
+                    url = url,
+                    title = info.name.orEmpty(),
+                    info = info,
+                    lastVideoId = videos.last().id,
+                    seenIds = videos.mapTo(mutableSetOf()) { it.id }
+                )
             }
             MixPlaylist(
                 id = mixId,
@@ -429,6 +466,14 @@ object NewPipeDataSource {
     fun homeMixBlocking(videoId: String): MixPlaylist? {
         if (videoId.isBlank()) return null
         val mixId = "RD$videoId"
+
+        val direct = runCatching {
+            YouTubeWebDataSource.mixPageBlocking(videoId, mixId, includeAnchor = true)
+        }.getOrNull()
+        if (direct != null && direct.videos.size > 1) {
+            return direct.copy(id = mixId)
+        }
+
         return try {
             ensureInit()
             val url = "https://www.youtube.com/watch?v=$videoId&list=$mixId"
@@ -442,7 +487,7 @@ object NewPipeDataSource {
                     .mapNotNull { it.toVideoItem() }
                     .distinctBy { it.id }
             )
-            if (videos.isEmpty()) return null
+            if (videos.size <= 1) return null
             MixPlaylist(
                 id = mixId,
                 title = info.name.orEmpty(),
@@ -462,32 +507,63 @@ object NewPipeDataSource {
         val session = synchronized(mixLock) {
             mixSession?.takeIf { it.id == mixId }
         } ?: return null
+
+        val info = session.info
+        if (info == null) return moreInnerTubeMixBlocking(session)
+
         return try {
             ensureInit()
-            val page = session.info.nextPage
+            val page = info.nextPage
                 ?: return MixPlaylist(
                     id = session.id,
-                    title = session.info.name.orEmpty(),
+                    title = session.title.ifBlank { info.name.orEmpty() },
                     hasMore = false
                 )
             val result = PlaylistInfo.getMoreItems(ServiceList.YouTube, session.url, page)
-            session.info.nextPage = result.nextPage
+            info.nextPage = result.nextPage
             val videos = result.items
                 .orEmpty()
                 .filterIsInstance<StreamInfoItem>()
                 .mapNotNull { it.toVideoItem() }
-                .distinctBy { it.id }
+                .filter { session.seenIds.add(it.id) }
             synchronized(mixLock) {
                 if (mixSession?.id != mixId) return null
             }
             MixPlaylist(
                 id = session.id,
-                title = session.info.name.orEmpty(),
+                title = session.title.ifBlank { info.name.orEmpty() },
                 videos = videos,
                 hasMore = result.hasNextPage()
             )
         } catch (_: Exception) {
             null
+        }
+    }
+
+    /**
+     * Trang kế tiếp của mix InnerTube: xin YouTube sinh lại mix quanh video cuối
+     * đã biết, bỏ video mốc, rồi chỉ giữ những id chưa từng trả cho trình phát.
+     */
+    private fun moreInnerTubeMixBlocking(session: MixSession): MixPlaylist? {
+        val page = runCatching {
+            YouTubeWebDataSource.mixPageBlocking(
+                anchorVideoId = session.lastVideoId,
+                playlistId = session.id,
+                includeAnchor = false
+            )
+        }.getOrNull() ?: return null
+
+        return synchronized(mixLock) {
+            if (mixSession?.id != session.id) return null
+            val videos = page.videos.filter { session.seenIds.add(it.id) }
+            page.videos.lastOrNull()?.let { session.lastVideoId = it.id }
+            MixPlaylist(
+                id = session.id,
+                title = session.title.ifBlank { page.title },
+                videos = videos,
+                // Không còn video mới = mix đã quay vòng, dừng tải thêm.
+                hasMore = videos.isNotEmpty()
+            )
         }
     }
 

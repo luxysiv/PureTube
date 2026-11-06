@@ -1,5 +1,6 @@
 package com.luxysiv.puretube.data.repository
 
+import com.luxysiv.puretube.data.model.MixPlaylist
 import com.luxysiv.puretube.data.model.VideoItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -117,6 +118,128 @@ object YouTubeWebDataSource {
         apiKey = key
         clientVersion = version
         return true
+    }
+
+    // ------------------------------------------------------------------
+    // InnerTube (youtubei/v1/next) - Danh sách kết hợp
+    // ------------------------------------------------------------------
+
+    /**
+     * Lấy một trang "Danh sách kết hợp" trực tiếp từ InnerTube.
+     *
+     * YouTube trả 25 video quanh video mốc [anchorVideoId]:
+     *  - Trang đầu: mốc là chính video đang phát, [includeAnchor] = true.
+     *  - Trang sau: mốc là video cuối đã biết; YouTube đặt nó ở đầu trang nên
+     *    bỏ nó đi ([includeAnchor] = false) để lấy 24 video kế tiếp.
+     *
+     * Mix không trả continuation token, nên mỗi trang được sinh lại từ mốc.
+     */
+    internal fun mixPageBlocking(
+        anchorVideoId: String,
+        playlistId: String,
+        includeAnchor: Boolean
+    ): MixPlaylist? {
+        if (anchorVideoId.isBlank() || playlistId.isBlank()) return null
+        if (!ensureClientConfig()) return null
+        val key = apiKey ?: return null
+        val version = clientVersion ?: return null
+
+        val payload = JSONObject()
+            .put(
+                "context",
+                JSONObject().put(
+                    "client",
+                    JSONObject()
+                        .put("clientName", "WEB")
+                        .put("clientVersion", version)
+                        .put("hl", "vi")
+                        .put("gl", "VN")
+                )
+            )
+            .put("videoId", anchorVideoId)
+            .put("playlistId", playlistId)
+            .put("playlistIndex", 0)
+            .put("isAudioOnly", false)
+            .toString()
+
+        val request = Request.Builder()
+            .url("https://www.youtube.com/youtubei/v1/next?key=$key&prettyPrint=false")
+            .header("User-Agent", DESKTOP_USER_AGENT)
+            .header("Accept", "application/json")
+            .header("Content-Type", "application/json")
+            .post(payload.toRequestBody(JSON_MEDIA_TYPE))
+            .build()
+
+        val body = execute(request) ?: return null
+        val root = try {
+            JSONObject(body)
+        } catch (_: Exception) {
+            return null
+        }
+        if (root.has("error")) return null
+
+        val playlist = root.optJSONObject("contents")
+            ?.optJSONObject("twoColumnWatchNextResults")
+            ?.optJSONObject("playlist")
+            ?.optJSONObject("playlist")
+            ?: return null
+
+        val contents = playlist.optJSONArray("contents") ?: return null
+        val items = ArrayList<VideoItem>(contents.length())
+        for (i in 0 until contents.length()) {
+            val renderer = contents.optJSONObject(i)
+                ?.optJSONObject("playlistPanelVideoRenderer")
+                ?: continue
+            playlistPanelToVideoItem(renderer)?.let { items.add(it) }
+        }
+
+        val distinct = items.distinctBy { it.id }
+        val anchorIndex = distinct.indexOfFirst { it.id == anchorVideoId }
+        val videos = when {
+            includeAnchor -> distinct
+            anchorIndex >= 0 -> distinct.drop(anchorIndex + 1)
+            else -> distinct
+        }
+
+        return MixPlaylist(
+            id = playlist.optString("playlistId").ifBlank { playlistId },
+            title = playlist.optString("title"),
+            videos = videos,
+            // Mix luôn "vô hạn"; dừng thật sự khi một trang không còn video mới.
+            hasMore = videos.isNotEmpty()
+        )
+    }
+
+    /** Chuyển `playlistPanelVideoRenderer` (Danh sách kết hợp) sang [VideoItem]. */
+    private fun playlistPanelToVideoItem(renderer: JSONObject): VideoItem? {
+        val id = renderer.optString("videoId")
+        if (id.length != 11) return null
+        val title = runsText(renderer.optJSONObject("title"))
+            ?.takeIf { it.isNotBlank() }
+            ?: return null
+
+        val byline = renderer.optJSONObject("longBylineText")
+            ?: renderer.optJSONObject("shortBylineText")
+        val channelId = byline
+            ?.optJSONArray("runs")?.optJSONObject(0)
+            ?.optJSONObject("navigationEndpoint")
+            ?.optJSONObject("browseEndpoint")
+            ?.optString("browseId")
+            .orEmpty()
+        val thumbnailUrl = renderer.optJSONObject("thumbnail")
+            ?.let { bestThumbnailUrl(it) }
+            .orEmpty()
+
+        return VideoItem(
+            id = id,
+            title = title,
+            channelTitle = runsText(byline) ?: "YouTube",
+            channelId = channelId,
+            duration = runsText(renderer.optJSONObject("lengthText")) ?: "--:--",
+            viewCount = runsText(renderer.optJSONObject("shortViewCountText")) ?: "",
+            thumbnailUrl = thumbnailUrl.ifBlank { "https://i.ytimg.com/vi/$id/hqdefault.jpg" },
+            category = "YouTube"
+        )
     }
 
     // ------------------------------------------------------------------
