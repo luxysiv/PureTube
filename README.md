@@ -15,6 +15,7 @@ PureTube lấy dữ liệu công khai từ YouTube thông qua [NewPipe Extractor
 - Bảng cài đặt trong trình phát gồm chất lượng, tốc độ phát, phụ đề, hẹn giờ tắt và PiP.
 - Trang xem kiểu YouTube: mô tả đầy đủ lấy thật từ video, lượt xem/thích, avatar và số người đăng ký của kênh.
 - "Video tiếp theo" dùng thumbnail rộng, thông tin kênh bên dưới và công tắc tự động phát thật; trên tablet chuyển thành danh sách gọn ở cột phải.
+- "Danh sách kết hợp" mở ngay trong trình phát bằng nút playlist trên HUD, không còn chiếm thẻ trên trang xem.
 - Bình luận thật từ YouTube (kể cả bình luận ghim, tác giả, lượt thích, phản hồi), mở rộng "Xem N câu trả lời" và tải thêm theo trang, có nút thử lại khi lỗi mạng.
 - Tự bỏ qua đoạn tài trợ/quảng cáo trong video bằng dữ liệu cộng đồng SponsorBlock (sponsor, self-promo, tương tác...; hiện thông báo khi tua và có thể tắt trong Cài đặt).
 - **SponsorBlock nâng cao:** marker màu theo từng danh mục trên thanh tua, chế độ Tự động / Thủ công / Chỉ đánh dấu / Tắt cho từng danh mục, nút "Bỏ qua" và "Hoàn tác" trong 5 giây, tôn trọng thao tác tua lại, miễn trừ theo kênh, danh sách đoạn trong bảng cài đặt trình phát và API tự chọn (self-host).

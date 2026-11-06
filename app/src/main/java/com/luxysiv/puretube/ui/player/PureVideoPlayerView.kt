@@ -48,6 +48,7 @@ import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.Replay10
 import androidx.compose.material.icons.filled.Settings
@@ -112,7 +113,8 @@ import kotlinx.coroutines.flow.StateFlow
  * HUD được thiết kế theo trình phát YouTube:
  *  - lớp mờ gradient trên/dưới, nút play/pause lớn ở giữa;
  *  - thanh tiến trình đỏ, thời gian hiện tại/tổng và thời gian còn lại;
- *  - play/pause, tua 10 giây, video kế tiếp, phụ đề, cài đặt, toàn màn hình, PiP;
+ *  - play/pause, tua 10 giây, video kế tiếp, phụ đề, hàng đợi, cài đặt,
+ *    toàn màn hình, PiP; nút danh sách kết hợp nằm cạnh PiP khi có mix;
  *  - cài đặt chất lượng, tốc độ phát, phụ đề và hẹn giờ tắt;
  *  - khóa điều khiển khi xem toàn màn hình, tự ẩn HUD, chạm để hiện lại;
  *  - chạm đúp bên trái/phải để tua 10 giây, chạm đúp giữa để play/pause;
@@ -154,7 +156,11 @@ fun PureVideoPlayerView(
     /** Vuốt xuống trên vùng video: báo tổng quãng kéo để màn hình thu nhỏ dần. */
     onSwipeDown: (Float) -> Unit = {},
     /** Thả tay sau khi vuốt xuống: cha quyết định thu nhỏ hay bật lại. */
-    onSwipeDownEnd: () -> Unit = {}
+    onSwipeDownEnd: () -> Unit = {},
+    /** Có "Danh sách kết hợp" để mở từ HUD hay không. */
+    hasMix: Boolean = false,
+    /** Mở danh sách kết hợp ngay trong trình phát (không cần thẻ trên trang xem). */
+    onOpenMix: () -> Unit = {}
 ) {
     val video = playerState.currentVideo
     val position by positionFlow.collectAsStateWithLifecycle()
@@ -489,6 +495,25 @@ fun PureVideoPlayerView(
                                 fontSize = 11.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    if (hasMix) {
+                        IconButton(
+                            onClick = {
+                                touchControls()
+                                onOpenMix()
+                            },
+                            modifier = Modifier
+                                .size(44.dp)
+                                .testTag("player_mix_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.PlaylistPlay,
+                                contentDescription = "Danh sách kết hợp",
+                                tint = Color.White,
+                                modifier = Modifier.size(24.dp)
                             )
                         }
                     }

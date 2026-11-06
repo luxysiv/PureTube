@@ -127,8 +127,8 @@ import kotlin.math.abs
  *    trên đi và lộ thẻ dưới; chạm vào thẻ sẽ mở bottom sheet phủ lên toàn bộ
  *    giao diện (giống YouTube), không mở rộng tại chỗ;
  *  - "Video tiếp theo" với thẻ thumbnail rộng + nút tự động phát;
- *  - "Danh sách kết hợp" nổi lên từ đáy màn hình khi chạm vào thẻ; phía dưới
- *    vẫn là các video gợi ý kế tiếp;
+ *  - "Danh sách kết hợp" mở ngay trong trình phát bằng nút playlist trên HUD
+ *    (nổi lên từ đáy màn hình); trang xem phía dưới chỉ còn video gợi ý;
  *  - bình luận thật lấy từ NewPipe Extractor, có phản hồi mở rộng được.
  *
  * Tablet dùng hai cột giống YouTube: nội dung chính bên trái, video tiếp theo
@@ -207,7 +207,8 @@ fun PlayerDetailSheet(
     var expandedCard by remember(video.id) { mutableStateOf<MetaCard?>(null) }
     var showSleepTimerDialog by remember { mutableStateOf(false) }
     // "Danh sách kết hợp" nổi lên từ đáy màn hình như playlist panel của
-    // YouTube; đóng/mở độc lập với video đang phát.
+    // YouTube, mở từ nút playlist trên HUD trình phát; đóng/mở độc lập với
+    // video đang phát.
     var showMixSheet by remember(mixPlaylist != null) { mutableStateOf(false) }
     // Hàng đợi người dùng (nút QueueMusic trên HUD).
     var showQueueSheet by remember { mutableStateOf(false) }
@@ -351,6 +352,8 @@ fun PlayerDetailSheet(
             onSetSleepTimer = onSetSleepTimer,
             onToggleFullscreen = onToggleFullscreen,
             onOpenQueue = { showQueueSheet = true },
+            hasMix = mixPlaylist != null && mixQueue.isNotEmpty(),
+            onOpenMix = { showMixSheet = true },
             onSkipSponsor = onSkipSponsor,
             onUnskipSponsor = onUnskipSponsor,
             onToggleSponsorWhitelist = onToggleSponsorWhitelist,
@@ -545,11 +548,7 @@ fun PlayerDetailSheet(
                         )
                     ) {
                         upNextSection(
-                            video = video,
-                            mixPlaylist = mixPlaylist,
-                            mixQueue = mixQueue,
                             related = related,
-                            onOpenMixSheet = { showMixSheet = true },
                             isAutoNextEnabled = playerState.isAutoNextEnabled,
                             favoriteIds = favoriteIds,
                             watchLaterIds = watchLaterIds,
@@ -635,11 +634,7 @@ fun PlayerDetailSheet(
 
                     if (!playerState.hideRelated && (mixQueue.isNotEmpty() || related.isNotEmpty())) {
                         upNextSection(
-                            video = video,
-                            mixPlaylist = mixPlaylist,
-                            mixQueue = mixQueue,
                             related = related,
-                            onOpenMixSheet = { showMixSheet = true },
                             isAutoNextEnabled = playerState.isAutoNextEnabled,
                             favoriteIds = favoriteIds,
                             watchLaterIds = watchLaterIds,
@@ -1772,23 +1767,19 @@ private fun MixQueueSheet(
 }
 
 /* ------------------------------------------------------------------------- */
-/* Video tiếp theo • Danh sách kết hợp                                        */
+/* Video tiếp theo                                                            */
 /* ------------------------------------------------------------------------- */
 
 /**
  * Toàn bộ phần "Video tiếp theo" dùng chung cho cả bố cục điện thoại và
  * tablet.
  *
- * Giống YouTube: "Danh sách kết hợp" chỉ hiện một thẻ; chạm vào thẻ sẽ mở
- * bottom sheet danh sách phát nổi lên từ đáy màn hình. Phía dưới luôn là các
- * video gợi ý kế tiếp như bản cũ.
+ * Giống YouTube: phía trên là công tắc tự động phát, phía dưới là các video
+ * gợi ý kế tiếp. "Danh sách kết hợp" không còn là thẻ ở đây mà được mở từ
+ * nút playlist trên HUD trình phát.
  */
 private fun LazyListScope.upNextSection(
-    video: VideoItem,
-    mixPlaylist: MixPlaylist?,
-    mixQueue: List<VideoItem>,
     related: List<VideoItem>,
-    onOpenMixSheet: () -> Unit,
     isAutoNextEnabled: Boolean,
     favoriteIds: Set<String>,
     watchLaterIds: Set<String>,
@@ -1814,26 +1805,9 @@ private fun LazyListScope.upNextSection(
         }
     }
 
-    if (mixPlaylist != null && mixQueue.isNotEmpty()) {
-        item(key = "mix_header") {
-            MixHeaderCard(
-                video = video,
-                mix = mixPlaylist,
-                queue = mixQueue,
-                onClick = onOpenMixSheet,
-                modifier = Modifier.padding(
-                    start = 16.dp,
-                    end = 16.dp,
-                    bottom = 8.dp
-                )
-            )
-        }
-    }
-
     if (related.isNotEmpty()) {
         item(key = "related_header") {
             RelatedVideosHeader(
-                showDivider = mixQueue.isNotEmpty(),
                 modifier = Modifier.padding(horizontal = 16.dp)
             )
         }
@@ -1899,87 +1873,6 @@ private fun UpNextHeader(
                 uncheckedBorderColor = colorScheme.outline
             )
         )
-    }
-}
-
-/**
- * Tiêu đề mix kiểu YouTube: bìa ghép từ thumbnail, tên "Danh sách kết hợp – …"
- * và dòng phụ đề do YouTube tạo. Tên thô từ NewPipe có thể là "Mix - …" nên
- * được chuẩn hoá sang tiếng Việt giống ứng dụng YouTube.
- *
- * Cả thẻ là một nút: chạm để mở bottom sheet danh sách phát nổi lên từ đáy
- * màn hình, đúng kiểu playlist panel của YouTube.
- */
-@Composable
-private fun MixHeaderCard(
-    video: VideoItem,
-    mix: MixPlaylist,
-    queue: List<VideoItem>,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val colorScheme = MaterialTheme.colorScheme
-    val cardColor = if (isSystemInDarkTheme()) {
-        colorScheme.surfaceContainerHigh
-    } else {
-        colorScheme.surfaceContainer
-    }
-    val currentIndex = queue.indexOfFirst { it.id == video.id }
-    val subtitle = if (currentIndex >= 0) {
-        "Đang phát ${currentIndex + 1}/${queue.size}"
-    } else {
-        "${queue.size} video • YouTube tạo cho riêng bạn"
-    }
-
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        color = cardColor,
-        shape = RoundedCornerShape(12.dp),
-        onClick = onClick
-    ) {
-        Row(
-            modifier = Modifier.padding(10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            MixCover(
-                videos = queue.ifEmpty { listOf(video) }.take(4),
-                modifier = Modifier
-                    .width(112.dp)
-                    .aspectRatio(16f / 9f)
-            )
-
-            Spacer(modifier = Modifier.width(12.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = mixDisplayTitle(mix.title, video.title),
-                    color = colorScheme.onSurface,
-                    fontSize = 14.sp,
-                    lineHeight = 19.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = subtitle,
-                    color = colorScheme.onSurfaceVariant,
-                    fontSize = 12.sp,
-                    lineHeight = 16.sp,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            Spacer(modifier = Modifier.width(4.dp))
-
-            Icon(
-                imageVector = Icons.Filled.KeyboardArrowDown,
-                contentDescription = "Mở danh sách kết hợp",
-                tint = colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(24.dp)
-            )
-        }
     }
 }
 
@@ -2114,17 +2007,10 @@ private fun MixQueueRow(
 
 @Composable
 private fun RelatedVideosHeader(
-    showDivider: Boolean,
     modifier: Modifier = Modifier
 ) {
     val colorScheme = MaterialTheme.colorScheme
     Column(modifier = modifier.fillMaxWidth()) {
-        if (showDivider) {
-            Spacer(modifier = Modifier.height(8.dp))
-            HorizontalDivider(
-                color = colorScheme.outlineVariant.copy(alpha = 0.5f)
-            )
-        }
         Text(
             text = "Video liên quan",
             color = colorScheme.onSurface,

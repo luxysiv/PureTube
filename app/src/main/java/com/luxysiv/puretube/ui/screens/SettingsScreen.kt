@@ -555,7 +555,7 @@ fun SettingsScreen(
             SettingToggleItem(
                 icon = Icons.Default.Block,
                 title = "Ẩn video liên quan",
-                description = "Ẩn danh sách kết hợp và video gợi ý dưới trang xem",
+                description = "Ẩn video gợi ý dưới trang xem (mix vẫn mở được từ trình phát)",
                 checked = hideRelated,
                 onCheckedChange = { onSetHideRelated(it) },
                 testTag = "setting_hide_related_switch"
