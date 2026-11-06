@@ -43,6 +43,7 @@ PureTube lấy dữ liệu công khai từ YouTube thông qua [NewPipe Extractor
 ## Giao diện kiểu YouTube
 
 - Toàn bộ giao diện được thiết kế lại theo bố cục ứng dụng YouTube: thanh logo và hành động trên cùng, dải chip danh mục, feed thumbnail tràn viền, thẻ video kèm avatar kênh, mini player phẳng với vạch tiến độ đỏ.
+- Chip danh mục Trang chủ chỉ gồm những tab có feed công khai thật từ YouTube: **Tất cả · Âm nhạc · Trò chơi · Tin tức · Học tập**. Các danh mục không có feed công khai (Công nghệ, Lofi, Podcast) đã được bỏ thay vì giả lập bằng tìm kiếm; không còn danh sách video hard-code khi ngoại tuyến.
 - Bảng màu cố định giống YouTube — nền trắng/đen, chữ đen/trắng, điểm nhấn đỏ `#FF0000`, liên kết xanh (`#065FD4` ở nền sáng, `#3EA6FF` ở nền tối). Không dùng Material You động để giao diện luôn đồng nhất.
 - Tự theo chế độ Sáng/Tối của hệ thống, không có công tắc giao diện riêng.
 - Thanh điều hướng dưới gồm **Trang chủ · Đăng ký · Bạn**; tab Đăng ký dùng video đã lưu làm nguồn feed.

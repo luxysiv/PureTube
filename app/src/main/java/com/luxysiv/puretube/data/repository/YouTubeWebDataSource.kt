@@ -14,6 +14,22 @@ import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 
 /**
+ * Feed danh mục công khai của YouTube, lấy bằng InnerTube `browse`
+ * — không dùng tìm kiếm và không cần API key.
+ */
+sealed interface YouTubeBrowseFeed {
+
+    /** Bảng xếp hạng của YouTube Music (khu vực Việt Nam). */
+    data object MusicCharts : YouTubeBrowseFeed
+
+    /** Một trang đích/browse id công khai của YouTube. */
+    data class Browse(
+        val browseId: String,
+        val params: String? = null
+    ) : YouTubeBrowseFeed
+}
+
+/**
  * Nguồn dữ liệu YouTube TRỰC TUYẾN, không cần API key.
  *
  * Trình tự:
@@ -46,6 +62,17 @@ object YouTubeWebDataSource {
     @Volatile
     private var clientVersion: String? = null
 
+    // Client riêng của YouTube Music (WEB_REMIX) cho bảng xếp hạng nhạc
+    @Volatile
+    private var musicApiKey: String? = null
+
+    @Volatile
+    private var musicClientVersion: String? = null
+
+    // Trang chủ tải nhiều feed song song: chỉ request cấu hình client một lần.
+    private val configLock = Any()
+    private val musicConfigLock = Any()
+
     // ------------------------------------------------------------------
     // API công khai
     // ------------------------------------------------------------------
@@ -61,6 +88,20 @@ object YouTubeWebDataSource {
 
             val fromPage = runCatching { scrapeSearchPage(trimmed) }.getOrDefault(emptyList())
             fromPage.take(limit)
+        }
+
+    /**
+     * Tải một feed danh mục bằng InnerTube `browse` (không dùng tìm kiếm).
+     *
+     * Trả về `null` khi không kết nối được hoặc YouTube trả lỗi; trả về danh
+     * sách rỗng khi request thành công nhưng feed không có video.
+     */
+    suspend fun categoryVideos(feed: YouTubeBrowseFeed): List<VideoItem>? =
+        withContext(Dispatchers.IO) {
+            when (feed) {
+                YouTubeBrowseFeed.MusicCharts -> musicChartVideos()
+                is YouTubeBrowseFeed.Browse -> browseVideos(feed.browseId, feed.params)
+            }
         }
 
     // ------------------------------------------------------------------
@@ -105,19 +146,254 @@ object YouTubeWebDataSource {
         return collectVideos(root)
     }
 
+    // ------------------------------------------------------------------
+    // Feed danh mục (InnerTube browse)
+    // ------------------------------------------------------------------
+
+    private fun browseVideos(browseId: String, params: String?): List<VideoItem>? {
+        if (browseId.isBlank()) return null
+        if (!ensureClientConfig()) return null
+        val key = apiKey ?: return null
+        val version = clientVersion ?: return null
+
+        val root = browseWithClient(
+            browseId = browseId,
+            params = params,
+            key = key,
+            clientName = "WEB",
+            clientVersion = version,
+            clientHeaderId = "1"
+        ) ?: return null
+        return parseBrowseVideos(root)
+    }
+
+    /**
+     * Bảng xếp hạng nhạc: đọc hub `FEmusic_charts`, lấy playlist chart đầu tiên
+     * (Trending của khu vực) rồi tải danh sách bài hát trong playlist đó.
+     */
+    private fun musicChartVideos(): List<VideoItem>? {
+        if (!ensureMusicClientConfig()) return null
+        val key = musicApiKey ?: return null
+        val version = musicClientVersion ?: return null
+
+        val charts = browseWithClient(
+            browseId = "FEmusic_charts",
+            params = null,
+            key = key,
+            clientName = "WEB_REMIX",
+            clientVersion = version,
+            clientHeaderId = "67"
+        ) ?: return null
+
+        val playlistId = findFirstChartPlaylistId(charts) ?: return emptyList()
+        val playlist = browseWithClient(
+            browseId = playlistId,
+            params = null,
+            key = key,
+            clientName = "WEB_REMIX",
+            clientVersion = version,
+            clientHeaderId = "67"
+        ) ?: return null
+        return parseMusicChart(playlist)
+    }
+
+    private fun browseWithClient(
+        browseId: String,
+        params: String?,
+        key: String,
+        clientName: String,
+        clientVersion: String,
+        clientHeaderId: String
+    ): JSONObject? {
+        val payload = JSONObject()
+            .put(
+                "context",
+                JSONObject().put(
+                    "client",
+                    JSONObject()
+                        .put("clientName", clientName)
+                        .put("clientVersion", clientVersion)
+                        .put("hl", "vi")
+                        .put("gl", "VN")
+                )
+            )
+            .put("browseId", browseId)
+        if (!params.isNullOrBlank()) payload.put("params", params)
+
+        val body = postInnerTube(
+            path = "/youtubei/v1/browse",
+            key = key,
+            payload = payload,
+            clientHeaderId = clientHeaderId,
+            clientVersion = clientVersion
+        ) ?: return null
+
+        val root = try {
+            JSONObject(body)
+        } catch (_: Exception) {
+            return null
+        }
+        if (root.has("error")) return null
+        return root
+    }
+
+    private fun postInnerTube(
+        path: String,
+        key: String,
+        payload: JSONObject,
+        clientHeaderId: String,
+        clientVersion: String
+    ): String? {
+        val request = Request.Builder()
+            .url("https://www.youtube.com$path?key=$key&prettyPrint=false")
+            .header("User-Agent", DESKTOP_USER_AGENT)
+            .header("Accept", "application/json")
+            .header("Accept-Language", "vi-VN,vi;q=0.9,en;q=0.8")
+            .header("Content-Type", "application/json")
+            .header("Cookie", "SOCS=CAI; CONSENT=YES+1")
+            .header("X-Youtube-Client-Name", clientHeaderId)
+            .header("X-Youtube-Client-Version", clientVersion)
+            .post(payload.toString().toRequestBody(JSON_MEDIA_TYPE))
+            .build()
+        return execute(request)
+    }
+
+    /** Playlist chart đầu tiên trong hub charts (browseId dạng `VL...`). */
+    private fun findFirstChartPlaylistId(root: JSONObject): String? {
+        var found: String? = null
+
+        fun scan(node: Any?) {
+            if (found != null) return
+            when (node) {
+                is JSONObject -> {
+                    val item = node.optJSONObject("musicTwoRowItemRenderer")
+                    if (item != null) {
+                        val title = runsText(item.optJSONObject("title")).orEmpty()
+                        val browseId = item.optJSONObject("navigationEndpoint")
+                            ?.optJSONObject("browseEndpoint")
+                            ?.optString("browseId")
+                            .orEmpty()
+                        if (title.isNotBlank() && browseId.startsWith("VL")) {
+                            found = browseId
+                            return
+                        }
+                    }
+                    val keys = node.keys()
+                    while (keys.hasNext()) scan(node.opt(keys.next()))
+                }
+                is JSONArray -> for (i in 0 until node.length()) scan(node.opt(i))
+            }
+        }
+
+        scan(root)
+        return found
+    }
+
+    /** Tách riêng để test được bằng JSON mẫu (không cần mạng). */
+    internal fun parseBrowseVideos(root: JSONObject): List<VideoItem> = collectVideos(root)
+
+    /** Parse danh sách bài hát của một playlist chart YouTube Music. */
+    internal fun parseMusicChart(root: JSONObject): List<VideoItem> {
+        val out = ArrayList<VideoItem>()
+
+        fun scan(node: Any?) {
+            when (node) {
+                is JSONObject -> {
+                    node.optJSONObject("musicResponsiveListItemRenderer")
+                        ?.let { toMusicVideoItem(it) }
+                        ?.let(out::add)
+                    val keys = node.keys()
+                    while (keys.hasNext()) scan(node.opt(keys.next()))
+                }
+                is JSONArray -> for (i in 0 until node.length()) scan(node.opt(i))
+            }
+        }
+
+        scan(root)
+        return out.distinctBy { it.id }
+    }
+
+    private fun toMusicVideoItem(renderer: JSONObject): VideoItem? {
+        val watchEndpoint = renderer.optJSONObject("overlay")
+            ?.optJSONObject("musicItemThumbnailOverlayRenderer")
+            ?.optJSONObject("content")
+            ?.optJSONObject("musicPlayButtonRenderer")
+            ?.optJSONObject("playNavigationEndpoint")
+            ?.optJSONObject("watchEndpoint")
+        val id = watchEndpoint?.optString("videoId").orEmpty()
+        if (id.length != 11) return null
+
+        val title = flexColumnText(renderer, 0) ?: return null
+        val channel = flexColumnText(renderer, 1) ?: "YouTube"
+        val duration = renderer.optJSONArray("fixedColumns")
+            ?.optJSONObject(0)
+            ?.optJSONObject("musicResponsiveListItemFixedColumnRenderer")
+            ?.let { runsText(it.optJSONObject("text")) }
+            ?.takeIf { it.isNotBlank() }
+            ?: "--:--"
+        val thumbnailUrl = renderer.optJSONObject("thumbnail")
+            ?.optJSONObject("musicThumbnailRenderer")
+            ?.optJSONObject("thumbnail")
+            ?.let { bestThumbnailUrl(it) }
+            .orEmpty()
+
+        return VideoItem(
+            id = id,
+            title = title,
+            channelTitle = channel,
+            duration = duration,
+            thumbnailUrl = thumbnailUrl.ifBlank {
+                "https://i.ytimg.com/vi/$id/hqdefault.jpg"
+            },
+            category = "Âm nhạc"
+        )
+    }
+
+    private fun flexColumnText(renderer: JSONObject, index: Int): String? =
+        renderer.optJSONArray("flexColumns")
+            ?.optJSONObject(index)
+            ?.optJSONObject("musicResponsiveListItemFlexColumnRenderer")
+            ?.let { runsText(it.optJSONObject("text")) }
+            ?.takeIf { it.isNotBlank() }
+
     /** Lấy API key + client version từ trang youtube.com (chỉ cần làm 1 lần). */
     private fun ensureClientConfig(): Boolean {
         apiKey?.let { key ->
             if (!clientVersion.isNullOrBlank() && key.isNotBlank()) return true
         }
-        val html = httpGet("https://www.youtube.com/") ?: return false
-        val key = Regex("\"INNERTUBE_API_KEY\":\"([^\"]+)\"").find(html)?.groupValues?.get(1)
-        val version = Regex("\"INNERTUBE_CLIENT_VERSION\":\"([^\"]+)\"")
-            .find(html)?.groupValues?.get(1)
-        if (key.isNullOrBlank() || version.isNullOrBlank()) return false
-        apiKey = key
-        clientVersion = version
-        return true
+        synchronized(configLock) {
+            apiKey?.let { key ->
+                if (!clientVersion.isNullOrBlank() && key.isNotBlank()) return true
+            }
+            val html = httpGet("https://www.youtube.com/") ?: return false
+            val key = Regex("\"INNERTUBE_API_KEY\":\"([^\"]+)\"").find(html)?.groupValues?.get(1)
+            val version = Regex("\"INNERTUBE_CLIENT_VERSION\":\"([^\"]+)\"")
+                .find(html)?.groupValues?.get(1)
+            if (key.isNullOrBlank() || version.isNullOrBlank()) return false
+            apiKey = key
+            clientVersion = version
+            return true
+        }
+    }
+
+    /** Lấy API key + client version của YouTube Music (chỉ cần làm 1 lần). */
+    private fun ensureMusicClientConfig(): Boolean {
+        musicApiKey?.let { key ->
+            if (!musicClientVersion.isNullOrBlank() && key.isNotBlank()) return true
+        }
+        synchronized(musicConfigLock) {
+            musicApiKey?.let { key ->
+                if (!musicClientVersion.isNullOrBlank() && key.isNotBlank()) return true
+            }
+            val html = httpGet("https://music.youtube.com/") ?: return false
+            val key = Regex("\"INNERTUBE_API_KEY\":\"([^\"]+)\"").find(html)?.groupValues?.get(1)
+            val version = Regex("\"INNERTUBE_CLIENT_VERSION\":\"([^\"]+)\"")
+                .find(html)?.groupValues?.get(1)
+            if (key.isNullOrBlank() || version.isNullOrBlank()) return false
+            musicApiKey = key
+            musicClientVersion = version
+            return true
+        }
     }
 
     // ------------------------------------------------------------------
@@ -287,8 +563,10 @@ object YouTubeWebDataSource {
     // ------------------------------------------------------------------
 
     /**
-     * Duyệt đệ quy toàn bộ JSON và gom mọi videoRenderer / videoWithContextRenderer.
-     * Bọc rộng như vậy để không vỡ khi YouTube đổi cấu trúc cây (mobile, shorts, shelf...).
+     * Duyệt đệ quy toàn bộ JSON và gom mọi renderer chứa video: `videoRenderer`,
+     * `videoWithContextRenderer`, `gridVideoRenderer` (Trò chơi) và
+     * `playlistVideoRenderer`. Bọc rộng như vậy để không vỡ khi YouTube đổi
+     * cấu trúc cây (mobile, shorts, shelf...).
      */
     private fun collectVideos(root: Any?): List<VideoItem> {
         val out = ArrayList<VideoItem>()
@@ -301,6 +579,8 @@ object YouTubeWebDataSource {
             is JSONObject -> {
                 val renderer = node.optJSONObject("videoRenderer")
                     ?: node.optJSONObject("videoWithContextRenderer")
+                    ?: node.optJSONObject("gridVideoRenderer")
+                    ?: node.optJSONObject("playlistVideoRenderer")
                 if (renderer != null) {
                     toVideoItem(renderer)?.let { out.add(it) }
                 }
@@ -349,7 +629,7 @@ object YouTubeWebDataSource {
             channelTitle = runsText(ownerObject) ?: "YouTube",
             channelId = channelId,
             description = runsText(renderer.optJSONObject("descriptionSnippet")) ?: "",
-            duration = renderer.optJSONObject("lengthText")?.optString("simpleText") ?: "--:--",
+            duration = rendererDuration(renderer),
             viewCount = renderer.optJSONObject("viewCountText")?.optString("simpleText")
                 ?: renderer.optJSONObject("shortViewCountText")?.optString("simpleText")
                 ?: "",
@@ -358,6 +638,27 @@ object YouTubeWebDataSource {
             category = "YouTube",
             channelAvatarUrl = channelAvatarUrl
         )
+    }
+
+    /**
+     * `gridVideoRenderer` không có `lengthText`; thời lượng nằm trong
+     * `thumbnailOverlays[].thumbnailOverlayTimeStatusRenderer.text`.
+     */
+    private fun rendererDuration(renderer: JSONObject): String {
+        runsText(renderer.optJSONObject("lengthText"))
+            ?.takeIf { it.isNotBlank() }
+            ?.let { return it }
+
+        val overlays = renderer.optJSONArray("thumbnailOverlays")
+        if (overlays != null) {
+            for (i in 0 until overlays.length()) {
+                val text = overlays.optJSONObject(i)
+                    ?.optJSONObject("thumbnailOverlayTimeStatusRenderer")
+                    ?.optJSONObject("text")
+                runsText(text)?.takeIf { it.isNotBlank() }?.let { return it }
+            }
+        }
+        return "--:--"
     }
 
     /** Chọn ảnh đại diện lớn nhất trong object `thumbnail` của YouTube. */

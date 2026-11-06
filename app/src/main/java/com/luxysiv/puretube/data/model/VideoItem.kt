@@ -29,13 +29,18 @@ fun parseDurationSeconds(duration: String): Int {
     }
 }
 
-enum class VideoCategory(val displayName: String, val query: String) {
-    ALL("Tất cả", "trending"),
-    MUSIC("Âm nhạc", "vietnamese music lofi pop"),
-    GAMING("Trò chơi", "gaming highlights"),
-    NEWS("Tin tức", "tin tức nóng mới nhất"),
-    TECH("Công nghệ", "cong nghe review gadgets"),
-    LEARNING("Học tập", "kien thuc khoa hoc lap trinh"),
-    LOFI("Lofi & Chill", "lofi chill hip hop study music"),
-    PODCAST("Podcast", "podcast hay viet nam")
+/**
+ * Các tab Trang chủ có feed công khai từ YouTube.
+ *
+ * Chỉ giữ những danh mục có endpoint `browse` thật (xem
+ * `YouTubeDataRepository.CATEGORY_FEEDS`). Các danh mục từng phải giả lập
+ * bằng tìm kiếm — Công nghệ, Lofi, Podcast — đã được bỏ vì YouTube không
+ * cung cấp feed công khai tương ứng.
+ */
+enum class VideoCategory(val displayName: String) {
+    ALL("Tất cả"),
+    MUSIC("Âm nhạc"),
+    GAMING("Trò chơi"),
+    NEWS("Tin tức"),
+    LEARNING("Học tập")
 }

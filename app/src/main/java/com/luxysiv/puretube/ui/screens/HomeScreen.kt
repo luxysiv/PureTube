@@ -280,7 +280,7 @@ fun HomeScreen(
                             key = "empty_feed",
                             span = { GridItemSpan(maxLineSpan) }
                         ) {
-                            EmptyFeed(onRetry = onRefresh)
+                            EmptyFeed(isOnline = isOnline, onRetry = onRefresh)
                         }
                     }
 
@@ -559,7 +559,7 @@ private fun SkeletonCard() {
 }
 
 @Composable
-private fun EmptyFeed(onRetry: () -> Unit) {
+private fun EmptyFeed(isOnline: Boolean, onRetry: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Column(
         modifier = Modifier
@@ -575,13 +575,17 @@ private fun EmptyFeed(onRetry: () -> Unit) {
         )
         Spacer(modifier = Modifier.height(16.dp))
         Text(
-            text = "Không thể tải video",
+            text = if (isOnline) "Chưa có video" else "Không thể tải video",
             color = colors.onSurface,
             style = MaterialTheme.typography.titleMedium
         )
         Spacer(modifier = Modifier.height(6.dp))
         Text(
-            text = "Kiểm tra kết nối mạng rồi thử lại.",
+            text = if (isOnline) {
+                "YouTube chưa trả về video cho danh mục này. Kéo xuống để làm mới."
+            } else {
+                "Kiểm tra kết nối mạng rồi thử lại."
+            },
             color = colors.onSurfaceVariant,
             style = MaterialTheme.typography.bodyMedium,
             textAlign = TextAlign.Center

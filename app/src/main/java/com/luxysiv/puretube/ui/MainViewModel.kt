@@ -88,7 +88,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _isLoadingFeed = MutableStateFlow(false)
     val isLoadingFeed: StateFlow<Boolean> = _isLoadingFeed.asStateFlow()
 
-    /** true = feed lấy từ YouTube online; false = đang dùng danh sách dự phòng (ngoại tuyến). */
+    /** true = feed lấy được từ YouTube; false = ngoại tuyến/lỗi mạng (feed rỗng). */
     private val _isFeedOnline = MutableStateFlow(true)
     val isFeedOnline: StateFlow<Boolean> = _isFeedOnline.asStateFlow()
 
@@ -444,7 +444,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val result = runCatching {
                 YouTubeDataRepository.loadTrendingVideos(category, forceRefresh)
             }.getOrElse {
-                FeedResult(YouTubeDataRepository.CURATED_VIDEOS, isOnline = false)
+                FeedResult(emptyList(), isOnline = false)
             }
 
             if (requestId != feedRequestId) return@launch
