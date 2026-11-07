@@ -37,7 +37,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Autorenew
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Forward10
 import androidx.compose.material.icons.filled.Fullscreen
@@ -60,8 +59,6 @@ import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -185,7 +182,6 @@ fun PureVideoPlayerView(
     var controlsVisible by remember { mutableStateOf(true) }
     var interactionTick by remember { mutableStateOf(0) }
     var settingsOpen by remember { mutableStateOf(false) }
-    var autoPlayMenuOpen by remember { mutableStateOf(false) }
     var isLocked by remember { mutableStateOf(false) }
 
     // Kéo thanh tua: giữ vị trí đang kéo để thanh không bị ticker giật lại.
@@ -244,16 +240,10 @@ fun PureVideoPlayerView(
         controlsVisible,
         playerState.isPlaying,
         settingsOpen,
-        autoPlayMenuOpen,
         isLocked,
         interactionTick
     ) {
-        if (controlsVisible &&
-            playerState.isPlaying &&
-            !settingsOpen &&
-            !autoPlayMenuOpen &&
-            !isLocked
-        ) {
+        if (controlsVisible && playerState.isPlaying && !settingsOpen && !isLocked) {
             delay(3500)
             controlsVisible = false
         }
@@ -523,73 +513,26 @@ fun PureVideoPlayerView(
                     }
 
                     // Tự động phát nằm ngay trong trình phát (thay chỗ nút
-                    // danh sách kết hợp cũ). Chạm để chọn: tắt, phát bài kế
-                    // tiếp hoặc chỉ lặp lại 1 bài.
-                    Box {
-                        PlayerIconButton(
-                            icon = if (autoPlayMode == AutoPlayMode.ONE) {
-                                Icons.Default.RepeatOne
-                            } else {
-                                Icons.Default.Autorenew
-                            },
-                            contentDescription = "Tự động phát: ${autoPlayMode.label()}",
-                            tint = if (autoPlayMode == AutoPlayMode.OFF) {
-                                Color.White.copy(alpha = 0.62f)
-                            } else {
-                                YouTubeRed
-                            },
-                            testTag = "player_autoplay_btn",
-                            onClick = {
-                                touchControls()
-                                autoPlayMenuOpen = true
-                            }
-                        )
-
-                        DropdownMenu(
-                            expanded = autoPlayMenuOpen,
-                            onDismissRequest = { autoPlayMenuOpen = false },
-                            containerColor = Color(0xFF212121)
-                        ) {
-                            AutoPlayMode.entries.forEach { mode ->
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            text = mode.label(),
-                                            color = Color.White,
-                                            fontSize = 14.sp
-                                        )
-                                    },
-                                    leadingIcon = {
-                                        Icon(
-                                            imageVector = mode.icon(),
-                                            contentDescription = null,
-                                            tint = if (mode == autoPlayMode) {
-                                                YouTubeRed
-                                            } else {
-                                                Color.White.copy(alpha = 0.7f)
-                                            }
-                                        )
-                                    },
-                                    trailingIcon = if (mode == autoPlayMode) {
-                                        {
-                                            Icon(
-                                                imageVector = Icons.Default.Check,
-                                                contentDescription = null,
-                                                tint = YouTubeRed
-                                            )
-                                        }
-                                    } else {
-                                        null
-                                    },
-                                    onClick = {
-                                        autoPlayMenuOpen = false
-                                        touchControls()
-                                        onSetAutoPlayMode(mode)
-                                    }
-                                )
-                            }
+                    // danh sách kết hợp cũ). Chạm để xoay vòng: tắt → phát bài
+                    // kế tiếp → chỉ lặp 1 bài → tắt.
+                    PlayerIconButton(
+                        icon = if (autoPlayMode == AutoPlayMode.ONE) {
+                            Icons.Default.RepeatOne
+                        } else {
+                            Icons.Default.Autorenew
+                        },
+                        contentDescription = "Tự động phát: ${autoPlayMode.label()}",
+                        tint = if (autoPlayMode == AutoPlayMode.OFF) {
+                            Color.White.copy(alpha = 0.62f)
+                        } else {
+                            YouTubeRed
+                        },
+                        testTag = "player_autoplay_btn",
+                        onClick = {
+                            touchControls()
+                            onSetAutoPlayMode(autoPlayMode.next())
                         }
-                    }
+                    )
 
                     PlayerIconButton(
                         icon = Icons.Default.PictureInPictureAlt,
@@ -1599,12 +1542,6 @@ private fun AutoPlayMode.label(): String = when (this) {
     AutoPlayMode.OFF -> "Không tự động phát"
     AutoPlayMode.NEXT -> "Tự động phát bài kế tiếp"
     AutoPlayMode.ONE -> "Chỉ 1 bài"
-}
-
-private fun AutoPlayMode.icon(): ImageVector = when (this) {
-    AutoPlayMode.OFF -> Icons.Default.Autorenew
-    AutoPlayMode.NEXT -> Icons.Default.Autorenew
-    AutoPlayMode.ONE -> Icons.Default.RepeatOne
 }
 
 @Composable

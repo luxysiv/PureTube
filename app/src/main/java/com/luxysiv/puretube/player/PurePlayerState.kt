@@ -94,7 +94,14 @@ enum class RepeatMode {
 enum class AutoPlayMode {
     OFF,
     NEXT,
-    ONE
+    ONE;
+
+    /** Chạm nút tự động phát sẽ xoay vòng qua 3 chế độ. */
+    fun next(): AutoPlayMode = when (this) {
+        OFF -> NEXT
+        NEXT -> ONE
+        ONE -> OFF
+    }
 }
 
 /** Tiến độ phát, cập nhật 2 lần/giây và chỉ được collect ở player/mini player. */
