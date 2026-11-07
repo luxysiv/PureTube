@@ -12,6 +12,7 @@ import com.luxysiv.puretube.data.local.AppSettings
 import com.luxysiv.puretube.data.local.NowPlayingState
 import com.luxysiv.puretube.data.local.QueueStore
 import com.luxysiv.puretube.data.local.SettingsStore
+import com.luxysiv.puretube.data.model.PlaybackPlan
 import com.luxysiv.puretube.data.model.SponsorCategory
 import com.luxysiv.puretube.data.model.SponsorMode
 import com.luxysiv.puretube.data.model.VideoDetails
@@ -380,12 +381,12 @@ class PlaybackCoordinator(
             engine.setSpeed(settings.value.playbackSpeed)
             engine.setPitch(settings.value.playbackPitch)
             engine.setSkipSilenceEnabled(settings.value.skipSilence)
-            engine.setQualityHeight(effectiveQualityHeight().takeIf { it > 0 })
+            applyEngineQuality(plan)
 
             val resolved = ResolvedMedia(
                 video = video,
                 plan = plan,
-                candidateIndex = 0,
+                candidateIndex = plan.candidateIndexFor(effectiveQualityHeight()),
                 startPositionMs = resumeMs,
                 related = resolution.related,
                 details = resolution.details
@@ -915,6 +916,9 @@ class PlaybackCoordinator(
         val resolved = queueManager.resolvedFor(video.id)
         currentResolved = resolved
         _plan.value = resolved?.plan
+        // Bài kế có thể dùng loại nguồn khác bài trước (progressive ↔ DASH/HLS),
+        // nên phải áp lại giới hạn chất lượng cho track selector.
+        applyEngineQuality(resolved?.plan)
         if (resolved != null) {
             _details.value = resolved.details
             queue.setRelated(resolved.related)
@@ -1000,6 +1004,7 @@ class PlaybackCoordinator(
                 ResolvedMedia(
                     video = target,
                     plan = plan,
+                    candidateIndex = plan.candidateIndexFor(effectiveQualityHeight()),
                     related = resolution.related,
                     details = resolution.details
                 )
@@ -1179,28 +1184,49 @@ class PlaybackCoordinator(
     private fun applyNetworkQuality() {
         val metered = networkMonitor.isMeteredNetwork()
         _isMeteredNetwork.value = metered
-        val configured = if (metered) {
+        val configured = configuredQualityHeight()
+        val plan = currentResolved?.plan
+        applyEngineQuality(plan)
+        // Nguồn progressive MP4 chỉ có một chất lượng mỗi file: đổi mức chất
+        // lượng phải thay MediaItem đang phát, không thể chỉ đổi track.
+        if (plan != null && !plan.hasAdaptiveSource) {
+            queueManager.applyProgressiveQuality(effectiveQualityHeight())
+                ?.let { currentResolved = it }
+        }
+        _playback.update { it.copy(selectedQuality = qualityLabel(configured)) }
+    }
+
+    /**
+     * Đặt giới hạn chiều cao cho track selector.
+     *
+     * DASH/HLS có nhiều track nên `setMaxVideoSize` chọn đúng chất lượng. Với
+     * progressive MP4 chỉ có một track, đặt giới hạn thấp hơn chiều cao track
+     * có thể khiến track selector tắt hẳn hình — khi đó chất lượng đã được chọn
+     * bằng [PlaybackPlan.candidateIndexFor], nên bỏ giới hạn track.
+     */
+    private fun applyEngineQuality(plan: PlaybackPlan?) {
+        val height = effectiveQualityHeight().takeIf { it > 0 }
+        engine.setQualityHeight(if (plan?.hasAdaptiveSource == false) null else height)
+    }
+
+    /** Mức chất lượng người dùng đã chọn cho loại mạng hiện tại (0 = tự động). */
+    private fun configuredQualityHeight(): Int =
+        if (networkMonitor.isMeteredNetwork()) {
             settings.value.qualityMobileHeight
         } else {
             settings.value.qualityHeight
         }
-        val effective = if (metered && configured <= 0 && settings.value.dataSaver) {
+
+    private fun effectiveQualityHeight(): Int {
+        val configured = configuredQualityHeight()
+        return if (networkMonitor.isMeteredNetwork() &&
+            configured <= 0 &&
+            settings.value.dataSaver
+        ) {
             480
         } else {
             configured
         }
-        engine.setQualityHeight(effective.takeIf { it > 0 })
-        _playback.update { it.copy(selectedQuality = qualityLabel(configured)) }
-    }
-
-    private fun effectiveQualityHeight(): Int {
-        val metered = networkMonitor.isMeteredNetwork()
-        val configured = if (metered) {
-            settings.value.qualityMobileHeight
-        } else {
-            settings.value.qualityHeight
-        }
-        return if (metered && configured <= 0 && settings.value.dataSaver) 480 else configured
     }
 
     private fun describe(error: PlaybackException): String {

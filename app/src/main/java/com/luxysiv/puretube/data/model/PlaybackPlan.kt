@@ -3,10 +3,16 @@ package com.luxysiv.puretube.data.model
 /**
  * Một ứng viên nguồn phát mà trình phát có thể thử: DASH (MPD), HLS (live/VOD)
  * hoặc progressive MP4 (video+audio trong một file).
+ *
+ * [height] chỉ có giá trị với progressive MP4 — mỗi file chỉ chứa đúng một
+ * chất lượng. [isAdaptive] đánh dấu DASH/HLS: manifest chứa nhiều track video
+ * nên ExoPlayer có thể đổi chất lượng ngay khi đang phát bằng track selection.
  */
 data class PlaybackSource(
     val uri: String,
-    val mimeType: String? = null
+    val mimeType: String? = null,
+    val height: Int? = null,
+    val isAdaptive: Boolean = false
 )
 
 /**
@@ -43,7 +49,54 @@ data class PlaybackPlan(
     val isLive: Boolean = false,
     val qualities: List<Int> = emptyList(),
     val subtitles: List<PlaybackSubtitle> = emptyList()
-)
+) {
+    /** Có ít nhất một manifest DASH/HLS để đổi chất lượng bằng track selection. */
+    val hasAdaptiveSource: Boolean
+        get() = candidates.any { it.isAdaptive }
+
+    /**
+     * Chọn ứng viên ban đầu theo mức chất lượng người dùng đã lưu.
+     *
+     * - Có DASH/HLS: luôn dùng manifest, việc chọn đúng chiều cao do
+     *   `TrackSelectionParameters.setMaxVideoSize` đảm nhiệm.
+     * - Chỉ có progressive MP4: mỗi file là một chất lượng cố định, nên phải
+     *   chọn đúng file. [height] null/<= 0 nghĩa là tự động (file cao nhất).
+     */
+    fun candidateIndexFor(height: Int?): Int {
+        if (candidates.isEmpty()) return 0
+        val adaptiveIndex = candidates.indexOfFirst { it.isAdaptive }
+        if (adaptiveIndex >= 0) return adaptiveIndex
+
+        val requested = height?.takeIf { it > 0 }
+        if (requested == null) {
+            return candidates.indexOfFirst { it.height != null }.let { if (it >= 0) it else 0 }
+        }
+
+        var bestIndex = -1
+        var bestHeight = -1
+        candidates.forEachIndexed { index, source ->
+            val sourceHeight = source.height ?: return@forEachIndexed
+            if (sourceHeight <= requested && sourceHeight > bestHeight) {
+                bestHeight = sourceHeight
+                bestIndex = index
+            }
+        }
+        if (bestIndex >= 0) return bestIndex
+
+        // Không có file nào thấp hơn mức chọn (hiếm): dùng file thấp nhất còn
+        // lại thay vì để track selector tắt hẳn hình.
+        var lowestIndex = -1
+        var lowestHeight = Int.MAX_VALUE
+        candidates.forEachIndexed { index, source ->
+            val sourceHeight = source.height ?: return@forEachIndexed
+            if (sourceHeight < lowestHeight) {
+                lowestHeight = sourceHeight
+                lowestIndex = index
+            }
+        }
+        return if (lowestIndex >= 0) lowestIndex else 0
+    }
+}
 
 /**
  * Dữ liệu phục vụ phát một video, lấy trong CÙNG một lần gọi extractor:

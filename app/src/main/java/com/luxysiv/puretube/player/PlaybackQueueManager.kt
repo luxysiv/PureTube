@@ -157,6 +157,52 @@ class PlaybackQueueManager(
         return true
     }
 
+    /**
+     * Áp lại chất lượng cho các nguồn progressive MP4 trong cửa sổ playlist.
+     *
+     * Với DASH/HLS, chất lượng do track selector quyết định trên cùng một
+     * MediaItem nên bỏ qua. Với progressive, mỗi file là một chất lượng cố
+     * định, buộc phải thay MediaItem nhưng giữ nguyên vị trí đang xem.
+     *
+     * @return ResolvedMedia mới của bài đang phát nếu item đó bị thay.
+     */
+    fun applyProgressiveQuality(height: Int?): ResolvedMedia? {
+        if (player.mediaItemCount == 0) return null
+        val currentIndex = player.currentMediaItemIndex
+        if (currentIndex < 0) return null
+        val currentPositionMs = player.currentPosition.coerceAtLeast(0L)
+        val wasPlaying = player.playWhenReady
+        var updatedCurrent: ResolvedMedia? = null
+
+        // Duyệt từ cuối để chỉ số các item phía trước không đổi khi replace.
+        for (index in player.mediaItemCount - 1 downTo 0) {
+            val mediaId = player.getMediaItemAt(index).mediaId
+            val resolved = resolvedById[mediaId] ?: continue
+            if (resolved.plan.hasAdaptiveSource) continue
+
+            val target = resolved.copy(
+                candidateIndex = resolved.plan.candidateIndexFor(height)
+            )
+            if (target.candidateIndex == resolved.candidateIndex) continue
+
+            val item = resolver.buildMediaItem(
+                target.video,
+                target.plan,
+                target.candidateIndex
+            ) ?: continue
+            resolvedById[mediaId] = target
+            player.replaceMediaItem(index, item)
+            if (index == currentIndex) updatedCurrent = target
+        }
+
+        if (updatedCurrent != null) {
+            player.seekTo(currentIndex, currentPositionMs)
+            player.prepare()
+            if (wasPlaying) player.play()
+        }
+        return updatedCurrent
+    }
+
     fun clear() {
         resolvedById.clear()
     }

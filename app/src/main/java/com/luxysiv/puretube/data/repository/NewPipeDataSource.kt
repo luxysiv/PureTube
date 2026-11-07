@@ -184,40 +184,52 @@ object NewPipeDataSource {
     /**
      * Chuyển [StreamInfo] thành kế hoạch phát cho ExoPlayer.
      *
-     * Video thường: progressive MP4 trước (một luồng ghép sẵn, tương thích nhất),
-     * rồi HLS, cuối cùng DASH. Live: DASH → HLS → progressive vì live thường chỉ
-     * có manifest.
+     * DASH/HLS được ưu tiên trước progressive MP4 để ExoPlayer nhận được toàn bộ
+     * track video trong manifest — đó là điều kiện bắt buộc để chọn chất lượng
+     * thật sự có tác dụng. Progressive chỉ là phương án cuối khi manifest lỗi;
+     * khi đó mỗi file là một chất lượng cố định và [PlaybackPlan.candidateIndexFor]
+     * sẽ chọn đúng file theo mức người dùng đã lưu.
      */
     fun buildPlaybackPlan(info: StreamInfo): PlaybackPlan? {
-        val progressive = info.videoStreams
+        val progressiveStreams = info.videoStreams
             .orEmpty()
             .filter { !it.isVideoOnly && it.content.isNotBlank() }
+        val progressive = progressiveStreams
             .sortedByDescending { it.height }
             .map { stream ->
                 // MediaFormat.mimeType: "video/mp4" / "video/3gpp" / "video/webm"...
-                PlaybackSource(stream.content, stream.format?.mimeType ?: MIME_MP4)
+                PlaybackSource(
+                    uri = stream.content,
+                    mimeType = stream.format?.mimeType ?: MIME_MP4,
+                    height = stream.height.takeIf { it > 0 }
+                )
             }
 
         val dash = info.dashMpdUrl?.takeIf { it.isNotBlank() }?.let {
-            PlaybackSource(it, MIME_DASH)
+            PlaybackSource(it, MIME_DASH, isAdaptive = true)
         }
         val hls = info.hlsUrl?.takeIf { it.isNotBlank() }?.let {
-            PlaybackSource(it, MIME_HLS)
+            PlaybackSource(it, MIME_HLS, isAdaptive = true)
         }
 
         val isLive = info.streamType == StreamType.LIVE_STREAM ||
             info.streamType == StreamType.AUDIO_LIVE_STREAM
 
-        val candidates = if (isLive) {
-            listOfNotNull(dash, hls) + progressive
-        } else {
-            progressive + listOfNotNull(hls, dash)
-        }
+        // DASH → HLS → progressive cho cả VOD và live: manifest nhiều chất lượng
+        // giúp đổi chất lượng giữa chừng mà không phải nạp lại video.
+        val candidates = listOfNotNull(dash, hls) + progressive
 
         if (candidates.isEmpty()) return null
-        val qualities = info.videoStreams
-            .orEmpty()
-            .map { it.height }
+
+        // Chỉ quảng bá những chiều cao thực sự chọn được: có manifest thì lấy
+        // toàn bộ track (kể cả video-only), nếu không chỉ lấy các file MP4 ghép
+        // sẵn vì video-only không có âm thanh.
+        val availableHeights = if (dash != null || hls != null) {
+            info.videoStreams.orEmpty().map { it.height }
+        } else {
+            progressiveStreams.map { it.height }
+        }
+        val qualities = availableHeights
             .filter { it > 0 }
             .distinct()
             .sortedDescending()
