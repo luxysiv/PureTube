@@ -20,10 +20,9 @@ data class YouTubePlayerResult(
  * Lấy luồng phát trực tiếp từ InnerTube `player`.
  *
  * Thứ tự client (đã kiểm chứng với YouTube):
- *  1. `IOS` — trả đủ adaptive video/audio kèm URL, không cần PoToken.
- *  2. `ANDROID_VR` — dự phòng tương đương.
- *  3. `ANDROID` — chỉ progressive MP4 (adaptive bị chặn URL), dùng khi hai
- *     client trên thất bại.
+ *  1. `IOS` — trả đủ adaptive video/audio kèm URL, có cả `hlsManifestUrl`.
+ *  2. `ANDROID` — cùng dữ liệu adaptive và một progressive MP4 dự phòng.
+ *  3. `ANDROID_VR` — dự phòng cuối khi hai client trên bị từ chối.
  *
  * Luồng video-only + audio-only được ghép thành manifest DASH tự dựng để đổi
  * chất lượng không phải nạp lại video. Khi không dựng được DASH, ta vẫn còn
@@ -31,7 +30,20 @@ data class YouTubePlayerResult(
  */
 object YouTubePlayerDataSource {
 
+    /**
+     * `params=2AMB` bật nhánh thử nghiệm "testsuite" của YouTube.
+     *
+     * Nếu thiếu tham số này, googlevideo vẫn trả `playabilityStatus = OK` và
+     * URL adaptive, nhưng mỗi URL chỉ tải được khoảng 60–80 giây đầu; mọi
+     * `Range` xa hơn trả `403` khiến video dừng giữa chừng rồi retry liên tục.
+     * Có tham số này, URL dùng được cho toàn bộ thời lượng và response còn kèm
+     * `hlsManifestUrl` làm nguồn dự phòng.
+     */
     private const val PLAYER_URL =
+        "https://www.youtube.com/youtubei/v1/player?prettyPrint=false&params=2AMB"
+
+    /** Dùng khi YouTube tạm thời từ chối tham số thử nghiệm (HTTP 400). */
+    private const val PLAYER_URL_FALLBACK =
         "https://www.youtube.com/youtubei/v1/player?prettyPrint=false"
 
     private const val MIME_DASH = "application/dash+xml"
@@ -62,6 +74,18 @@ object YouTubePlayerDataSource {
             )
         ),
         PlayerClient(
+            name = "ANDROID",
+            version = "21.03.36",
+            userAgent = InnerTubeHttp.ANDROID_USER_AGENT,
+            extras = mapOf(
+                "clientScreen" to "WATCH",
+                "platform" to "MOBILE",
+                "osName" to "Android",
+                "osVersion" to "16",
+                "androidSdkVersion" to 36
+            )
+        ),
+        PlayerClient(
             name = "ANDROID_VR",
             version = "1.60.19",
             userAgent = InnerTubeHttp.ANDROID_USER_AGENT,
@@ -74,18 +98,6 @@ object YouTubePlayerDataSource {
                 "osVersion" to "12",
                 "androidSdkVersion" to 32
             )
-        ),
-        PlayerClient(
-            name = "ANDROID",
-            version = "21.03.36",
-            userAgent = InnerTubeHttp.ANDROID_USER_AGENT,
-            extras = mapOf(
-                "clientScreen" to "WATCH",
-                "platform" to "MOBILE",
-                "osName" to "Android",
-                "osVersion" to "16",
-                "androidSdkVersion" to 36
-            )
         )
     )
 
@@ -93,7 +105,11 @@ object YouTubePlayerDataSource {
     fun playbackBlocking(videoId: String): YouTubePlayerResult? {
         if (videoId.isBlank()) return null
         for (client in CLIENTS) {
-            val root = fetchPlayerResponse(videoId, client) ?: continue
+            // Thử tham số "testsuite" trước; nếu YouTube tạm thời trả 400 cho
+            // tham số này thì vẫn còn URL không tham số để phát phần đầu video.
+            val root = fetchPlayerResponse(videoId, client, PLAYER_URL)
+                ?: fetchPlayerResponse(videoId, client, PLAYER_URL_FALLBACK)
+                ?: continue
             val status = root.optJSONObject("playabilityStatus")
                 ?.optString("status")
                 .orEmpty()
@@ -106,7 +122,8 @@ object YouTubePlayerDataSource {
 
     private fun fetchPlayerResponse(
         videoId: String,
-        client: PlayerClient
+        client: PlayerClient,
+        url: String
     ): JSONObject? {
         val payload = JSONObject()
             .put("context", buildContext(client))
@@ -114,7 +131,7 @@ object YouTubePlayerDataSource {
             .put("contentCheckOk", true)
             .put("racyCheckOk", true)
         val raw = InnerTubeHttp.post(
-            url = PLAYER_URL,
+            url = url,
             body = payload.toString(),
             userAgent = client.userAgent,
             referer = "https://www.youtube.com/watch?v=$videoId"
