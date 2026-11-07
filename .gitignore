@@ -19,3 +19,5 @@ debug.keystore
 *.jks
 *.keystore
 keystore.properties
+
+/build-artifacts/
