@@ -655,9 +655,34 @@ class PlaybackCoordinator(
     }
 
     fun toggleAutoNext() {
-        val updated = updateSettings { it.copy(autoNext = !it.autoNext) }
+        val enabled = !settings.value.autoNext
+        // Tắt tự động phát cũng phải thoát chế độ "Chỉ 1 bài", nếu không video
+        // vẫn tiếp tục lặp dù công tắc đã tắt.
+        if (!enabled) queue.setRepeatMode(RepeatMode.OFF)
+        val updated = updateSettings { it.copy(autoNext = enabled) }
         engine.player.pauseAtEndOfMediaItems = !updated.autoNext ||
             queue.state.value.repeatMode == RepeatMode.ONE
+        refreshPrefetch()
+    }
+
+    /**
+     * Đặt chế độ tự động phát từ nút trong HUD: tắt hẳn, phát video kế tiếp,
+     * hoặc chỉ lặp lại video hiện tại.
+     */
+    fun setAutoPlayMode(mode: AutoPlayMode) {
+        // Đổi chế độ lặp trước để cờ dừng-cuối-bài bên dưới tính đúng.
+        when (mode) {
+            AutoPlayMode.OFF, AutoPlayMode.NEXT ->
+                queue.setRepeatMode(RepeatMode.OFF)
+            AutoPlayMode.ONE ->
+                queue.setRepeatMode(RepeatMode.ONE)
+        }
+        val updated = updateSettings {
+            it.copy(autoNext = mode != AutoPlayMode.OFF)
+        }
+        engine.player.pauseAtEndOfMediaItems = !updated.autoNext ||
+            queue.state.value.repeatMode == RepeatMode.ONE
+        refreshPrefetch()
     }
 
     fun toggleAutoPiP() {

@@ -87,6 +87,8 @@ class PlaybackController(context: Context) {
 
     fun toggleAutoNext() = coordinator.toggleAutoNext()
 
+    fun setAutoPlayMode(mode: AutoPlayMode) = coordinator.setAutoPlayMode(mode)
+
     fun toggleAutoPiP() = coordinator.toggleAutoPiP()
 
     fun toggleResumePlayback() = coordinator.toggleResumePlayback()

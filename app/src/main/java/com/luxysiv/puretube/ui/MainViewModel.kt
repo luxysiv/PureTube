@@ -22,6 +22,7 @@ import com.luxysiv.puretube.data.model.VideoItem
 import com.luxysiv.puretube.data.repository.FeedResult
 import com.luxysiv.puretube.data.repository.SearchResult
 import com.luxysiv.puretube.data.repository.YouTubeDataRepository
+import com.luxysiv.puretube.player.AutoPlayMode
 import com.luxysiv.puretube.player.PlaybackControllerProvider
 import com.luxysiv.puretube.player.PlaybackOrigin
 import com.luxysiv.puretube.player.PlaybackPosition
@@ -867,6 +868,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun toggleBackgroundPlay() = playbackController.toggleBackgroundPlay()
 
     fun toggleAutoNext() = playbackController.toggleAutoNext()
+
+    fun setAutoPlayMode(mode: AutoPlayMode) = playbackController.setAutoPlayMode(mode)
 
     fun toggleAutoPiP() = playbackController.toggleAutoPiP()
 

@@ -104,6 +104,7 @@ import com.luxysiv.puretube.data.model.PlaybackPlan
 import com.luxysiv.puretube.data.model.VideoDetails
 import com.luxysiv.puretube.data.model.VideoItem
 import com.luxysiv.puretube.data.model.formatCompactCount
+import com.luxysiv.puretube.player.AutoPlayMode
 import com.luxysiv.puretube.player.PlaybackPosition
 import com.luxysiv.puretube.player.PurePlayerState
 import com.luxysiv.puretube.ui.components.ChannelAvatar
@@ -186,7 +187,8 @@ fun PlayerDetailSheet(
     onRetryComments: () -> Unit,
     onLoadReplies: (String) -> Unit,
     onRetryReplies: (String) -> Unit,
-    onToggleAutoNext: () -> Unit,
+    autoPlayMode: AutoPlayMode = AutoPlayMode.NEXT,
+    onSetAutoPlayMode: (AutoPlayMode) -> Unit,
     onSelectRelatedVideo: (VideoItem) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -339,7 +341,8 @@ fun PlayerDetailSheet(
             onPrevious = onPrevious,
             onNext = onNext,
             hasPrevious = hasPrevious,
-            onToggleAutoNext = onToggleAutoNext,
+            autoPlayMode = autoPlayMode,
+            onSetAutoPlayMode = onSetAutoPlayMode,
             onRetry = onRetry,
             modifier = Modifier.fillMaxSize(),
             onSwipeDown = { delta ->

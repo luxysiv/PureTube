@@ -43,6 +43,8 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.luxysiv.puretube.player.AutoPlayMode
+import com.luxysiv.puretube.player.RepeatMode
 import com.luxysiv.puretube.ui.AppTab
 import com.luxysiv.puretube.ui.MainViewModel
 import com.luxysiv.puretube.ui.components.PureTubeScaffold
@@ -110,6 +112,13 @@ class MainActivity : ComponentActivity() {
                 val queueState by viewModel.queueState.collectAsStateWithLifecycle()
                 val relatedVideos = queueState.related
                 val mixPlaylist = queueState.mix
+                // Chế độ tự động phát gộp từ cài đặt autoNext và chế độ lặp của
+                // hàng đợi để nút trong HUD hiển thị đúng lựa chọn hiện tại.
+                val autoPlayMode = when {
+                    queueState.repeatMode == RepeatMode.ONE -> AutoPlayMode.ONE
+                    playerState.isAutoNextEnabled -> AutoPlayMode.NEXT
+                    else -> AutoPlayMode.OFF
+                }
                 val videoDetails by viewModel.videoDetails.collectAsStateWithLifecycle()
                 val comments by viewModel.comments.collectAsStateWithLifecycle()
                 val commentsLoading by viewModel.commentsLoading.collectAsStateWithLifecycle()
@@ -433,7 +442,8 @@ class MainActivity : ComponentActivity() {
                             onRetryComments = viewModel::retryComments,
                             onLoadReplies = viewModel::loadReplies,
                             onRetryReplies = viewModel::retryReplies,
-                            onToggleAutoNext = viewModel::toggleAutoNext,
+                            autoPlayMode = autoPlayMode,
+                            onSetAutoPlayMode = viewModel::setAutoPlayMode,
                             playbackPlan = playbackPlan,
                             playbackFailed = playbackFailed,
                             failureDetail = playbackFailureDetail,

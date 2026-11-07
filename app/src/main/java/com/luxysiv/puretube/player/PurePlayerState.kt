@@ -84,6 +84,19 @@ enum class RepeatMode {
     }
 }
 
+/**
+ * Chế độ tự động phát của trình phát.
+ *
+ * - [OFF]: dừng khi hết video hiện tại;
+ * - [NEXT]: tự chuyển sang video kế tiếp;
+ * - [ONE]: lặp lại chính video hiện tại.
+ */
+enum class AutoPlayMode {
+    OFF,
+    NEXT,
+    ONE
+}
+
 /** Tiến độ phát, cập nhật 2 lần/giây và chỉ được collect ở player/mini player. */
 data class PlaybackPosition(
     val currentSeconds: Float = 0f,
