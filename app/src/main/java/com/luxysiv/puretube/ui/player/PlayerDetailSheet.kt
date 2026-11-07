@@ -67,8 +67,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -141,6 +139,8 @@ fun PlayerDetailSheet(
     positionFlow: StateFlow<PlaybackPosition>,
     relatedVideos: List<VideoItem>,
     mixPlaylist: MixPlaylist? = null,
+    /** Có video trước để quay lại hay không (bài đầu tiên thì nút bị mờ). */
+    hasPrevious: Boolean = false,
     playbackPlan: PlaybackPlan?,
     videoDetails: VideoDetails?,
     comments: List<CommentItem>,
@@ -172,6 +172,7 @@ fun PlayerDetailSheet(
     onToggleFullscreen: () -> Unit,
     onMinimize: () -> Unit,
     onEnterPiP: () -> Unit,
+    onPrevious: () -> Unit,
     onNext: () -> Unit,
     onSkipSponsor: () -> Unit,
     onUnskipSponsor: () -> Unit,
@@ -335,7 +336,10 @@ fun PlayerDetailSheet(
                 if (playerState.isFullscreen) onToggleFullscreen() else onMinimize()
             },
             onEnterPiP = onEnterPiP,
+            onPrevious = onPrevious,
             onNext = onNext,
+            hasPrevious = hasPrevious,
+            onToggleAutoNext = onToggleAutoNext,
             onRetry = onRetry,
             modifier = Modifier.fillMaxSize(),
             onSwipeDown = { delta ->
@@ -521,11 +525,9 @@ fun PlayerDetailSheet(
                     ) {
                         upNextSection(
                             related = related,
-                            isAutoNextEnabled = playerState.isAutoNextEnabled,
                             favoriteIds = favoriteIds,
                             watchLaterIds = watchLaterIds,
                             watchProgress = watchProgress,
-                            onToggleAutoNext = onToggleAutoNext,
                             onSelectVideo = onSelectRelatedVideo,
                             onToggleFavorite = onToggleFavorite,
                             onToggleWatchLater = onToggleWatchLater,
@@ -607,11 +609,9 @@ fun PlayerDetailSheet(
                     if (!playerState.hideRelated && (mixQueue.isNotEmpty() || related.isNotEmpty())) {
                         upNextSection(
                             related = related,
-                            isAutoNextEnabled = playerState.isAutoNextEnabled,
                             favoriteIds = favoriteIds,
                             watchLaterIds = watchLaterIds,
                             watchProgress = watchProgress,
-                            onToggleAutoNext = onToggleAutoNext,
                             onSelectVideo = onSelectRelatedVideo,
                             onToggleFavorite = onToggleFavorite,
                             onToggleWatchLater = onToggleWatchLater,
@@ -1748,17 +1748,14 @@ private fun MixQueueSheet(
  * Toàn bộ phần "Video tiếp theo" dùng chung cho cả bố cục điện thoại và
  * tablet.
  *
- * Giống YouTube: phía trên là công tắc tự động phát, phía dưới là các video
- * gợi ý kế tiếp. "Danh sách kết hợp" không còn là thẻ ở đây mà được mở từ
- * nút playlist trên HUD trình phát.
+ * "Tự động phát" đã được đưa vào HUD trình phát; phần này chỉ còn tiêu đề và
+ * các video gợi ý kế tiếp.
  */
 private fun LazyListScope.upNextSection(
     related: List<VideoItem>,
-    isAutoNextEnabled: Boolean,
     favoriteIds: Set<String>,
     watchLaterIds: Set<String>,
     watchProgress: Map<String, Float>,
-    onToggleAutoNext: () -> Unit,
     onSelectVideo: (VideoItem) -> Unit,
     onToggleFavorite: (VideoItem) -> Unit,
     onToggleWatchLater: (VideoItem) -> Unit,
@@ -1772,10 +1769,7 @@ private fun LazyListScope.upNextSection(
                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
                 )
             }
-            UpNextHeader(
-                isAutoNextEnabled = isAutoNextEnabled,
-                onToggleAutoNext = onToggleAutoNext
-            )
+            UpNextHeader()
         }
     }
 
@@ -1809,10 +1803,7 @@ private fun LazyListScope.upNextSection(
 }
 
 @Composable
-private fun UpNextHeader(
-    isAutoNextEnabled: Boolean,
-    onToggleAutoNext: () -> Unit
-) {
+private fun UpNextHeader() {
     val colorScheme = MaterialTheme.colorScheme
     Row(
         modifier = Modifier
@@ -1825,27 +1816,6 @@ private fun UpNextHeader(
             color = colorScheme.onSurface,
             fontSize = 16.sp,
             fontWeight = FontWeight.Medium
-        )
-
-        Spacer(modifier = Modifier.weight(1f))
-
-        Text(
-            text = "Tự động phát",
-            color = colorScheme.onSurfaceVariant,
-            fontSize = 12.sp
-        )
-        Spacer(modifier = Modifier.width(2.dp))
-        Switch(
-            checked = isAutoNextEnabled,
-            onCheckedChange = { onToggleAutoNext() },
-            modifier = Modifier.scale(0.75f),
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = colorScheme.onPrimary,
-                checkedTrackColor = colorScheme.primary,
-                uncheckedThumbColor = colorScheme.outline,
-                uncheckedTrackColor = colorScheme.surfaceContainerHighest,
-                uncheckedBorderColor = colorScheme.outline
-            )
         )
     }
 }

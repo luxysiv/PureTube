@@ -36,6 +36,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Autorenew
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Forward10
 import androidx.compose.material.icons.filled.Fullscreen
@@ -52,6 +53,7 @@ import androidx.compose.material.icons.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.Replay10
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -111,10 +113,12 @@ import kotlinx.coroutines.flow.StateFlow
  * vào `PlayerView`, vẽ HUD điều khiển và báo thao tác ngược lên ViewModel.
  *
  * HUD được thiết kế theo trình phát YouTube:
- *  - lớp mờ gradient trên/dưới, nút play lớn ở giữa khi tạm dừng;
+ *  - lớp mờ gradient trên/dưới;
  *  - thanh tiến trình đỏ tràn hai mép, thời gian hiện tại/tổng và còn lại;
- *  - hàng trên: thu nhỏ, tiêu đề/kênh, danh sách kết hợp, PiP;
- *  - hàng dưới: play/pause, video kế tiếp, phụ đề, cài đặt, toàn màn hình;
+ *  - cụm giữa: video trước • play/pause lớn • video kế tiếp (video trước mờ
+ *    khi không còn bài trước);
+ *  - hàng trên: thu nhỏ, tiêu đề/kênh, tự động phát, PiP;
+ *  - hàng dưới: danh sách kết hợp, phụ đề, cài đặt, toàn màn hình;
  *    nút tua 10 giây xuất hiện khi toàn màn hình;
  *  - cài đặt chất lượng, tốc độ phát, phụ đề và hẹn giờ tắt;
  *  - khóa điều khiển khi xem toàn màn hình, tự ẩn HUD, chạm để hiện lại;
@@ -149,7 +153,12 @@ fun PureVideoPlayerView(
     onToggleSponsorWhitelist: () -> Unit,
     onClose: () -> Unit,
     onEnterPiP: () -> Unit,
+    onPrevious: () -> Unit,
     onNext: () -> Unit,
+    /** Có video trước để quay lại hay không (bài đầu tiên thì nút bị mờ). */
+    hasPrevious: Boolean = false,
+    /** Bật/tắt tự động phát video kế tiếp ngay trong trình phát. */
+    onToggleAutoNext: () -> Unit = {},
     onRetry: () -> Unit,
     failureDetail: String?,
     modifier: Modifier = Modifier,
@@ -499,17 +508,26 @@ fun PureVideoPlayerView(
                         }
                     }
 
-                    if (hasMix) {
-                        PlayerIconButton(
-                            icon = Icons.Filled.PlaylistPlay,
-                            contentDescription = "Danh sách kết hợp",
-                            testTag = "player_mix_btn",
-                            onClick = {
-                                touchControls()
-                                onOpenMix()
-                            }
-                        )
-                    }
+                    // Tự động phát nằm ngay trong trình phát (thay chỗ nút
+                    // danh sách kết hợp cũ). Đỏ khi bật, mờ khi tắt.
+                    PlayerIconButton(
+                        icon = Icons.Default.Autorenew,
+                        contentDescription = if (playerState.isAutoNextEnabled) {
+                            "Tắt tự động phát"
+                        } else {
+                            "Bật tự động phát"
+                        },
+                        tint = if (playerState.isAutoNextEnabled) {
+                            YouTubeRed
+                        } else {
+                            Color.White.copy(alpha = 0.62f)
+                        },
+                        testTag = "player_autoplay_btn",
+                        onClick = {
+                            touchControls()
+                            onToggleAutoNext()
+                        }
+                    )
 
                     PlayerIconButton(
                         icon = Icons.Default.PictureInPictureAlt,
@@ -522,31 +540,78 @@ fun PureVideoPlayerView(
                     )
                 }
 
-                // Nút play lớn ở giữa: giống YouTube, chỉ hiện khi video đang tạm
-                // dừng (đang phát thì điều khiển nằm ở hàng dưới).
-                if (!playerState.isPlaying && !playerState.isBuffering) {
-                    Box(
+                // Cụm điều khiển giữa kiểu YouTube: video trước • play/pause
+                // lớn • video kế tiếp. Nút video trước bị mờ khi đang ở bài
+                // đầu tiên để người dùng biết không còn gì phía trước.
+                if (!playerState.isBuffering) {
+                    Row(
                         modifier = Modifier
                             .align(Alignment.Center)
-                            .size(centerPlaySize)
-                            .clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.46f))
-                            .pointerInput(Unit) {
-                                detectTapGestures(
-                                    onTap = {
-                                        touchControls()
-                                        onTogglePlayPause()
-                                    }
-                                )
-                            }
-                            .testTag("player_center_play_btn"),
-                        contentAlignment = Alignment.Center
+                            .padding(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(28.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.PlayArrow,
-                            contentDescription = "Phát",
-                            tint = Color.White,
-                            modifier = Modifier.size(centerIconSize)
+                        PlayerIconButton(
+                            icon = Icons.Default.SkipPrevious,
+                            contentDescription = "Video trước",
+                            tint = if (hasPrevious) {
+                                Color.White
+                            } else {
+                                Color.White.copy(alpha = 0.3f)
+                            },
+                            testTag = "player_previous_btn",
+                            buttonSize = 52.dp,
+                            iconSize = 34.dp,
+                            onClick = {
+                                if (hasPrevious) {
+                                    touchControls()
+                                    onPrevious()
+                                }
+                            }
+                        )
+
+                        Box(
+                            modifier = Modifier
+                                .size(centerPlaySize)
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.46f))
+                                .pointerInput(Unit) {
+                                    detectTapGestures(
+                                        onTap = {
+                                            touchControls()
+                                            onTogglePlayPause()
+                                        }
+                                    )
+                                }
+                                .testTag("player_center_play_btn"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = if (playerState.isPlaying) {
+                                    Icons.Default.Pause
+                                } else {
+                                    Icons.Default.PlayArrow
+                                },
+                                contentDescription = if (playerState.isPlaying) {
+                                    "Tạm dừng"
+                                } else {
+                                    "Phát"
+                                },
+                                tint = Color.White,
+                                modifier = Modifier.size(centerIconSize)
+                            )
+                        }
+
+                        PlayerIconButton(
+                            icon = Icons.Default.SkipNext,
+                            contentDescription = "Video tiếp theo",
+                            testTag = "player_next_btn",
+                            buttonSize = 52.dp,
+                            iconSize = 34.dp,
+                            onClick = {
+                                touchControls()
+                                onNext()
+                            }
                         )
                     }
                 }
@@ -679,34 +744,28 @@ fun PureVideoPlayerView(
                         )
                     }
 
-                    // Hàng nút kiểu YouTube: play/pause + video kế tiếp ở trái,
-                    // phụ đề + cài đặt + toàn màn hình ở phải. Nút tua 10 giây
-                    // chỉ hiện khi toàn màn hình; ở chế độ thường vẫn tua bằng
-                    // chạm đúp hoặc kéo ngang.
+                    // Hàng nút kiểu YouTube: danh sách kết hợp ở trái, phụ đề +
+                    // cài đặt + toàn màn hình ở phải. Play/pause và video
+                    // trước/kế tiếp đã nằm ở cụm giữa. Nút tua 10 giây chỉ hiện
+                    // khi toàn màn hình; ở chế độ thường vẫn tua bằng chạm đúp
+                    // hoặc kéo ngang.
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        PlayerIconButton(
-                            icon = if (playerState.isPlaying) {
-                                Icons.Default.Pause
-                            } else {
-                                Icons.Default.PlayArrow
-                            },
-                            contentDescription = if (playerState.isPlaying) {
-                                "Tạm dừng"
-                            } else {
-                                "Phát"
-                            },
-                            iconSize = 28.dp,
-                            testTag = "player_play_pause_btn",
-                            onClick = {
-                                touchControls()
-                                onTogglePlayPause()
-                            }
-                        )
+                        if (hasMix) {
+                            PlayerIconButton(
+                                icon = Icons.Filled.PlaylistPlay,
+                                contentDescription = "Danh sách kết hợp",
+                                testTag = "player_mix_btn",
+                                onClick = {
+                                    touchControls()
+                                    onOpenMix()
+                                }
+                            )
+                        }
 
                         if (playerState.isFullscreen) {
                             PlayerIconButton(
@@ -727,16 +786,6 @@ fun PureVideoPlayerView(
                                 }
                             )
                         }
-
-                        PlayerIconButton(
-                            icon = Icons.Default.SkipNext,
-                            contentDescription = "Video tiếp theo",
-                            testTag = "player_next_btn",
-                            onClick = {
-                                touchControls()
-                                onNext()
-                            }
-                        )
 
                         Spacer(modifier = Modifier.weight(1f))
 
