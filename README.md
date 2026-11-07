@@ -2,7 +2,7 @@
 
 Trình phát YouTube gọn nhẹ cho Android: xem video không quảng cáo, phát nền, hình trong hình (PiP) và lưu thư viện cá nhân ngay trên thiết bị.
 
-PureTube lấy dữ liệu công khai từ YouTube thông qua [NewPipe Extractor](https://github.com/TeamNewPipe/NewPipeExtractor) và phát trực tiếp bằng AndroidX Media3 (ExoPlayer). Ứng dụng **không** dùng API key, không có tài khoản. Khi bật SponsorBlock (mặc định bật), ứng dụng chỉ gửi 4 ký tự đầu của SHA-256(video ID) tới máy chủ SponsorBlock tương thích hash-prefix để lấy danh sách đoạn cộng đồng đánh dấu — có thể tắt hoàn toàn trong Cài đặt hoặc tự host máy chủ.
+PureTube lấy dữ liệu công khai từ YouTube qua InnerTube (giao thức web/ứng dụng của YouTube) và phát trực tiếp bằng AndroidX Media3 (ExoPlayer). Ứng dụng **không** dùng API key, không có tài khoản. Khi bật SponsorBlock (mặc định bật), ứng dụng chỉ gửi 4 ký tự đầu của SHA-256(video ID) tới máy chủ SponsorBlock tương thích hash-prefix để lấy danh sách đoạn cộng đồng đánh dấu — có thể tắt hoàn toàn trong Cài đặt hoặc tự host máy chủ.
 
 ## Tính năng
 
@@ -118,8 +118,11 @@ Workflow build và đính kèm `PureTube-release-apk`. Nếu repo không có đ�
 MainActivity (Compose UI, PiP, immersive)
     └── MainViewModel (nguồn sự thật duy nhất: feed, tìm kiếm, thư viện, cài đặt)
             ├── YouTubeDataRepository
-            │       ├── NewPipeDataSource       # trích xuất metadata + URL stream
-            │       ├── YouTubeWebDataSource    # dự phòng khi extractor lỗi
+            │       ├── YouTubePlayerDataSource   # luồng phát + phụ đề từ InnerTube player
+            │       ├── YouTubeMetadataDataSource # chi tiết/liên quan/bình luận từ InnerTube next
+            │       ├── YouTubeCommentsDataSource # bình luận + phản hồi (continuation)
+            │       ├── YouTubeMixDataSource      # danh sách kết hợp
+            │       ├── YouTubeWebDataSource      # feed/browse/tìm kiếm dự phòng
             │       └── SearchSuggestionDataSource
             ├── Room (VideoDao)                 # yêu thích, xem sau, lịch sử
             ├── SettingsStore / SearchHistoryStore / QueueStore / BackupManager
@@ -143,12 +146,11 @@ MainActivity (Compose UI, PiP, immersive)
 - Chưa hỗ trợ Cast, tải video ngoại tuyến và trang kênh đầy đủ.
 - Tab Đăng ký dùng video đã lưu làm nguồn feed vì ứng dụng không có tài khoản YouTube.
 - Playlist/queue đầy đủ và phân trang feed chưa có; feed được trộn từ một số truy vấn.
-- Việc trích xuất phụ thuộc vào NewPipe Extractor; khi YouTube thay đổi giao thức, một số video có thể cần bản cập nhật extractor.
+- Việc trích xuất phụ thuộc vào giao thức InnerTube của YouTube; khi YouTube thay đổi, một số video có thể cần bản cập nhật ứng dụng.
 
 ## Giấy phép & ghi công
 
 - PureTube phát hành theo [GNU General Public License v3.0](LICENSE).
-- [NewPipe Extractor](https://github.com/TeamNewPipe/NewPipeExtractor) © Team NewPipe, giấy phép GPL-3.0.
 - [AndroidX Media3](https://github.com/androidx/media) © The Android Open Source Project, giấy phép Apache-2.0.
 - PureTube không liên kết, không được tài trợ và không được xác nhận bởi YouTube/Google. Người dùng tự chịu trách nhiệm tuân thủ điều khoản dịch vụ của nền tảng.
 

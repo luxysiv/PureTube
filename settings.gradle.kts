@@ -19,8 +19,6 @@ dependencyResolutionManagement {
   repositories {
     google()
     mavenCentral()
-    // NewPipe Extractor (TeamNewPipe) chỉ được xuất bản trên JitPack
-    maven(url = "https://jitpack.io")
   }
 }
 

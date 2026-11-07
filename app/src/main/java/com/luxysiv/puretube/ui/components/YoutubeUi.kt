@@ -124,7 +124,7 @@ private val avatarPalette = listOf(
 /**
  * Avatar kênh/người bình luận.
  *
- * Nếu có [avatarUrl] thật (NewPipe trả về) thì hiển thị ảnh bằng Coil; trong lúc
+ * Nếu có [avatarUrl] thật (YouTube trả về) thì hiển thị ảnh bằng Coil; trong lúc
  * tải hoặc khi lỗi, ảnh chữ cái cùng màu ổn định theo tên vẫn nằm phía sau.
  */
 @Composable

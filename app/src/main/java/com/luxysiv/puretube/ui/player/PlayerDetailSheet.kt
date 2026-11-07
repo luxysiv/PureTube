@@ -127,7 +127,7 @@ import kotlin.math.abs
  *  - danh sách video gợi ý (không tiêu đề) với thẻ thumbnail rộng;
  *  - "Danh sách kết hợp" mở ngay trong trình phát bằng nút playlist trên HUD
  *    (nổi lên từ đáy màn hình); trang xem phía dưới chỉ còn video gợi ý;
- *  - bình luận thật lấy từ NewPipe Extractor, có phản hồi mở rộng được.
+ *  - bình luận thật lấy từ InnerTube `next`, có phản hồi mở rộng được.
  *
  * Tablet dùng hai cột giống YouTube: nội dung chính bên trái, video tiếp theo
  * bên phải. Toàn bộ trạng thái phát nằm trong ViewModel; Composable này chỉ

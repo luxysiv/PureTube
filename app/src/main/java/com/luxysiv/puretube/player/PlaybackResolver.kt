@@ -23,7 +23,7 @@ class PlaybackResolver(
     }
 ) {
 
-    /** Resolve URL stream + related/details. Null khi mạng/extractor lỗi hoàn toàn. */
+    /** Resolve URL stream + related/details. Null khi mạng/nguồn dữ liệu lỗi hoàn toàn. */
     suspend fun resolve(video: VideoItem): PlaybackResolution? {
         val data = loadPlaybackData(video) ?: return null
         return PlaybackResolution(

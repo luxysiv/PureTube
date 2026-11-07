@@ -32,7 +32,7 @@ data class PlaybackSubtitle(
 )
 
 /**
- * Kế hoạch phát cho một video, do NewPipe Extractor trích xuất được.
+ * Kế hoạch phát cho một video, do InnerTube `player` trả về.
  *
  * [candidates] sắp xếp theo thứ tự ưu tiên; trình phát ExoPlayer thử lần lượt
  * (DASH → HLS → progressive), hết ứng viên thì báo lỗi cho người dùng.
@@ -99,7 +99,7 @@ data class PlaybackPlan(
 }
 
 /**
- * Dữ liệu phục vụ phát một video, lấy trong CÙNG một lần gọi extractor:
+ * Dữ liệu phục vụ phát một video, lấy trong CÙNG một lần resolve (`player` + `next`):
  * kế hoạch phát + danh sách video liên quan thật (để phát tiếp / gợi ý)
  * + thông tin chi tiết (mô tả đầy đủ, lượt xem/thích...) cho trang xem.
  */

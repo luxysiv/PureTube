@@ -6,7 +6,7 @@ import org.junit.Test
 class MixDisplayTitleTest {
 
     @Test
-    fun `strips newpipe mix prefix`() {
+    fun `strips youtube mix prefix`() {
         assertEquals(
             "Danh sách kết hợp – Bài hát hay",
             mixDisplayTitle("Mix - Bài hát hay", "Bài hát hay")

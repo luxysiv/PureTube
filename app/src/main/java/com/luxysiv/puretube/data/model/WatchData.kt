@@ -1,7 +1,7 @@
 package com.luxysiv.puretube.data.model
 
 /**
- * Thông tin chi tiết của một video, trích từ NewPipe Extractor.
+ * Thông tin chi tiết của một video, lấy từ InnerTube `player` và `next`.
  *
  * Khác với [VideoItem] (dữ liệu rút gọn dùng cho feed/tìm kiếm), lớp này chứa
  * mô tả đầy đủ, số lượt xem/thích thật và ảnh đại diện kênh để hiển thị trên
@@ -26,7 +26,7 @@ data class CommentItem(
     val likeCount: Int = 0,
     val likeText: String = "",
     val replyCount: Int = 0,
-    /** Extractor có Page phản hồi cho bình luận này (kể cả khi chưa rõ số lượng). */
+    /** Có token mở trang phản hồi cho bình luận này (kể cả khi chưa rõ số lượng). */
     val hasReplies: Boolean = false,
     val isPinned: Boolean = false,
     val isHeartedByUploader: Boolean = false,

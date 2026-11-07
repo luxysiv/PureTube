@@ -730,7 +730,7 @@ fun SettingsScreen(
                     }
                     Spacer(modifier = Modifier.height(10.dp))
                     Text(
-                        text = "Phát video bằng luồng trực tiếp từ YouTube qua NewPipe Extractor. Dự án mã nguồn mở theo giấy phép GPL-3.0.",
+                        text = "Phát video bằng luồng trực tiếp từ YouTube qua InnerTube. Dự án mã nguồn mở theo giấy phép GPL-3.0.",
                         color = colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.bodyMedium
                     )
@@ -775,7 +775,7 @@ fun SettingsScreen(
             span = { GridItemSpan(maxLineSpan) }
         ) {
             Text(
-                text = "NewPipe Extractor © Team NewPipe, giấy phép GPL-3.0. PureTube không liên kết với YouTube.",
+                text = "Dữ liệu công khai lấy trực tiếp từ YouTube. PureTube không liên kết với YouTube.",
                 color = colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
                 style = MaterialTheme.typography.labelSmall,
                 textAlign = TextAlign.Center,

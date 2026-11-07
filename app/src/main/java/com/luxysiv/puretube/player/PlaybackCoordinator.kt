@@ -363,7 +363,7 @@ class PlaybackCoordinator(
                 _details.value = resolution?.details
                 queue.setRelated(resolution?.related.orEmpty())
                 onFailure(
-                    message = "Không trích xuất được link phát (NewPipe)",
+                    message = "Không lấy được link phát từ YouTube",
                     detail = if (networkMonitor.isNetworkAvailable()) {
                         null
                     } else {

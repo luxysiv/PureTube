@@ -1,9 +1,5 @@
 package com.luxysiv.puretube.data.repository
 
-import org.schabi.newpipe.extractor.stream.AudioStream
-import org.schabi.newpipe.extractor.stream.AudioTrackType
-import org.schabi.newpipe.extractor.stream.StreamInfo
-import org.schabi.newpipe.extractor.stream.VideoStream
 import java.util.Locale
 
 /**
@@ -18,18 +14,15 @@ data class GeneratedDashManifest(
 )
 
 /**
- * Dựng manifest DASH nhiều chất lượng từ dữ liệu NewPipe Extractor.
+ * Dựng manifest DASH nhiều chất lượng từ luồng video-only + audio-only của
+ * InnerTube.
  *
- * YouTube trả về hai nhóm luồng tách rời trong `StreamInfo`:
- * - `videoOnlyStreams`: video không có tiếng, nhiều độ phân giải;
- * - `audioStreams`: âm thanh riêng.
- *
- * Manifest của YouTube (`dashMpdUrl`) không phải lúc nào cũng có, còn
- * `videoStreams` chỉ chứa file MP4 ghép sẵn (thường tối đa 720p/1080p và mỗi
- * file một chất lượng). Vì vậy ta tự ghép các luồng video-only + audio thành
- * một MPD hoàn chỉnh bằng `SegmentBase` (range request), đúng cấu trúc
- * NewPipe dùng cho manifest tự sinh. ExoPlayer nhờ đó thấy toàn bộ track và
- * đổi chất lượng bằng track selection thay vì phải thay MediaItem.
+ * YouTube chỉ trả các luồng video nhiều độ phân giải ở nhóm video-only, nên
+ * nếu chỉ dùng progressive MP4 thì nút chọn chất lượng gần như vô tác dụng.
+ * Ta tự ghép các luồng đó thành một MPD hoàn chỉnh bằng `SegmentBase` (range
+ * request), đúng cấu trúc YouTube dùng cho manifest tự sinh. ExoPlayer nhờ đó
+ * thấy toàn bộ track và đổi chất lượng bằng track selection thay vì phải thay
+ * MediaItem.
  *
  * Manifest chỉ chứa **một họ codec** (H.264, hoặc VP9/AV1 nếu họ đó có dải
  * chất lượng cao hơn). Nhiều `<AdaptationSet>` video sẽ khiến việc đổi chất
@@ -54,19 +47,12 @@ object DashManifestBuilder {
      */
     private val CODEC_FAMILY_ORDER = listOf("avc", "vp9", "av01", "hevc")
 
-    fun build(info: StreamInfo): GeneratedDashManifest? = build(
-        videoStreams = info.videoOnlyStreams.orEmpty(),
-        audioStreams = info.audioStreams.orEmpty(),
-        durationSeconds = info.duration.takeIf { it > 0 }
-    )
-
     /**
-     * Phiên bản tách rời khỏi [StreamInfo] để kiểm thử được bằng JUnit thuần.
      * [durationSeconds] null/<= 0 sẽ lấy từ `approxDurationMs` của luồng.
      */
     fun build(
-        videoStreams: List<VideoStream>,
-        audioStreams: List<AudioStream>,
+        videoStreams: List<YouTubeDashVideo>,
+        audioStreams: List<YouTubeDashAudio>,
         durationSeconds: Long? = null
     ): GeneratedDashManifest? {
         val videos = videoStreams
@@ -90,7 +76,7 @@ object DashManifestBuilder {
             .groupBy { it.codecFamily() }
             .entries
             .maxWithOrNull(
-                compareBy<Map.Entry<String, List<VideoStream>>> { entry ->
+                compareBy<Map.Entry<String, List<YouTubeDashVideo>>> { entry ->
                     entry.value.maxOf { it.height }
                 }
                     .thenBy { entry -> entry.value.map { it.height }.distinct().size }
@@ -98,7 +84,7 @@ object DashManifestBuilder {
             )
             ?: return null
         val chosenVideos = chosenFamily.value
-        val videoMimeType = chosenVideos.first().mediaMimeType()
+        val videoMimeType = chosenVideos.first().mimeType
 
         val xml = buildString {
             append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
@@ -133,7 +119,7 @@ object DashManifestBuilder {
     private fun StringBuilder.appendVideoAdaptationSet(
         id: Int,
         mimeType: String,
-        streams: List<VideoStream>
+        streams: List<YouTubeDashVideo>
     ) {
         append("    <AdaptationSet")
         appendAttribute("id", id.toString())
@@ -148,7 +134,7 @@ object DashManifestBuilder {
 
         streams
             .sortedWith(
-                compareByDescending<VideoStream> { it.height }
+                compareByDescending<YouTubeDashVideo> { it.height }
                     .thenByDescending { it.fps }
                     .thenByDescending { it.bitrate }
             )
@@ -157,7 +143,7 @@ object DashManifestBuilder {
         append("    </AdaptationSet>\n")
     }
 
-    private fun StringBuilder.appendVideoRepresentation(stream: VideoStream) {
+    private fun StringBuilder.appendVideoRepresentation(stream: YouTubeDashVideo) {
         append("      <Representation")
         appendAttribute("id", representationId(stream.itag, stream.height, stream.bitrate))
         appendAttribute("codecs", stream.codec)
@@ -166,25 +152,16 @@ object DashManifestBuilder {
         appendAttribute("height", stream.height.toString())
         if (stream.fps > 0) appendAttribute("frameRate", stream.fps.toString())
         append(">\n")
-        appendBaseUrlAndSegmentBase(
-            url = stream.content,
-            initStart = stream.initStart,
-            initEnd = stream.initEnd,
-            indexStart = stream.indexStart,
-            indexEnd = stream.indexEnd
-        )
+        appendBaseUrlAndSegmentBase(stream)
         append("      </Representation>\n")
     }
 
-    private fun StringBuilder.appendAudioAdaptationSet(id: Int, stream: AudioStream) {
+    private fun StringBuilder.appendAudioAdaptationSet(id: Int, stream: YouTubeDashAudio) {
         append("    <AdaptationSet")
         appendAttribute("id", id.toString())
-        appendAttribute("mimeType", stream.mediaMimeType())
+        appendAttribute("mimeType", stream.mimeType)
         appendAttribute("subsegmentAlignment", "true")
         appendAttribute("startWithSAP", "1")
-        stream.audioLocale?.language?.takeIf { it.isNotBlank() }?.let {
-            appendAttribute("lang", it)
-        }
         append(">\n")
         append("      <Role")
         appendAttribute("schemeIdUri", ROLE_SCHEME)
@@ -193,36 +170,50 @@ object DashManifestBuilder {
         append("      <Representation")
         appendAttribute("id", representationId(stream.itag, 0, stream.bitrate))
         appendAttribute("codecs", stream.codec)
-        appendAttribute("bandwidth", stream.bitrate.toString())
-        val sampleRate = stream.itagItem?.sampleRate ?: -1
-        if (sampleRate > 0) appendAttribute("audioSamplingRate", sampleRate.toString())
+        appendAttribute("bandwidth", stream.effectiveBitrate().toString())
+        if (stream.sampleRate > 0) {
+            appendAttribute("audioSamplingRate", stream.sampleRate.toString())
+        }
         append(">\n")
 
-        val channels = stream.itagItem?.audioChannels ?: -1
-        if (channels > 0) {
+        if (stream.channels > 0) {
             append("        <AudioChannelConfiguration")
             appendAttribute("schemeIdUri", AUDIO_CHANNEL_SCHEME)
-            appendAttribute("value", channels.toString())
+            appendAttribute("value", stream.channels.toString())
             append("/>\n")
         }
 
+        appendBaseUrlAndSegmentBase(stream)
+        append("      </Representation>\n")
+        append("    </AdaptationSet>\n")
+    }
+
+    private fun StringBuilder.appendBaseUrlAndSegmentBase(stream: YouTubeDashVideo) {
         appendBaseUrlAndSegmentBase(
-            url = stream.content,
+            url = stream.url,
             initStart = stream.initStart,
             initEnd = stream.initEnd,
             indexStart = stream.indexStart,
             indexEnd = stream.indexEnd
         )
-        append("      </Representation>\n")
-        append("    </AdaptationSet>\n")
+    }
+
+    private fun StringBuilder.appendBaseUrlAndSegmentBase(stream: YouTubeDashAudio) {
+        appendBaseUrlAndSegmentBase(
+            url = stream.url,
+            initStart = stream.initStart,
+            initEnd = stream.initEnd,
+            indexStart = stream.indexStart,
+            indexEnd = stream.indexEnd
+        )
     }
 
     private fun StringBuilder.appendBaseUrlAndSegmentBase(
         url: String,
-        initStart: Int,
-        initEnd: Int,
-        indexStart: Int,
-        indexEnd: Int
+        initStart: Long,
+        initEnd: Long,
+        indexStart: Long,
+        indexEnd: Long
     ) {
         append("        <BaseURL>").append(xmlEscape(url)).append("</BaseURL>\n")
         append("        <SegmentBase")
@@ -242,55 +233,50 @@ object DashManifestBuilder {
     private fun representationId(itag: Int, height: Int, bitrate: Int): String =
         if (itag > 0) itag.toString() else "v$height-$bitrate"
 
-    private fun VideoStream.isUsable(): Boolean =
-        isUrl &&
-            content.isNotBlank() &&
+    private fun YouTubeDashVideo.isUsable(): Boolean =
+        url.isNotBlank() &&
             height > 0 &&
             width > 0 &&
             bitrate > 0 &&
-            !codec.isNullOrBlank() &&
-            mediaMimeType() in VIDEO_MIME_TYPES &&
+            codec.isNotBlank() &&
+            mimeType in VIDEO_MIME_TYPES &&
             initStart >= 0 &&
             initEnd > initStart &&
             indexStart >= 0 &&
             indexEnd > indexStart
 
-    private fun AudioStream.isUsable(): Boolean =
-        isUrl &&
-            content.isNotBlank() &&
+    private fun YouTubeDashAudio.isUsable(): Boolean =
+        url.isNotBlank() &&
             bitrate > 0 &&
-            !codec.isNullOrBlank() &&
-            mediaMimeType().startsWith("audio/") &&
+            codec.isNotBlank() &&
+            mimeType.startsWith("audio/") &&
             initStart >= 0 &&
             initEnd > initStart &&
             indexStart >= 0 &&
             indexEnd > indexStart
 
-    private fun VideoStream.mediaMimeType(): String =
-        (format?.mimeType ?: itagItem?.mediaFormat?.mimeType).orEmpty()
+    private fun YouTubeDashAudio.effectiveBitrate(): Int =
+        averageBitrate.takeIf { it > 0 } ?: bitrate
 
     /**
      * Họ codec dùng để gom các representation có thể đổi qua lại liền mạch.
      * Đổi codec (ví dụ H.264 → VP9) buộc decoder khởi tạo lại nên ta tách
      * riêng; chỉ một họ được đưa vào manifest.
      */
-    private fun VideoStream.codecFamily(): String {
-        val value = codec.orEmpty().lowercase(Locale.US)
+    private fun YouTubeDashVideo.codecFamily(): String {
+        val value = codec.lowercase(Locale.US)
         return when {
             value.startsWith("avc1") || value.startsWith("avc3") -> "avc"
             value.startsWith("hev1") || value.startsWith("hvc1") -> "hevc"
             value.startsWith("av01") -> "av01"
             value.startsWith("vp09") || value.startsWith("vp9") -> "vp9"
-            value.isBlank() -> mediaMimeType()
+            value.isBlank() -> mimeType
             else -> value.substringBefore('.')
         }
     }
 
     private fun codecFamilyPriority(family: String): Int =
         CODEC_FAMILY_ORDER.indexOf(family).let { if (it < 0) Int.MAX_VALUE else it }
-
-    private fun AudioStream.mediaMimeType(): String =
-        (format?.mimeType ?: itagItem?.mediaFormat?.mimeType).orEmpty()
 
     /**
      * Chọn một track âm thanh để ghép vào manifest.
@@ -299,34 +285,29 @@ object DashManifestBuilder {
      * (`mp4a`) vì tương thích rộng nhất; sau đó mới đến Opus/Vorbis. Trong
      * cùng nhóm chọn bitrate cao nhất.
      */
-    private fun pickAudio(streams: List<AudioStream>): AudioStream? {
+    private fun pickAudio(streams: List<YouTubeDashAudio>): YouTubeDashAudio? {
         val usable = streams.filter { it.isUsable() }
         if (usable.isEmpty()) return null
 
-        val original = usable.filter {
-            it.audioTrackType == null || it.audioTrackType == AudioTrackType.ORIGINAL
-        }
-        val withoutDrc = original.filter { it.itagItem?.isDrc() != true }
+        val original = usable.filter { it.isOriginal }
+        val withoutDrc = original.filter { !it.isDrc }
         val pool = withoutDrc.ifEmpty { original }.ifEmpty { usable }
 
         val aac = pool.filter {
-            it.codec.orEmpty().startsWith("mp4a") || it.mediaMimeType() == "audio/mp4"
+            it.codec.startsWith("mp4a") || it.mimeType == "audio/mp4"
         }
         val preferred = aac.ifEmpty { pool }
-        return preferred.maxByOrNull {
-            it.averageBitrate.takeIf { bitrate -> bitrate > 0 } ?: it.bitrate
-        }
+        return preferred.maxByOrNull { it.effectiveBitrate() }
     }
 
     private fun resolveDurationSeconds(
-        videos: List<VideoStream>,
-        audio: AudioStream
+        videos: List<YouTubeDashVideo>,
+        audio: YouTubeDashAudio
     ): Long? {
         // approxDurationMs = -1 nghĩa là không rõ, không được để nó "thắng"
         // video/audio còn lại (maxOrNull của -1 luôn là -1).
         val approxMs = (
-            videos.mapNotNull { it.itagItem?.approxDurationMs } +
-                listOfNotNull(audio.itagItem?.approxDurationMs)
+            videos.map { it.approxDurationMs } + audio.approxDurationMs
             )
             .filter { it > 0 }
             .maxOrNull()

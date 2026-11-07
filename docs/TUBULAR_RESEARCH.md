@@ -441,7 +441,7 @@ Chỉ làm nếu định vị sản phẩm có offline. Nếu mục tiêu là "g
 
 ### 5.1. Extractor hiện tại không có SponsorBlock/RYD
 
-PureTube dùng `NewPipeExtractor v0.26.5`. Đã kiểm tra: upstream **không có** package `sponsorblock` hay `returnyoutubedislike`. Tubular phải dùng extractor fork `TubularExtractor` mới có.
+PureTube từng dùng `NewPipeExtractor v0.26.5`; từ bản 1.7.0 ứng dụng gọi thẳng InnerTube và đã bỏ hoàn toàn dependency này. Khi còn dùng extractor, upstream **không có** package `sponsorblock` hay `returnyoutubedislike`; Tubular phải dùng extractor fork `TubularExtractor` mới có.
 
 **Kết luận:** giữ hướng tự gọi API bằng OkHttp như `SponsorBlockDataSource` hiện tại. Không chuyển sang `TubularExtractor` vì:
 

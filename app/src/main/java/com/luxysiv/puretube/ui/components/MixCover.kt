@@ -28,7 +28,7 @@ import com.luxysiv.puretube.data.model.VideoItem
 
 /**
  * Tiêu đề mix kiểu YouTube: bỏ tiền tố "Mix -"/"Danh sách kết hợp" mà
- * NewPipe trả về rồi chuẩn hoá thành "Danh sách kết hợp – …" như ứng dụng thật.
+ * YouTube trả về rồi chuẩn hoá thành "Danh sách kết hợp – …" như ứng dụng thật.
  */
 fun mixDisplayTitle(rawTitle: String, videoTitle: String): String {
     val raw = rawTitle.trim().ifBlank { videoTitle.trim() }

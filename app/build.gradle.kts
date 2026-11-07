@@ -111,8 +111,6 @@ dependencies {
   implementation(libs.androidx.media3.ui)
   // MediaSession + foreground service cho phát nền / notification / lock screen
   implementation(libs.androidx.media3.session)
-  // Trích xuất dữ liệu/URL stream trực tiếp từ YouTube (GPL-3.0)
-  implementation(libs.newpipe.extractor)
   testImplementation(libs.androidx.core)
   testImplementation(libs.junit)
   testImplementation(libs.robolectric)

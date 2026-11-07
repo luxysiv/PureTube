@@ -16,9 +16,10 @@ import kotlinx.coroutines.withContext
  * Nguồn dữ liệu video của app.
  *
  * Nguồn dữ liệu:
- *  1. NewPipe Extractor — tìm kiếm, metadata, URL stream.
- *  2. InnerTube `browse` — feed danh mục Trang chủ (không dùng tìm kiếm).
- *  3. InnerTube `search` + parse trang youtube.com — tìm kiếm dự phòng.
+ *  1. InnerTube `player` — luồng phát DASH/HLS/progressive và metadata cơ bản.
+ *  2. InnerTube `next` — chi tiết video, video liên quan, bình luận.
+ *  3. InnerTube `browse` — feed danh mục Trang chủ (không dùng tìm kiếm).
+ *  4. InnerTube `search` + parse trang youtube.com — tìm kiếm dự phòng.
  *
  * Không còn danh sách video hard-code: khi ngoại tuyến, feed trả về rỗng và
  * UI hiển thị trạng thái lỗi/ngoại tuyến để người dùng thử lại.
@@ -103,7 +104,7 @@ object YouTubeDataRepository {
                 return@withContext SearchResult(emptyList(), isOnline = true, failed = false)
             }
 
-            // NewPipe Extractor trước, InnerTube (parse trang) làm dự phòng
+            // InnerTube `search`; nếu lỗi thì parse trang kết quả youtube.com.
             val online = searchOnline(trimmed)
             if (online.isNotEmpty()) {
                 return@withContext SearchResult(online, isOnline = true, failed = false)
@@ -137,24 +138,33 @@ object YouTubeDataRepository {
         SearchSuggestionDataSource.suggestions(query, limit)
 
     /**
-     * Lấy kế hoạch phát (URL stream DASH/HLS/progressive) VÀ danh sách video liên quan
-     * THẬT của video qua NewPipe Extractor (một lần gọi duy nhất).
-     * Trả về null khi extractor không lấy được thông tin video.
+     * Lấy kế hoạch phát (DASH tự dựng/HLS/progressive) và danh sách video liên
+     * quan của video bằng InnerTube `player` + `next`.
+     * Trả về null khi cả ba client player đều không trả luồng dùng được.
      */
     suspend fun getPlaybackData(video: VideoItem): PlaybackData? = withContext(Dispatchers.IO) {
         runCatching {
-            NewPipeDataSource.playbackAndRelatedBlocking(video.id)
+            val player = YouTubePlayerDataSource.playbackBlocking(video.id) ?: return@runCatching null
+            val metadata = YouTubeMetadataDataSource.fetchBlocking(video.id)
+            PlaybackData(
+                plan = player.plan,
+                related = metadata?.related.orEmpty(),
+                details = mergeDetails(player.details, metadata?.details)
+            )
         }.getOrNull()
     }
 
     /** Thông tin chi tiết của video (mô tả đầy đủ...) khi khôi phục phiên xem. */
     suspend fun getVideoDetails(videoId: String): VideoDetails? = withContext(Dispatchers.IO) {
-        runCatching { NewPipeDataSource.videoDetailsBlocking(videoId) }.getOrNull()
+        runCatching {
+            YouTubeMetadataDataSource.cachedBlocking(videoId)?.details
+                ?: YouTubeMetadataDataSource.fetchBlocking(videoId)?.details
+        }.getOrNull()
     }
 
     /** "Danh sách kết hợp" YouTube của video; null khi không lấy được (dùng related làm dự phòng). */
     suspend fun getMixPlaylist(videoId: String): MixPlaylist? = withContext(Dispatchers.IO) {
-        runCatching { NewPipeDataSource.mixPlaylistBlocking(videoId) }.getOrNull()
+        runCatching { YouTubeMixDataSource.mixPlaylistBlocking(videoId) }.getOrNull()
     }
 
     /**
@@ -164,40 +174,36 @@ object YouTubeDataRepository {
      * nhiều mix nền mà không làm lệch nút Next/Previous của video đang phát.
      */
     suspend fun getHomeMix(videoId: String): MixPlaylist? = withContext(Dispatchers.IO) {
-        runCatching { NewPipeDataSource.homeMixBlocking(videoId) }.getOrNull()
+        runCatching { YouTubeMixDataSource.homeMixBlocking(videoId) }.getOrNull()
     }
 
     /** Trang kế tiếp của mix đang phát (tối đa 25 video). */
     suspend fun getMoreMix(mixId: String): MixPlaylist? = withContext(Dispatchers.IO) {
-        runCatching { NewPipeDataSource.moreMixBlocking(mixId) }.getOrNull()
+        runCatching { YouTubeMixDataSource.moreMixBlocking(mixId) }.getOrNull()
     }
 
-    /** Một trang bình luận thật; null nghĩa là lỗi mạng/extractor. */
+    /** Một trang bình luận thật; null nghĩa là lỗi mạng. */
     suspend fun getComments(videoId: String, loadMore: Boolean): CommentPage? =
         withContext(Dispatchers.IO) {
             runCatching {
-                NewPipeDataSource.commentsBlocking(videoId, loadMore)
+                YouTubeCommentsDataSource.commentsBlocking(videoId, loadMore)
             }.getOrNull()
         }
 
-    /** Phản hồi thật của một bình luận; null nghĩa là lỗi mạng/extractor. */
+    /** Phản hồi thật của một bình luận; null nghĩa là lỗi mạng. */
     suspend fun getCommentReplies(
         videoId: String,
         commentId: String,
         loadMore: Boolean
     ): CommentPage? = withContext(Dispatchers.IO) {
         runCatching {
-            NewPipeDataSource.commentRepliesBlocking(videoId, commentId, loadMore)
+            YouTubeCommentsDataSource.commentRepliesBlocking(videoId, commentId, loadMore)
         }.getOrNull()
     }
 
-    /** Tìm kiếm online: NewPipe Extractor trước, InnerTube (parse trang) làm dự phòng. */
-    private suspend fun searchOnline(query: String): List<VideoItem> {
-        val fromExtractor = runCatching { NewPipeDataSource.searchBlocking(query) }
-            .getOrDefault(emptyList())
-        if (fromExtractor.isNotEmpty()) return fromExtractor
-        return runCatching { YouTubeWebDataSource.search(query) }.getOrDefault(emptyList())
-    }
+    /** Tìm kiếm online: InnerTube `search`, dự phòng parse trang kết quả. */
+    private suspend fun searchOnline(query: String): List<VideoItem> =
+        runCatching { YouTubeWebDataSource.search(query) }.getOrDefault(emptyList())
 
     /** Tải feed của một tab; `isOnline = false` khi mọi request đều thất bại. */
     private suspend fun fetchCategoryFeed(category: VideoCategory): FeedResult {
@@ -221,6 +227,24 @@ object YouTubeDataRepository {
         FeedResult(
             videos = interleave(pages.filterNotNull()).distinctBy { it.id }.take(60),
             isOnline = pages.any { it != null }
+        )
+    }
+
+    /**
+     * Ghép metadata của `player` (mô tả, lượt xem) với `next` (ngày đăng,
+     * lượt thích, người đăng ký, avatar). Trường nào nguồn phụ có dữ liệu thì
+     * ưu tiên nguồn phụ.
+     */
+    private fun mergeDetails(base: VideoDetails?, extra: VideoDetails?): VideoDetails? {
+        if (base == null) return extra
+        if (extra == null) return base
+        return VideoDetails(
+            description = extra.description.ifBlank { base.description },
+            viewCount = extra.viewCount.takeIf { it > 0 } ?: base.viewCount,
+            likeCount = extra.likeCount.takeIf { it > 0 } ?: base.likeCount,
+            publishedTime = extra.publishedTime.ifBlank { base.publishedTime },
+            subscriberCount = extra.subscriberCount.takeIf { it > 0 } ?: base.subscriberCount,
+            channelAvatarUrl = extra.channelAvatarUrl.ifBlank { base.channelAvatarUrl }
         )
     }
 
