@@ -1,5 +1,6 @@
 package com.luxysiv.puretube.data.repository
 
+import android.util.Base64
 import com.luxysiv.puretube.data.model.CommentItem
 import com.luxysiv.puretube.data.model.CommentPage
 import com.luxysiv.puretube.data.model.MixPlaylist
@@ -51,6 +52,7 @@ object NewPipeDataSource {
 
     private const val MIME_DASH = "application/dash+xml"
     private const val MIME_HLS = "application/x-mpegURL"
+    private const val DATA_URI_PREFIX = "data:application/dash+xml;base64,"
     private const val MIME_MP4 = "video/mp4"
     private const val MIME_VTT = "text/vtt"
     private const val MIME_TTML = "application/ttml+xml"
@@ -184,11 +186,14 @@ object NewPipeDataSource {
     /**
      * Chuyển [StreamInfo] thành kế hoạch phát cho ExoPlayer.
      *
-     * DASH/HLS được ưu tiên trước progressive MP4 để ExoPlayer nhận được toàn bộ
-     * track video trong manifest — đó là điều kiện bắt buộc để chọn chất lượng
-     * thật sự có tác dụng. Progressive chỉ là phương án cuối khi manifest lỗi;
-     * khi đó mỗi file là một chất lượng cố định và [PlaybackPlan.candidateIndexFor]
-     * sẽ chọn đúng file theo mức người dùng đã lưu.
+     * Nguồn ưu tiên là manifest DASH **tự dựng** từ `videoOnlyStreams` +
+     * `audioStreams` (xem [DashManifestBuilder]): YouTube chỉ trả các luồng
+     * video nhiều độ phân giải ở nhóm video-only, nên nếu chỉ dùng
+     * `videoStreams`/`dashMpdUrl` thì nút chọn chất lượng gần như vô tác dụng.
+     *
+     * Thứ tự dự phòng: DASH tự dựng → `dashMpdUrl` → HLS → progressive MP4.
+     * Khi rơi xuống progressive, mỗi file là một chất lượng cố định và
+     * [PlaybackPlan.candidateIndexFor] sẽ chọn đúng file theo mức đã lưu.
      */
     fun buildPlaybackPlan(info: StreamInfo): PlaybackPlan? {
         val progressiveStreams = info.videoStreams
@@ -205,6 +210,22 @@ object NewPipeDataSource {
                 )
             }
 
+        val isLive = info.streamType == StreamType.LIVE_STREAM ||
+            info.streamType == StreamType.AUDIO_LIVE_STREAM
+
+        // Live không có duration cố định nên SegmentBase/MPD tĩnh không dùng được.
+        val generatedDash = if (isLive) null else DashManifestBuilder.build(info)
+        val generated = generatedDash?.let { manifest ->
+            PlaybackSource(
+                uri = DATA_URI_PREFIX + Base64.encodeToString(
+                    manifest.xml.toByteArray(Charsets.UTF_8),
+                    Base64.NO_WRAP
+                ),
+                mimeType = MIME_DASH,
+                isAdaptive = true
+            )
+        }
+
         val dash = info.dashMpdUrl?.takeIf { it.isNotBlank() }?.let {
             PlaybackSource(it, MIME_DASH, isAdaptive = true)
         }
@@ -212,22 +233,22 @@ object NewPipeDataSource {
             PlaybackSource(it, MIME_HLS, isAdaptive = true)
         }
 
-        val isLive = info.streamType == StreamType.LIVE_STREAM ||
-            info.streamType == StreamType.AUDIO_LIVE_STREAM
-
-        // DASH → HLS → progressive cho cả VOD và live: manifest nhiều chất lượng
-        // giúp đổi chất lượng giữa chừng mà không phải nạp lại video.
-        val candidates = listOfNotNull(dash, hls) + progressive
+        // Manifest tự dựng → DASH → HLS → progressive. Mọi nguồn adaptive đều
+        // giữ nguyên MediaItem khi đổi chất lượng (track selection), nên không
+        // phải nạp lại video.
+        val candidates = listOfNotNull(generated, dash, hls) + progressive
 
         if (candidates.isEmpty()) return null
 
-        // Chỉ quảng bá những chiều cao thực sự chọn được: có manifest thì lấy
-        // toàn bộ track (kể cả video-only), nếu không chỉ lấy các file MP4 ghép
-        // sẵn vì video-only không có âm thanh.
-        val availableHeights = if (dash != null || hls != null) {
-            info.videoStreams.orEmpty().map { it.height }
-        } else {
-            progressiveStreams.map { it.height }
+        // Chỉ quảng bá những chiều cao thực sự chọn được. Manifest tự dựng biết
+        // chính xác danh sách track; manifest của YouTube/HLS chỉ có thể suy ra
+        // từ các VideoStream extractor trả về.
+        val availableHeights = when {
+            generatedDash != null -> generatedDash.videoHeights
+            dash != null || hls != null ->
+                info.videoStreams.orEmpty().map { it.height } +
+                    info.videoOnlyStreams.orEmpty().map { it.height }
+            else -> progressiveStreams.map { it.height }
         }
         val qualities = availableHeights
             .filter { it > 0 }

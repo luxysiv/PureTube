@@ -11,6 +11,7 @@ import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
+import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.SeekParameters
@@ -39,8 +40,19 @@ class PlaybackEngine(context: Context) {
         .setConnectTimeoutMs(15_000)
         .setReadTimeoutMs(20_000)
 
+    /**
+     * Bọc HTTP factory bằng [DefaultDataSource]: manifest DASH tự dựng được
+     * truyền qua URI `data:application/dash+xml;base64,...`, còn segment vẫn
+     * tải bằng HTTPS. Chỉ dùng mỗi [DefaultHttpDataSource] sẽ không đọc được
+     * URI `data:` và mất toàn bộ nguồn adaptive.
+     */
+    private val dataSourceFactory = DefaultDataSource.Factory(
+        context.applicationContext,
+        httpDataSourceFactory
+    )
+
     val player: ExoPlayer = ExoPlayer.Builder(context.applicationContext)
-        .setMediaSourceFactory(DefaultMediaSourceFactory(httpDataSourceFactory))
+        .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
         .setAudioAttributes(
             AudioAttributes.Builder()
                 .setUsage(C.USAGE_MEDIA)
