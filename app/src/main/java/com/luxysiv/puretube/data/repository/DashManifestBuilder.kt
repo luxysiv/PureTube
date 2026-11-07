@@ -286,10 +286,15 @@ object DashManifestBuilder {
         videos: List<VideoStream>,
         audio: AudioStream
     ): Long? {
-        val approxMs = videos.mapNotNull { it.itagItem?.approxDurationMs }.maxOrNull()
-            ?: audio.itagItem?.approxDurationMs
+        // approxDurationMs = -1 nghĩa là không rõ, không được để nó "thắng"
+        // video/audio còn lại (maxOrNull của -1 luôn là -1).
+        val approxMs = (
+            videos.mapNotNull { it.itagItem?.approxDurationMs } +
+                listOfNotNull(audio.itagItem?.approxDurationMs)
+            )
+            .filter { it > 0 }
+            .maxOrNull()
             ?: return null
-        if (approxMs <= 0) return null
         return (approxMs / 1000L).coerceAtLeast(1L)
     }
 
