@@ -149,7 +149,7 @@ object YouTubePlayerDataSource {
         val videoDetails = root.optJSONObject("videoDetails")
         val details = VideoDetails(
             description = videoDetails?.optString("shortDescription").orEmpty().trim(),
-            viewCount = videoDetails?.optString("viewCount").toLongOrNull() ?: 0L
+            viewCount = videoDetails?.optString("viewCount")?.toLongOrNull() ?: 0L
         )
         return YouTubePlayerResult(
             plan = plan,

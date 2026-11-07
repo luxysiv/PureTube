@@ -321,7 +321,8 @@ object YouTubeMetadataDataSource {
         var duration = "--:--"
         val overlays = thumbnailViewModel?.optJSONArray("overlays")
         if (overlays != null) {
-            for (i in 0 until overlays.length() && duration == "--:--"; i++) {
+            for (i in 0 until overlays.length()) {
+                if (duration != "--:--") break
                 val badges = overlays.optJSONObject(i)
                     ?.optJSONObject("thumbnailBottomOverlayViewModel")
                     ?.optJSONArray("badges")
