@@ -108,7 +108,6 @@ import com.luxysiv.puretube.data.model.VideoItem
 import com.luxysiv.puretube.data.model.formatCompactCount
 import com.luxysiv.puretube.player.PlaybackPosition
 import com.luxysiv.puretube.player.PurePlayerState
-import com.luxysiv.puretube.player.RepeatMode
 import com.luxysiv.puretube.ui.components.ChannelAvatar
 import com.luxysiv.puretube.ui.components.MixCover
 import com.luxysiv.puretube.ui.components.VideoCard
@@ -142,8 +141,6 @@ fun PlayerDetailSheet(
     positionFlow: StateFlow<PlaybackPosition>,
     relatedVideos: List<VideoItem>,
     mixPlaylist: MixPlaylist? = null,
-    queue: List<VideoItem> = emptyList(),
-    repeatMode: RepeatMode = RepeatMode.OFF,
     playbackPlan: PlaybackPlan?,
     videoDetails: VideoDetails?,
     comments: List<CommentItem>,
@@ -180,12 +177,6 @@ fun PlayerDetailSheet(
     onUnskipSponsor: () -> Unit,
     onToggleSponsorWhitelist: () -> Unit,
     onRetry: () -> Unit,
-    onPlayQueueItem: (Int) -> Unit,
-    onRemoveQueueItem: (Int) -> Unit,
-    onMoveQueueItem: (Int, Int) -> Unit,
-    onShuffleQueue: () -> Unit,
-    onClearQueue: () -> Unit,
-    onCycleRepeatMode: () -> Unit,
     onToggleFavorite: (VideoItem) -> Unit,
     onToggleWatchLater: (VideoItem) -> Unit,
     onToggleBackgroundPlay: () -> Unit,
@@ -210,8 +201,6 @@ fun PlayerDetailSheet(
     // YouTube, mở từ nút playlist trên HUD trình phát; đóng/mở độc lập với
     // video đang phát.
     var showMixSheet by remember(mixPlaylist != null) { mutableStateOf(false) }
-    // Hàng đợi người dùng (nút QueueMusic trên HUD).
-    var showQueueSheet by remember { mutableStateOf(false) }
 
     // Vuốt xuống trên video để thu nhỏ: màn hình đi theo ngón tay, thu nhỏ dần
     // và trượt xuống mini player. Thả tay chưa đủ xa thì bật lại như YouTube.
@@ -312,29 +301,6 @@ fun PlayerDetailSheet(
         )
     }
 
-    if (showQueueSheet) {
-        PlaybackQueueSheet(
-            currentVideo = video,
-            queue = queue,
-            mixVideos = mixQueue,
-            repeatMode = repeatMode,
-            onPlay = { index ->
-                showQueueSheet = false
-                onPlayQueueItem(index)
-            },
-            onPlayMixVideo = { selected ->
-                showQueueSheet = false
-                onSelectRelatedVideo(selected)
-            },
-            onRemove = onRemoveQueueItem,
-            onMove = onMoveQueueItem,
-            onShuffle = onShuffleQueue,
-            onClear = onClearQueue,
-            onCycleRepeat = onCycleRepeatMode,
-            onDismiss = { showQueueSheet = false }
-        )
-    }
-
     val hasMix = mixPlaylist != null && mixQueue.isNotEmpty()
 
     val playerContent: @Composable () -> Unit = {
@@ -358,9 +324,6 @@ fun PlayerDetailSheet(
             onSelectCaptionLanguage = onSelectCaptionLanguage,
             onSetSleepTimer = onSetSleepTimer,
             onToggleFullscreen = onToggleFullscreen,
-            // Hàng đợi hiển thị cả "Danh sách kết hợp" phía sau, nên không cần
-            // chuyển hướng sang sheet mix khi hàng đợi rỗng.
-            onOpenQueue = { showQueueSheet = true },
             hasMix = hasMix,
             onOpenMix = { showMixSheet = true },
             onSkipSponsor = onSkipSponsor,

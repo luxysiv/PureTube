@@ -49,7 +49,6 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlaylistPlay
-import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.Replay10
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SkipNext
@@ -114,7 +113,7 @@ import kotlinx.coroutines.flow.StateFlow
  * HUD được thiết kế theo trình phát YouTube:
  *  - lớp mờ gradient trên/dưới, nút play lớn ở giữa khi tạm dừng;
  *  - thanh tiến trình đỏ tràn hai mép, thời gian hiện tại/tổng và còn lại;
- *  - hàng trên: thu nhỏ, tiêu đề/kênh, danh sách kết hợp, hàng đợi, PiP;
+ *  - hàng trên: thu nhỏ, tiêu đề/kênh, danh sách kết hợp, PiP;
  *  - hàng dưới: play/pause, video kế tiếp, phụ đề, cài đặt, toàn màn hình;
  *    nút tua 10 giây xuất hiện khi toàn màn hình;
  *  - cài đặt chất lượng, tốc độ phát, phụ đề và hẹn giờ tắt;
@@ -145,7 +144,6 @@ fun PureVideoPlayerView(
     onSelectCaptionLanguage: (String) -> Unit,
     onSetSleepTimer: (Int) -> Unit,
     onToggleFullscreen: () -> Unit,
-    onOpenQueue: () -> Unit,
     onSkipSponsor: () -> Unit,
     onUnskipSponsor: () -> Unit,
     onToggleSponsorWhitelist: () -> Unit,
@@ -512,16 +510,6 @@ fun PureVideoPlayerView(
                             }
                         )
                     }
-
-                    PlayerIconButton(
-                        icon = Icons.Default.QueueMusic,
-                        contentDescription = "Hàng đợi",
-                        testTag = "player_queue_btn",
-                        onClick = {
-                            touchControls()
-                            onOpenQueue()
-                        }
-                    )
 
                     PlayerIconButton(
                         icon = Icons.Default.PictureInPictureAlt,

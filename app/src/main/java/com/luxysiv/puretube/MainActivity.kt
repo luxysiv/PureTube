@@ -136,8 +136,6 @@ class MainActivity : ComponentActivity() {
                 val recentSearches by viewModel.recentSearches.collectAsStateWithLifecycle()
                 val popularSearches by viewModel.popularSearches.collectAsStateWithLifecycle()
                 val message by viewModel.message.collectAsStateWithLifecycle()
-                val playbackQueue = queueState.queue
-                val repeatMode = queueState.repeatMode
 
                 val favorites by viewModel.favorites.collectAsStateWithLifecycle(initialValue = emptyList())
                 val history by viewModel.history.collectAsStateWithLifecycle(initialValue = emptyList())
@@ -419,8 +417,6 @@ class MainActivity : ComponentActivity() {
                             positionFlow = viewModel.position,
                             relatedVideos = relatedVideos,
                             mixPlaylist = mixPlaylist,
-                            queue = playbackQueue,
-                            repeatMode = repeatMode,
                             videoDetails = videoDetails,
                             comments = comments,
                             commentsLoading = commentsLoading,
@@ -463,12 +459,6 @@ class MainActivity : ComponentActivity() {
                             onToggleSponsorWhitelist =
                                 viewModel::toggleCurrentChannelSponsorWhitelist,
                             onRetry = viewModel::retryPlayback,
-                            onPlayQueueItem = viewModel::playQueueItem,
-                            onRemoveQueueItem = viewModel::removeQueueItem,
-                            onMoveQueueItem = viewModel::moveQueueItem,
-                            onShuffleQueue = viewModel::shuffleQueue,
-                            onClearQueue = viewModel::clearQueue,
-                            onCycleRepeatMode = viewModel::cycleRepeatMode,
                             onToggleFavorite = viewModel::toggleFavorite,
                             onToggleWatchLater = viewModel::toggleWatchLater,
                             onToggleBackgroundPlay = viewModel::toggleBackgroundPlay,
