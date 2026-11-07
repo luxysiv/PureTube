@@ -687,7 +687,7 @@ Chỉ làm sau khi 1–3 ổn định.
   - `playStack` previous; mix index - 1.
 - `PlaybackResolver`:
   - `MediaItem` có `mediaId`, title, artist, artwork, subtitle đúng.
-  - Candidate order theo `isLive`.
+  - Candidate order DASH → HLS → progressive cho cả VOD và live (manifest nhiều chất lượng phải đứng trước để chọn chất lượng hoạt động).
 - `SponsorBlockController`:
   - Auto skip đúng đoạn, không skip khi user vừa tua lại.
   - Manual segment, unskip 5 giây, grace rewind, chain.
