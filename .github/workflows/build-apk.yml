@@ -2,9 +2,9 @@ name: Build APK
 
 on:
   push:
-    branches: [ "main", "master", "dev" ]
+    branches: [ "main" ]
   pull_request:
-    branches: [ "main", "master", "dev" ]
+    branches: [ "main" ]
   workflow_dispatch: # Cho phép bấm nút "Run workflow" thủ công trên GitHub UI
 
 permissions:
@@ -111,17 +111,7 @@ jobs:
           } >> "$GITHUB_ENV"
 
           echo "Đã nạp keystore ký bản release."
-
-      # APK test luôn được build (kể cả nhánh dev) để có thể cài và thử ngay.
-      - name: Build Debug APK
-        run: ./gradlew assembleDebug --stacktrace --no-daemon
-
-      - name: Upload Debug APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: PureTube-debug-apk-${{ github.sha }}
-          path: app/build/outputs/apk/debug/*.apk
-          retention-days: 30
+          
 
       # Chỉ build release khi có đủ signing secrets.
       - name: Build Release APK
