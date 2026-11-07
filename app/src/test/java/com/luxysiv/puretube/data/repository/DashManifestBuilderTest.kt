@@ -120,7 +120,7 @@ class DashManifestBuilderTest {
     }
 
     @Test
-    fun `lists mp4 adaptation set before webm`() {
+    fun `emits a single video adaptation set`() {
         val manifest = DashManifestBuilder.build(
             videoStreams = listOf(
                 videoStream(248, format = MediaFormat.WEBM, height = 1080, codec = "vp9"),
@@ -131,9 +131,28 @@ class DashManifestBuilderTest {
         )
 
         requireNotNull(manifest)
-        val mp4 = manifest.xml.indexOf("mimeType=\"video/mp4\"")
-        val webm = manifest.xml.indexOf("mimeType=\"video/webm\"")
-        assertTrue(mp4 in 0 until webm)
+        // Hai AdaptationSet video sẽ khiến Media3 đổi TrackGroup khi đổi chất
+        // lượng; trên cùng độ phân giải, H.264 được ưu tiên.
+        assertEquals(1, Regex("mimeType=\"video/").findAll(manifest.xml).count())
+        assertTrue(manifest.xml.contains("mimeType=\"video/mp4\""))
+        assertFalse(manifest.xml.contains("mimeType=\"video/webm\""))
+    }
+
+    @Test
+    fun `picks the codec family with the highest available quality`() {
+        val manifest = DashManifestBuilder.build(
+            videoStreams = listOf(
+                videoStream(137, format = MediaFormat.MPEG_4, height = 1080),
+                videoStream(313, format = MediaFormat.WEBM, height = 2160, codec = "vp09.00.51.08")
+            ),
+            audioStreams = listOf(audioStream(140)),
+            durationSeconds = 60
+        )
+
+        requireNotNull(manifest)
+        assertEquals(listOf(2160), manifest.videoHeights)
+        assertTrue(manifest.xml.contains("mimeType=\"video/webm\""))
+        assertFalse(manifest.xml.contains("mimeType=\"video/mp4\""))
     }
 
     @Test
@@ -161,7 +180,7 @@ class DashManifestBuilderTest {
     }
 
     @Test
-    fun `deduplicates equal heights across codecs`() {
+    fun `keeps only the chosen codec family`() {
         val manifest = DashManifestBuilder.build(
             videoStreams = listOf(
                 videoStream(137, height = 1080, codec = "avc1"),
@@ -174,7 +193,9 @@ class DashManifestBuilderTest {
 
         requireNotNull(manifest)
         assertEquals(listOf(1080, 720), manifest.videoHeights)
-        assertEquals(4, Regex("<Representation").findAll(manifest.xml).count())
+        // 2 representation video H.264 + 1 audio; representation VP9 bị loại.
+        assertEquals(3, Regex("<Representation").findAll(manifest.xml).count())
+        assertFalse(manifest.xml.contains("itag=248"))
     }
 
     @Test

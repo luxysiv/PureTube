@@ -31,6 +31,10 @@ data class GeneratedDashManifest(
  * NewPipe dùng cho manifest tự sinh. ExoPlayer nhờ đó thấy toàn bộ track và
  * đổi chất lượng bằng track selection thay vì phải thay MediaItem.
  *
+ * Manifest chỉ chứa **một họ codec** (H.264, hoặc VP9/AV1 nếu họ đó có dải
+ * chất lượng cao hơn). Nhiều `<AdaptationSet>` video sẽ khiến việc đổi chất
+ * lượng nhảy TrackGroup và dựng lại toàn bộ sample stream, gây khựng.
+ *
  * Các luồng không có `initRange`/`indexRange` hoặc URL không dùng được sẽ bị
  * bỏ qua. Trả về null khi thiếu video hoặc audio để caller quay về nguồn khác.
  */
@@ -44,8 +48,11 @@ object DashManifestBuilder {
 
     private val VIDEO_MIME_TYPES = setOf("video/mp4", "video/webm")
 
-    /** MP4/H.264 trước, rồi WebM/VP9; các codec khác vẫn được giữ nếu hợp lệ. */
-    private val VIDEO_MIME_ORDER = listOf("video/mp4", "video/webm")
+    /**
+     * Thứ tự ưu tiên khi hai họ codec có cùng độ phân giải cao nhất / số mức
+     * chất lượng. H.264 tương thích rộng nhất, sau đó VP9, AV1, HEVC.
+     */
+    private val CODEC_FAMILY_ORDER = listOf("avc", "vp9", "av01", "hevc")
 
     fun build(info: StreamInfo): GeneratedDashManifest? = build(
         videoStreams = info.videoOnlyStreams.orEmpty(),
@@ -73,13 +80,25 @@ object DashManifestBuilder {
             ?: resolveDurationSeconds(videos, audio)
             ?: return null
 
-        val groups = videos
-            .groupBy { it.mediaMimeType() }
-            .toSortedMap(
-                compareBy { mime ->
-                    VIDEO_MIME_ORDER.indexOf(mime).let { if (it < 0) Int.MAX_VALUE else it }
+        // Media3 coi mỗi <AdaptationSet> là một TrackGroup và chỉ chọn MỘT
+        // TrackGroup cho video. Nếu ta đưa cả mp4 lẫn webm vào manifest, việc
+        // đổi chất lượng có thể nhảy sang AdaptationSet khác → toàn bộ
+        // ChunkSampleStream bị dựng lại, gây khựng rõ rệt. Vì vậy chỉ xuất
+        // một họ codec, chọn họ có dải chất lượng cao nhất để vẫn giữ được
+        // các mức 1440p/2160p nếu video có.
+        val chosenFamily = videos
+            .groupBy { it.codecFamily() }
+            .entries
+            .maxWithOrNull(
+                compareBy<Map.Entry<String, List<VideoStream>>> { entry ->
+                    entry.value.maxOf { it.height }
                 }
+                    .thenBy { entry -> entry.value.map { it.height }.distinct().size }
+                    .thenByDescending { entry -> codecFamilyPriority(entry.key) }
             )
+            ?: return null
+        val chosenVideos = chosenFamily.value
+        val videoMimeType = chosenVideos.first().mediaMimeType()
 
         val xml = buildString {
             append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
@@ -100,17 +119,14 @@ object DashManifestBuilder {
             append(">\n")
             append("  <Period>\n")
 
-            var adaptationSetId = 0
-            groups.forEach { (mime, streams) ->
-                appendVideoAdaptationSet(adaptationSetId++, mime, streams)
-            }
-            appendAudioAdaptationSet(adaptationSetId, audio)
+            appendVideoAdaptationSet(0, videoMimeType, chosenVideos)
+            appendAudioAdaptationSet(1, audio)
 
             append("  </Period>\n")
             append("</MPD>\n")
         }
 
-        val heights = videos.map { it.height }.distinct().sortedDescending()
+        val heights = chosenVideos.map { it.height }.distinct().sortedDescending()
         return GeneratedDashManifest(xml = xml, videoHeights = heights)
     }
 
@@ -252,6 +268,26 @@ object DashManifestBuilder {
 
     private fun VideoStream.mediaMimeType(): String =
         (format?.mimeType ?: itagItem?.mediaFormat?.mimeType).orEmpty()
+
+    /**
+     * Họ codec dùng để gom các representation có thể đổi qua lại liền mạch.
+     * Đổi codec (ví dụ H.264 → VP9) buộc decoder khởi tạo lại nên ta tách
+     * riêng; chỉ một họ được đưa vào manifest.
+     */
+    private fun VideoStream.codecFamily(): String {
+        val value = codec.orEmpty().lowercase(Locale.US)
+        return when {
+            value.startsWith("avc1") || value.startsWith("avc3") -> "avc"
+            value.startsWith("hev1") || value.startsWith("hvc1") -> "hevc"
+            value.startsWith("av01") -> "av01"
+            value.startsWith("vp09") || value.startsWith("vp9") -> "vp9"
+            value.isBlank() -> mediaMimeType()
+            else -> value.substringBefore('.')
+        }
+    }
+
+    private fun codecFamilyPriority(family: String): Int =
+        CODEC_FAMILY_ORDER.indexOf(family).let { if (it < 0) Int.MAX_VALUE else it }
 
     private fun AudioStream.mediaMimeType(): String =
         (format?.mimeType ?: itagItem?.mediaFormat?.mimeType).orEmpty()
