@@ -124,7 +124,7 @@ import kotlin.math.abs
  *  - hai thẻ chồng lớp cho giới thiệu và bình luận: vuốt ngang để trượt thẻ
  *    trên đi và lộ thẻ dưới; chạm vào thẻ sẽ mở bottom sheet phủ lên toàn bộ
  *    giao diện (giống YouTube), không mở rộng tại chỗ;
- *  - "Video tiếp theo" với thẻ thumbnail rộng + nút tự động phát;
+ *  - danh sách video gợi ý (không tiêu đề) với thẻ thumbnail rộng;
  *  - "Danh sách kết hợp" mở ngay trong trình phát bằng nút playlist trên HUD
  *    (nổi lên từ đáy màn hình); trang xem phía dưới chỉ còn video gợi ý;
  *  - bình luận thật lấy từ NewPipe Extractor, có phản hồi mở rộng được.
@@ -1744,15 +1744,14 @@ private fun MixQueueSheet(
 }
 
 /* ------------------------------------------------------------------------- */
-/* Video tiếp theo                                                            */
+/* Video gợi ý                                                                */
 /* ------------------------------------------------------------------------- */
 
 /**
- * Toàn bộ phần "Video tiếp theo" dùng chung cho cả bố cục điện thoại và
- * tablet.
+ * Danh sách video gợi ý dùng chung cho cả bố cục điện thoại và tablet.
  *
- * "Tự động phát" đã được đưa vào HUD trình phát; phần này chỉ còn tiêu đề và
- * các video gợi ý kế tiếp.
+ * Không còn tiêu đề: danh sách nối thẳng sau phần mix/nội dung phía trên, chỉ
+ * giữ đường phân cách khi cần tách khỏi khối trước đó.
  */
 private fun LazyListScope.upNextSection(
     related: List<VideoItem>,
@@ -1764,25 +1763,18 @@ private fun LazyListScope.upNextSection(
     onToggleWatchLater: (VideoItem) -> Unit,
     showTopDivider: Boolean
 ) {
-    item(key = "up_next_header") {
-        Column(modifier = Modifier.padding(horizontal = 16.dp)) {
-            if (showTopDivider) {
+    if (showTopDivider) {
+        item(key = "up_next_divider") {
+            Column(modifier = Modifier.padding(horizontal = 16.dp)) {
                 Spacer(modifier = Modifier.height(4.dp))
                 HorizontalDivider(
                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
                 )
             }
-            UpNextHeader()
         }
     }
 
     if (related.isNotEmpty()) {
-        item(key = "related_header") {
-            RelatedVideosHeader(
-                modifier = Modifier.padding(horizontal = 16.dp)
-            )
-        }
-
         items(
             count = related.size,
             key = { index -> "related_${related[index].id}" }
@@ -1802,24 +1794,6 @@ private fun LazyListScope.upNextSection(
                     .padding(horizontal = 16.dp)
             )
         }
-    }
-}
-
-@Composable
-private fun UpNextHeader() {
-    val colorScheme = MaterialTheme.colorScheme
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 16.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = "Video tiếp theo",
-            color = colorScheme.onSurface,
-            fontSize = 16.sp,
-            fontWeight = FontWeight.Medium
-        )
     }
 }
 
@@ -1949,22 +1923,6 @@ private fun MixQueueRow(
                 overflow = TextOverflow.Ellipsis
             )
         }
-    }
-}
-
-@Composable
-private fun RelatedVideosHeader(
-    modifier: Modifier = Modifier
-) {
-    val colorScheme = MaterialTheme.colorScheme
-    Column(modifier = modifier.fillMaxWidth()) {
-        Text(
-            text = "Video liên quan",
-            color = colorScheme.onSurface,
-            fontSize = 16.sp,
-            fontWeight = FontWeight.Medium,
-            modifier = Modifier.padding(top = 16.dp, bottom = 4.dp)
-        )
     }
 }
 
