@@ -15,6 +15,7 @@ import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -25,17 +26,20 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -47,6 +51,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Forward10
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
+import androidx.compose.material.icons.filled.HighQuality
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardDoubleArrowLeft
 import androidx.compose.material.icons.filled.KeyboardDoubleArrowRight
@@ -58,10 +63,13 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.Replay10
 import androidx.compose.material.icons.filled.RepeatOne
+import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Subtitles
+import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -73,7 +81,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -83,6 +90,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -94,6 +102,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -101,6 +110,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.C
 import androidx.media3.common.Player
@@ -1157,15 +1168,21 @@ private val speedOptions = listOf(
     2.0f, 2.25f, 2.5f, 2.75f, 3.0f
 )
 
+/** Ba nhóm cài đặt, mỗi nhóm là một tab/chế độ thay vì một thẻ dài. */
+private enum class PlayerSettingsTab(val label: String, val icon: ImageVector) {
+    Quality(label = "Chất lượng", icon = Icons.Default.HighQuality),
+    Speed(label = "Tốc độ", icon = Icons.Default.Speed),
+    Captions(label = "Phụ đề", icon = Icons.Default.Subtitles)
+}
+
 /**
- * Bảng cài đặt dùng chung cho điện thoại và tablet.
+ * Bảng cài đặt thích ứng, tối giản chữ:
  *
- * - Điện thoại: một cột, mỗi nhóm là một thẻ riêng; chip tự xuống dòng nên
- *   không còn hàng chip phải vuốt ngang và không bỏ sót tùy chọn.
- * - Tablet / màn hình rộng (>= 600dp): nội dung giới hạn bề rộng và chia hai
- *   cột để không kéo thành một dải quá rộng.
- * - Toàn bộ nội dung cuộn dọc: điện thoại nằm ngang hoặc cửa sổ thấp vẫn
- *   xem được hết các nhóm cài đặt thay vì bị cắt.
+ * - Điện thoại: bottom sheet với ba tab ngang, nội dung chỉ gồm các chip lựa
+ *   chọn và công tắc. Không còn khối mô tả dài hay trạng thái mạng.
+ * - Màn hình rộng (>= 600dp, gồm cả điện thoại nằm ngang): hộp thoại nổi với
+ *   danh sách tab dọc bên trái và nội dung bên phải, dùng được chiều ngang.
+ * - Màu lấy hoàn toàn từ [MaterialTheme] nên tự đổi theo Sáng/Tối.
  */
 @Composable
 private fun PlayerSettingsSheet(
@@ -1181,107 +1198,129 @@ private fun PlayerSettingsSheet(
     onResetPlaybackParameters: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var activeTab by rememberSaveable { mutableStateOf(PlayerSettingsTab.Quality) }
+    val wide = LocalConfiguration.current.screenWidthDp >= 600
+    val colors = MaterialTheme.colorScheme
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        sheetMaxWidth = 680.dp,
-        containerColor = Color(0xFF1C1C1E),
-        contentColor = Color.White,
-        scrimColor = Color.Black.copy(alpha = 0.55f),
-        dragHandle = {
-            BottomSheetDefaults.DragHandle(
-                color = Color.White.copy(alpha = 0.28f)
-            )
-        }
-    ) {
-        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-            val wide = maxWidth >= 600.dp
-            val horizontalPadding = if (wide) 28.dp else 20.dp
-
-            Column(
+    if (wide) {
+        Dialog(
+            onDismissRequest = onDismiss,
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            BoxWithConstraints(
                 modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(
-                        start = horizontalPadding,
-                        end = horizontalPadding,
-                        bottom = 24.dp
-                    )
+                    .fillMaxSize()
+                    .padding(24.dp),
+                contentAlignment = Alignment.Center
             ) {
-                PlayerSettingsHeader(
-                    isMeteredNetwork = playerState.isMeteredNetwork,
-                    onDismiss = onDismiss
-                )
-
-                if (wide) {
-                    // Tablet: hai cột, chất lượng/tốc độ bên trái và âm
-                    // thanh/phụ đề bên phải để cân chiều cao hai cột.
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                Surface(
+                    modifier = Modifier
+                        .widthIn(min = 560.dp, max = 780.dp)
+                        .fillMaxWidth(0.94f)
+                        .heightIn(max = maxHeight),
+                    shape = RoundedCornerShape(24.dp),
+                    color = colors.surfaceContainerHigh,
+                    contentColor = colors.onSurface,
+                    tonalElevation = 3.dp
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .verticalScroll(rememberScrollState())
+                            .padding(bottom = 8.dp)
                     ) {
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        PlayerSettingsHeader(
+                            playbackSpeed = playerState.playbackSpeed,
+                            onResetPlaybackParameters = onResetPlaybackParameters,
+                            onDismiss = onDismiss
+                        )
+                        HorizontalDivider(color = colors.outlineVariant)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(IntrinsicSize.Min)
                         ) {
-                            QualitySettingsCard(
-                                playerState = playerState,
-                                activeVideoHeight = activeVideoHeight,
-                                onSetQuality = onSetQuality
-                            )
-                            SpeedSettingsCard(
-                                playerState = playerState,
-                                onSetPlaybackSpeed = onSetPlaybackSpeed,
-                                onResetPlaybackParameters = onResetPlaybackParameters
-                            )
+                            Column(
+                                modifier = Modifier
+                                    .width(236.dp)
+                                    .fillMaxHeight()
+                                    .background(colors.surfaceContainer)
+                                    .padding(vertical = 10.dp)
+                            ) {
+                                SettingsRail(
+                                    activeTab = activeTab,
+                                    playerState = playerState,
+                                    captionTracks = captionTracks,
+                                    activeCaptionLanguage = activeCaptionLanguage,
+                                    activeVideoHeight = activeVideoHeight,
+                                    onSelect = { activeTab = it }
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(horizontal = 22.dp, vertical = 20.dp)
+                            ) {
+                                PlayerSettingsBody(
+                                    activeTab = activeTab,
+                                    playerState = playerState,
+                                    captionTracks = captionTracks,
+                                    activeCaptionLanguage = activeCaptionLanguage,
+                                    activeVideoHeight = activeVideoHeight,
+                                    onToggleCaptions = onToggleCaptions,
+                                    onSelectCaptionLanguage = onSelectCaptionLanguage,
+                                    onSetQuality = onSetQuality,
+                                    onSetPlaybackSpeed = onSetPlaybackSpeed,
+                                    onToggleSkipSilence = onToggleSkipSilence
+                                )
+                            }
                         }
-
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            SkipSilenceSettingsCard(
-                                playerState = playerState,
-                                onToggleSkipSilence = onToggleSkipSilence
-                            )
-                            CaptionSettingsCard(
-                                playerState = playerState,
-                                captionTracks = captionTracks,
-                                activeCaptionLanguage = activeCaptionLanguage,
-                                onToggleCaptions = onToggleCaptions,
-                                onSelectCaptionLanguage = onSelectCaptionLanguage
-                            )
-                        }
-                    }
-                } else {
-                    // Điện thoại: một cột, cuộn dọc.
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        QualitySettingsCard(
-                            playerState = playerState,
-                            activeVideoHeight = activeVideoHeight,
-                            onSetQuality = onSetQuality
-                        )
-                        SpeedSettingsCard(
-                            playerState = playerState,
-                            onSetPlaybackSpeed = onSetPlaybackSpeed,
-                            onResetPlaybackParameters = onResetPlaybackParameters
-                        )
-                        SkipSilenceSettingsCard(
-                            playerState = playerState,
-                            onToggleSkipSilence = onToggleSkipSilence
-                        )
-                        CaptionSettingsCard(
-                            playerState = playerState,
-                            captionTracks = captionTracks,
-                            activeCaptionLanguage = activeCaptionLanguage,
-                            onToggleCaptions = onToggleCaptions,
-                            onSelectCaptionLanguage = onSelectCaptionLanguage
-                        )
                     }
                 }
+            }
+        }
+    } else {
+        ModalBottomSheet(
+            onDismissRequest = onDismiss,
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            sheetMaxWidth = 680.dp,
+            containerColor = colors.surfaceContainerHigh,
+            contentColor = colors.onSurface,
+            scrimColor = colors.scrim.copy(alpha = 0.55f),
+            dragHandle = {
+                BottomSheetDefaults.DragHandle(
+                    color = colors.onSurfaceVariant.copy(alpha = 0.4f)
+                )
+            }
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 24.dp)
+            ) {
+                PlayerSettingsHeader(
+                    playbackSpeed = playerState.playbackSpeed,
+                    onResetPlaybackParameters = onResetPlaybackParameters,
+                    onDismiss = onDismiss
+                )
+                SettingsTabStrip(
+                    activeTab = activeTab,
+                    onSelect = { activeTab = it }
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+                PlayerSettingsBody(
+                    activeTab = activeTab,
+                    playerState = playerState,
+                    captionTracks = captionTracks,
+                    activeCaptionLanguage = activeCaptionLanguage,
+                    activeVideoHeight = activeVideoHeight,
+                    onToggleCaptions = onToggleCaptions,
+                    onSelectCaptionLanguage = onSelectCaptionLanguage,
+                    onSetQuality = onSetQuality,
+                    onSetPlaybackSpeed = onSetPlaybackSpeed,
+                    onToggleSkipSilence = onToggleSkipSilence
+                )
             }
         }
     }
@@ -1289,223 +1328,333 @@ private fun PlayerSettingsSheet(
 
 @Composable
 private fun PlayerSettingsHeader(
-    isMeteredNetwork: Boolean,
+    playbackSpeed: Float,
+    onResetPlaybackParameters: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val colors = MaterialTheme.colorScheme
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(bottom = 14.dp),
+            .padding(start = 8.dp, end = 4.dp, top = 4.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = "Cài đặt trình phát",
-                color = Color.White,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = if (isMeteredNetwork) {
-                    "Đang phát bằng dữ liệu di động"
-                } else {
-                    "Đang phát bằng Wi-Fi"
-                },
-                color = Color.White.copy(alpha = 0.55f),
-                fontSize = 12.sp
-            )
+        Text(
+            text = "Cài đặt",
+            color = colors.onSurface,
+            fontSize = 18.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.weight(1f)
+        )
+        if (playbackSpeed != 1f) {
+            IconButton(
+                onClick = onResetPlaybackParameters,
+                modifier = Modifier.size(40.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.RestartAlt,
+                    contentDescription = "Đặt lại tốc độ phát",
+                    tint = colors.onSurfaceVariant,
+                    modifier = Modifier.size(21.dp)
+                )
+            }
         }
         IconButton(
             onClick = onDismiss,
-            modifier = Modifier
-                .size(40.dp)
-                .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.08f))
+            modifier = Modifier.size(40.dp)
         ) {
             Icon(
                 imageVector = Icons.Default.Close,
                 contentDescription = "Đóng cài đặt",
-                tint = Color.White,
-                modifier = Modifier.size(20.dp)
+                tint = colors.onSurfaceVariant,
+                modifier = Modifier.size(21.dp)
             )
         }
     }
 }
 
+/** Tab ngang cho điện thoại: icon + nhãn ngắn, không cần cuộn. */
 @Composable
-private fun SettingsCard(
-    title: String,
-    modifier: Modifier = Modifier,
-    badge: String? = null,
-    content: @Composable ColumnScope.() -> Unit
+private fun SettingsTabStrip(
+    activeTab: PlayerSettingsTab,
+    onSelect: (PlayerSettingsTab) -> Unit
 ) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        color = Color.White.copy(alpha = 0.07f),
-        contentColor = Color.White,
-        shape = RoundedCornerShape(18.dp)
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(colors.surfaceContainer)
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
+        PlayerSettingsTab.entries.forEach { tab ->
+            val selected = tab == activeTab
+            Surface(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(11.dp))
+                    .clickable { onSelect(tab) },
+                color = if (selected) colors.primaryContainer else Color.Transparent,
+                contentColor = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant
             ) {
-                Text(
-                    text = title,
-                    color = Color.White.copy(alpha = 0.62f),
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 0.8.sp,
-                    modifier = Modifier.weight(1f)
-                )
-                if (!badge.isNullOrBlank()) {
+                Column(
+                    modifier = Modifier.padding(vertical = 7.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Icon(
+                        imageVector = tab.icon,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = badge,
-                        color = Color.White.copy(alpha = 0.78f),
+                        text = tab.label,
                         fontSize = 11.sp,
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.1f))
-                            .padding(horizontal = 9.dp, vertical = 3.dp)
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
-            Spacer(modifier = Modifier.height(10.dp))
-            content()
         }
     }
 }
 
+/** Danh sách tab dọc kèm giá trị hiện tại cho màn hình rộng. */
 @Composable
-private fun QualitySettingsCard(
+private fun SettingsRail(
+    activeTab: PlayerSettingsTab,
     playerState: PurePlayerState,
+    captionTracks: List<CaptionTrackOption>,
+    activeCaptionLanguage: String,
     activeVideoHeight: Int?,
-    onSetQuality: (Int?) -> Unit,
-    modifier: Modifier = Modifier
+    onSelect: (PlayerSettingsTab) -> Unit
 ) {
-    SettingsCard(
-        title = "CHẤT LƯỢNG",
-        badge = if (playerState.isMeteredNetwork) "Dữ liệu di động" else "Wi-Fi",
-        modifier = modifier
+    val colors = MaterialTheme.colorScheme
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        val qualityOptions = listOf<Int?>(null) + playerState.availableQualities
-        val autoLabel = if (
-            playerState.selectedQuality == "Tự động" &&
-            activeVideoHeight != null
-        ) {
-            "Tự động (${activeVideoHeight}p)"
-        } else {
-            "Tự động"
-        }
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            qualityOptions.forEach { height ->
-                val baseLabel = if (height == null) "Tự động" else "${height}p"
-                SettingsChip(
-                    label = if (height == null) autoLabel else baseLabel,
-                    selected = playerState.selectedQuality == baseLabel,
-                    onClick = { onSetQuality(height) }
+        PlayerSettingsTab.entries.forEach { tab ->
+            val selected = tab == activeTab
+            val summary = when (tab) {
+                PlayerSettingsTab.Quality -> qualityValue(playerState, activeVideoHeight)
+                PlayerSettingsTab.Speed -> "${formatSpeed(playerState.playbackSpeed)}x"
+                PlayerSettingsTab.Captions -> captionValue(
+                    playerState = playerState,
+                    captionTracks = captionTracks,
+                    activeCaptionLanguage = activeCaptionLanguage
                 )
+            }
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable { onSelect(tab) },
+                color = if (selected) colors.primaryContainer else Color.Transparent,
+                contentColor = if (selected) colors.onPrimaryContainer else colors.onSurface
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = tab.icon,
+                        contentDescription = null,
+                        tint = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = tab.label,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1
+                        )
+                        Spacer(modifier = Modifier.height(1.dp))
+                        Text(
+                            text = summary,
+                            color = if (selected) {
+                                colors.onPrimaryContainer.copy(alpha = 0.78f)
+                            } else {
+                                colors.onSurfaceVariant
+                            },
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun SpeedSettingsCard(
+private fun PlayerSettingsBody(
+    activeTab: PlayerSettingsTab,
     playerState: PurePlayerState,
+    captionTracks: List<CaptionTrackOption>,
+    activeCaptionLanguage: String,
+    activeVideoHeight: Int?,
+    onToggleCaptions: () -> Unit,
+    onSelectCaptionLanguage: (String) -> Unit,
+    onSetQuality: (Int?) -> Unit,
     onSetPlaybackSpeed: (Float) -> Unit,
-    onResetPlaybackParameters: () -> Unit,
+    onToggleSkipSilence: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    SettingsCard(title = "TỐC ĐỘ PHÁT", modifier = modifier) {
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            speedOptions.forEach { speed ->
-                SettingsChip(
-                    label = "${formatSpeed(speed)}x",
-                    selected = playerState.playbackSpeed == speed,
-                    onClick = { onSetPlaybackSpeed(speed) }
-                )
-            }
-            SettingsChip(
-                label = "Đặt lại",
-                selected = false,
-                onClick = onResetPlaybackParameters
+    Column(modifier = modifier.fillMaxWidth()) {
+        when (activeTab) {
+            PlayerSettingsTab.Quality -> QualitySettingsContent(
+                playerState = playerState,
+                activeVideoHeight = activeVideoHeight,
+                onSetQuality = onSetQuality
+            )
+
+            PlayerSettingsTab.Speed -> SpeedSettingsContent(
+                playerState = playerState,
+                onSetPlaybackSpeed = onSetPlaybackSpeed,
+                onToggleSkipSilence = onToggleSkipSilence
+            )
+
+            PlayerSettingsTab.Captions -> CaptionSettingsContent(
+                playerState = playerState,
+                captionTracks = captionTracks,
+                activeCaptionLanguage = activeCaptionLanguage,
+                onToggleCaptions = onToggleCaptions,
+                onSelectCaptionLanguage = onSelectCaptionLanguage
             )
         }
     }
 }
 
 @Composable
-private fun SkipSilenceSettingsCard(
+private fun QualitySettingsContent(
     playerState: PurePlayerState,
-    onToggleSkipSilence: () -> Unit,
-    modifier: Modifier = Modifier
+    activeVideoHeight: Int?,
+    onSetQuality: (Int?) -> Unit
 ) {
-    SettingsCard(title = "ÂM THANH", modifier = modifier) {
-        SettingsSwitchRow(
-            title = "Bỏ qua khoảng lặng",
-            subtitle = "Tự tua nhanh qua đoạn không có âm thanh",
-            checked = playerState.isSkipSilenceEnabled,
-            onCheckedChange = { onToggleSkipSilence() }
+    val autoLabel = if (
+        playerState.selectedQuality == "Tự động" &&
+        activeVideoHeight != null
+    ) {
+        "Tự động (${activeVideoHeight}p)"
+    } else {
+        "Tự động"
+    }
+    SettingsChipFlow {
+        SettingsOptionChip(
+            label = autoLabel,
+            selected = playerState.selectedQuality == "Tự động",
+            onClick = { onSetQuality(null) }
         )
+        playerState.availableQualities.forEach { height ->
+            val label = "${height}p"
+            SettingsOptionChip(
+                label = label,
+                selected = playerState.selectedQuality == label,
+                onClick = { onSetQuality(height) }
+            )
+        }
     }
 }
 
 @Composable
-private fun CaptionSettingsCard(
+private fun SpeedSettingsContent(
+    playerState: PurePlayerState,
+    onSetPlaybackSpeed: (Float) -> Unit,
+    onToggleSkipSilence: () -> Unit
+) {
+    SettingsChipFlow {
+        speedOptions.forEach { speed ->
+            SettingsOptionChip(
+                label = "${formatSpeed(speed)}x",
+                selected = playerState.playbackSpeed == speed,
+                onClick = { onSetPlaybackSpeed(speed) }
+            )
+        }
+    }
+
+    Spacer(modifier = Modifier.height(14.dp))
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    Spacer(modifier = Modifier.height(6.dp))
+
+    SettingsToggleRow(
+        title = "Bỏ qua khoảng lặng",
+        icon = Icons.Default.VolumeUp,
+        checked = playerState.isSkipSilenceEnabled,
+        onCheckedChange = { onToggleSkipSilence() }
+    )
+}
+
+@Composable
+private fun CaptionSettingsContent(
     playerState: PurePlayerState,
     captionTracks: List<CaptionTrackOption>,
     activeCaptionLanguage: String,
     onToggleCaptions: () -> Unit,
-    onSelectCaptionLanguage: (String) -> Unit,
-    modifier: Modifier = Modifier
+    onSelectCaptionLanguage: (String) -> Unit
 ) {
-    val hasCaptions = captionTracks.isNotEmpty()
-    val captionsEnabled = playerState.captionsEnabled
-
-    SettingsCard(title = "PHỤ ĐỀ", modifier = modifier) {
-        SettingsSwitchRow(
-            title = "Phụ đề",
-            subtitle = when {
-                !hasCaptions -> "Video này không có phụ đề"
-                captionsEnabled -> "Đang bật"
-                else -> "Đang tắt"
-            },
-            checked = captionsEnabled,
-            enabled = hasCaptions,
-            onCheckedChange = { onToggleCaptions() },
-            leadingIcon = Icons.Default.Subtitles
+    if (captionTracks.isEmpty()) {
+        SettingsEmptyHint(
+            icon = Icons.Default.Subtitles,
+            text = "Video này không có phụ đề"
         )
+        return
+    }
 
-        // Chọn ngôn ngữ phụ đề (giống menu CC của YouTube).
-        if (hasCaptions && captionsEnabled) {
-            Spacer(modifier = Modifier.height(12.dp))
-            HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
-            Spacer(modifier = Modifier.height(10.dp))
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                captionTracks.forEach { track ->
-                    SettingsChip(
-                        label = track.label,
-                        selected = track.languageTag == activeCaptionLanguage,
-                        onClick = { onSelectCaptionLanguage(track.languageTag) }
-                    )
-                }
+    SettingsToggleRow(
+        title = "Hiện phụ đề",
+        icon = Icons.Default.Subtitles,
+        checked = playerState.captionsEnabled,
+        onCheckedChange = { onToggleCaptions() }
+    )
+
+    if (playerState.captionsEnabled) {
+        Spacer(modifier = Modifier.height(14.dp))
+        Text(
+            text = "Ngôn ngữ",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        SettingsChipFlow {
+            captionTracks.forEach { track ->
+                SettingsOptionChip(
+                    label = track.label,
+                    selected = track.languageTag == activeCaptionLanguage,
+                    onClick = { onSelectCaptionLanguage(track.languageTag) }
+                )
             }
         }
     }
+}
+
+/** Giá trị ngắn gọn hiển thị cạnh tên tab trên màn hình rộng. */
+private fun qualityValue(
+    playerState: PurePlayerState,
+    activeVideoHeight: Int?
+): String = if (playerState.selectedQuality == "Tự động") {
+    if (activeVideoHeight != null) "Tự động · ${activeVideoHeight}p" else "Tự động"
+} else {
+    playerState.selectedQuality
+}
+
+private fun captionValue(
+    playerState: PurePlayerState,
+    captionTracks: List<CaptionTrackOption>,
+    activeCaptionLanguage: String
+): String = when {
+    captionTracks.isEmpty() -> "Không có"
+    !playerState.captionsEnabled -> "Tắt"
+    else -> captionTracks.firstOrNull { it.languageTag == activeCaptionLanguage }?.label
+        ?: "Bật"
 }
 
 /** Một ngôn ngữ phụ đề lấy từ track text thật của Media3. */
@@ -1577,101 +1726,137 @@ private fun captionKey(format: androidx.media3.common.Format): String =
         ?: format.label?.toString().orEmpty()
 
 @Composable
-private fun SettingsSwitchRow(
+private fun SettingsToggleRow(
     title: String,
-    subtitle: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    leadingIcon: ImageVector? = null
+    icon: ImageVector? = null,
+    enabled: Boolean = true
 ) {
+    val colors = MaterialTheme.colorScheme
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(12.dp))
             .clickable(enabled = enabled) { onCheckedChange(!checked) }
-            .padding(vertical = 2.dp),
+            .padding(horizontal = 4.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (leadingIcon != null) {
-            Icon(
-                imageVector = leadingIcon,
-                contentDescription = null,
-                tint = when {
-                    !enabled -> Color.White.copy(alpha = 0.3f)
-                    checked -> YouTubeRed
-                    else -> Color.White.copy(alpha = 0.8f)
-                },
-                modifier = Modifier.size(22.dp)
-            )
+        if (icon != null) {
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(RoundedCornerShape(11.dp))
+                    .background(
+                        if (checked && enabled) {
+                            colors.primary.copy(alpha = 0.12f)
+                        } else {
+                            colors.surfaceContainer
+                        }
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = when {
+                        !enabled -> colors.onSurfaceVariant.copy(alpha = 0.38f)
+                        checked -> colors.primary
+                        else -> colors.onSurfaceVariant
+                    },
+                    modifier = Modifier.size(20.dp)
+                )
+            }
             Spacer(modifier = Modifier.width(12.dp))
         }
 
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                color = if (enabled) {
-                    Color.White
-                } else {
-                    Color.White.copy(alpha = 0.42f)
-                },
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = subtitle,
-                color = if (enabled) {
-                    Color.White.copy(alpha = 0.58f)
-                } else {
-                    Color.White.copy(alpha = 0.32f)
-                },
-                fontSize = 12.sp,
-                lineHeight = 16.sp
-            )
-        }
+        Text(
+            text = title,
+            color = if (enabled) colors.onSurface else colors.onSurface.copy(alpha = 0.38f),
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.weight(1f)
+        )
 
         Spacer(modifier = Modifier.width(10.dp))
 
         Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,
-            enabled = enabled,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = Color.White,
-                checkedTrackColor = YouTubeRed,
-                uncheckedThumbColor = Color.White.copy(alpha = 0.85f),
-                uncheckedTrackColor = Color.White.copy(alpha = 0.24f),
-                disabledCheckedThumbColor = Color.White.copy(alpha = 0.4f),
-                disabledUncheckedThumbColor = Color.White.copy(alpha = 0.3f),
-                disabledUncheckedTrackColor = Color.White.copy(alpha = 0.12f)
-            )
+            enabled = enabled
         )
     }
 }
 
 @Composable
-private fun SettingsChip(
+private fun SettingsChipFlow(content: @Composable () -> Unit) {
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        content()
+    }
+}
+
+@Composable
+private fun SettingsOptionChip(
     label: String,
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = MaterialTheme.colorScheme
     Surface(
         modifier = modifier
-            .clip(CircleShape)
+            .heightIn(min = 40.dp)
+            .clip(RoundedCornerShape(10.dp))
             .clickable(onClick = onClick),
-        color = if (selected) Color.White else Color.White.copy(alpha = 0.12f),
-        contentColor = if (selected) Color.Black else Color.White,
-        shape = CircleShape
+        shape = RoundedCornerShape(10.dp),
+        color = if (selected) colors.primaryContainer else colors.surfaceContainerLowest,
+        contentColor = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant,
+        border = if (selected) null else BorderStroke(1.dp, colors.outlineVariant)
     ) {
+        Box(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = label,
+                fontSize = 13.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
+private fun SettingsEmptyHint(
+    icon: ImageVector,
+    text: String
+) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(colors.surfaceContainer)
+            .padding(horizontal = 16.dp, vertical = 18.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = colors.onSurfaceVariant,
+            modifier = Modifier.size(22.dp)
+        )
         Text(
-            text = label,
-            fontSize = 13.sp,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            maxLines = 1,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+            text = text,
+            color = colors.onSurfaceVariant,
+            fontSize = 14.sp
         )
     }
 }
