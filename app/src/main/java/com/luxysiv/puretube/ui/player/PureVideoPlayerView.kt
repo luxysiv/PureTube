@@ -401,10 +401,11 @@ fun PureVideoPlayerView(
         // Phụ đề co giãn theo chiều cao khung hình: đủ đọc ở khung 16:9 trên
         // điện thoại nhưng không phình quá to khi xem toàn màn hình.
         val captionTextSizeSp = (maxHeight.value * 0.08f).coerceIn(16f, 22f)
-        // Giữ khoảng cách đáy khoảng 72dp (ngay trên thanh tua) thay vì theo
-        // tỉ lệ, để phụ đề không đè lên cụm điều khiển ở mọi kích thước.
+        // Hạ phụ đề xuống sát đáy hơn: mục tiêu cách đáy 64dp ở khung lớn,
+        // nhưng không chiếm quá 20% chiều cao. Trước đây 72dp bị quy đổi
+        // thành ~35% ở khung 16:9 dọc nên phụ đề nằm quá cao giữa video.
         val captionBottomPadding = if (maxHeight.value > 0f) {
-            (72f / maxHeight.value).coerceIn(0.10f, 0.35f)
+            (64f / maxHeight.value).coerceIn(0.06f, 0.20f)
         } else {
             0.12f
         }
