@@ -1,6 +1,7 @@
 package com.luxysiv.puretube.ui.screens
 
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -24,7 +25,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -33,6 +36,8 @@ import androidx.compose.material.icons.filled.Cast
 import androidx.compose.material.icons.filled.NotificationsNone
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.CloudOff
+import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -49,6 +54,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -72,20 +78,27 @@ import com.luxysiv.puretube.ui.components.VideoCard
 import com.luxysiv.puretube.ui.components.YouTubeChip
 import com.luxysiv.puretube.ui.components.YouTubeIconButton
 import com.luxysiv.puretube.ui.components.mixDisplayTitle
+import com.luxysiv.puretube.ui.home.HomeTab
 import com.luxysiv.puretube.ui.theme.YouTubeRed
 
 /**
- * Trang chủ kiểu YouTube: thanh logo + hành động, dải chip danh mục và feed
- * thumbnail tràn viền. Khi đã có lịch sử xem, phía trên feed xuất hiện kệ
- * "Xem tiếp", "Danh sách kết hợp" và các video gợi ý giống ứng dụng thật.
+ * Trang chủ hai tab kiểu YouTube:
+ * - **Thịnh hành**: feed thịnh hành kèm dải chip danh mục; đây là tab mặc định
+ *   khi chưa có lịch sử xem.
+ * - **Dành cho bạn**: Xem tiếp, Danh sách kết hợp và Đề xuất cho bạn; đây là
+ *   tab mặc định khi đã có lịch sử xem.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
+    selectedTab: HomeTab,
     trendingVideos: List<VideoItem>,
     history: List<VideoEntity>,
     selectedCategory: VideoCategory,
     isLoading: Boolean,
+    isLoadingPersonalization: Boolean,
+    isHistoryLoaded: Boolean = true,
+    onSelectTab: (HomeTab) -> Unit,
     onSelectCategory: (VideoCategory) -> Unit,
     onVideoClick: (VideoItem) -> Unit,
     onSearchClick: () -> Unit,
@@ -110,28 +123,9 @@ fun HomeScreen(
     // YouTube dùng lề 16dp cho thumbnail trên điện thoại.
     val horizontalPadding = if (isCompact) 16.dp else 24.dp
 
-    val continueWatching = remember(history) {
-        history
-            .filter { entity ->
-                if (entity.watchProgressSeconds <= 0L) return@filter false
-                val total = parseDurationSeconds(entity.duration)
-                total <= 0 || entity.watchProgressSeconds < total - 5L
-            }
-            .take(10)
-            .map { it.toVideoItem() }
-    }
-    val suggestedIds = remember(homeSuggestions) {
-        homeSuggestions.mapTo(mutableSetOf()) { it.id }
-    }
-    val feedVideos = remember(trendingVideos, suggestedIds) {
-        val filtered = trendingVideos.filter { it.id !in suggestedIds }
-        filtered.ifEmpty { trendingVideos }
-    }
-    val hasPersonalization = history.isNotEmpty()
-    val continueCardWidth = if (isCompact) 236.dp else 300.dp
-    val mixCardWidth = if (isCompact) 264.dp else 320.dp
-
-    fun progressFor(video: VideoItem): Float = watchProgress[video.id] ?: 0f
+    // Giữ vị trí cuộn riêng cho từng tab khi chuyển qua lại.
+    val trendingGridState = rememberLazyGridState()
+    val forYouGridState = rememberLazyGridState()
 
     Column(
         modifier = modifier
@@ -143,7 +137,135 @@ fun HomeScreen(
             onYouClick = onYouClick
         )
 
-        // Dải chip danh mục bám cố định dưới thanh trên, giống YouTube.
+        HomeTabRow(
+            selectedTab = selectedTab,
+            horizontalPadding = horizontalPadding,
+            onSelectTab = onSelectTab
+        )
+
+        when (selectedTab) {
+            HomeTab.TRENDING -> TrendingTab(
+                videos = trendingVideos,
+                selectedCategory = selectedCategory,
+                isLoading = isLoading,
+                isOnline = isOnline,
+                favoriteIds = favoriteIds,
+                watchLaterIds = watchLaterIds,
+                watchProgress = watchProgress,
+                columns = columns,
+                horizontalPadding = horizontalPadding,
+                gridState = trendingGridState,
+                onSelectCategory = onSelectCategory,
+                onVideoClick = onVideoClick,
+                onToggleFavorite = onToggleFavorite,
+                onToggleWatchLater = onToggleWatchLater,
+                onRefresh = onRefresh,
+                modifier = Modifier.weight(1f)
+            )
+
+            HomeTab.FOR_YOU -> ForYouTab(
+                history = history,
+                isLoading = isLoadingPersonalization,
+                isHistoryLoaded = isHistoryLoaded,
+                isOnline = isOnline,
+                homeMixes = homeMixes,
+                homeSuggestions = homeSuggestions,
+                favoriteIds = favoriteIds,
+                watchLaterIds = watchLaterIds,
+                watchProgress = watchProgress,
+                columns = columns,
+                horizontalPadding = horizontalPadding,
+                isCompact = isCompact,
+                gridState = forYouGridState,
+                onVideoClick = onVideoClick,
+                onToggleFavorite = onToggleFavorite,
+                onToggleWatchLater = onToggleWatchLater,
+                onHomeMixClick = onHomeMixClick,
+                onRefresh = onRefresh,
+                onExploreTrending = { onSelectTab(HomeTab.TRENDING) },
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+}
+
+/**
+ * Hai tab cấp cao, đặt ngay dưới thanh logo. Gạch chân đỏ đánh dấu tab đang
+ * chọn và trượt mượt khi đổi tab.
+ */
+@Composable
+private fun HomeTabRow(
+    selectedTab: HomeTab,
+    horizontalPadding: Dp,
+    onSelectTab: (HomeTab) -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = horizontalPadding),
+        horizontalArrangement = Arrangement.spacedBy(24.dp)
+    ) {
+        HomeTab.entries.forEach { tab ->
+            val selected = tab == selectedTab
+            Column(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .testTag("home_tab_${tab.name.lowercase()}")
+                    .clickable { onSelectTab(tab) }
+                    .padding(top = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = tab.label,
+                    color = if (selected) colors.onSurface else colors.onSurfaceVariant,
+                    fontSize = 15.sp,
+                    lineHeight = 20.sp,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                val indicatorWidth by animateDpAsState(
+                    targetValue = if (selected) 28.dp else 0.dp,
+                    animationSpec = tween(180),
+                    label = "home_tab_indicator"
+                )
+                Box(
+                    modifier = Modifier
+                        .width(indicatorWidth)
+                        .height(3.dp)
+                        .clip(CircleShape)
+                        .background(if (selected) YouTubeRed else Color.Transparent)
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Tab Thịnh hành: chip danh mục + lưới video. Không còn tiêu đề "Video thịnh
+ * hành" vì tên tab đã nói rõ nội dung.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TrendingTab(
+    videos: List<VideoItem>,
+    selectedCategory: VideoCategory,
+    isLoading: Boolean,
+    isOnline: Boolean,
+    favoriteIds: Set<String>,
+    watchLaterIds: Set<String>,
+    watchProgress: Map<String, Float>,
+    columns: Int,
+    horizontalPadding: Dp,
+    gridState: LazyGridState,
+    onSelectCategory: (VideoCategory) -> Unit,
+    onVideoClick: (VideoItem) -> Unit,
+    onToggleFavorite: (VideoItem) -> Unit,
+    onToggleWatchLater: (VideoItem) -> Unit,
+    onRefresh: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier = modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -162,7 +284,7 @@ fun HomeScreen(
 
         // Kéo xuống để làm mới, đúng thao tác quen thuộc của YouTube.
         PullToRefreshBox(
-            isRefreshing = isLoading && trendingVideos.isNotEmpty(),
+            isRefreshing = isLoading && videos.isNotEmpty(),
             onRefresh = onRefresh,
             modifier = Modifier
                 .fillMaxWidth()
@@ -170,6 +292,7 @@ fun HomeScreen(
         ) {
             LazyVerticalGrid(
                 columns = GridCells.Fixed(columns),
+                state = gridState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
                     start = horizontalPadding,
@@ -189,9 +312,140 @@ fun HomeScreen(
                     }
                 }
 
-                // Trang chủ cá nhân hoá giống YouTube: chỉ xuất hiện khi đã có
-                // lịch sử xem. Không có lịch sử thì giữ nguyên feed thịnh hành.
-                if (hasPersonalization && continueWatching.isNotEmpty()) {
+                when {
+                    isLoading && videos.isEmpty() -> {
+                        items(count = columns * 3) {
+                            SkeletonCard()
+                        }
+                    }
+
+                    videos.isEmpty() -> {
+                        item(
+                            key = "empty_feed",
+                            span = { GridItemSpan(maxLineSpan) }
+                        ) {
+                            EmptyFeed(isOnline = isOnline, onRetry = onRefresh)
+                        }
+                    }
+
+                    else -> {
+                        videos.forEach { video ->
+                            item(key = "video_${video.id}") {
+                                VideoCard(
+                                    video = video,
+                                    onClick = { onVideoClick(video) },
+                                    onToggleFavorite = { onToggleFavorite(video) },
+                                    onToggleWatchLater = { onToggleWatchLater(video) },
+                                    isFavorite = favoriteIds.contains(video.id),
+                                    isWatchLater = watchLaterIds.contains(video.id),
+                                    progressFraction = watchProgress[video.id] ?: 0f,
+                                    modifier = Modifier.animateItem()
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Tab Dành cho bạn: chỉ nội dung cá nhân hoá. Khi chưa có lịch sử, hiển thị
+ * lời mời khám phá tab Thịnh hành thay vì feed rỗng.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ForYouTab(
+    history: List<VideoEntity>,
+    isLoading: Boolean,
+    isHistoryLoaded: Boolean,
+    isOnline: Boolean,
+    homeMixes: List<HomeMix>,
+    homeSuggestions: List<VideoItem>,
+    favoriteIds: Set<String>,
+    watchLaterIds: Set<String>,
+    watchProgress: Map<String, Float>,
+    columns: Int,
+    horizontalPadding: Dp,
+    isCompact: Boolean,
+    gridState: LazyGridState,
+    onVideoClick: (VideoItem) -> Unit,
+    onToggleFavorite: (VideoItem) -> Unit,
+    onToggleWatchLater: (VideoItem) -> Unit,
+    onHomeMixClick: (HomeMix) -> Unit,
+    onRefresh: () -> Unit,
+    onExploreTrending: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val continueWatching = remember(history) {
+        history
+            .filter { entity ->
+                if (entity.watchProgressSeconds <= 0L) return@filter false
+                val total = parseDurationSeconds(entity.duration)
+                total <= 0 || entity.watchProgressSeconds < total - 5L
+            }
+            .take(10)
+            .map { it.toVideoItem() }
+    }
+    val hasHistory = history.isNotEmpty()
+    val continueCardWidth = if (isCompact) 236.dp else 300.dp
+    val mixCardWidth = if (isCompact) 264.dp else 320.dp
+    val hasPersonalizedContent =
+        continueWatching.isNotEmpty() || homeMixes.isNotEmpty() || homeSuggestions.isNotEmpty()
+
+    fun progressFor(video: VideoItem): Float = watchProgress[video.id] ?: 0f
+
+    PullToRefreshBox(
+        isRefreshing = isLoading && hasHistory,
+        onRefresh = onRefresh,
+        modifier = modifier.fillMaxWidth()
+    ) {
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(columns),
+            state = gridState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = horizontalPadding,
+                end = horizontalPadding,
+                top = 8.dp,
+                bottom = 32.dp
+            ),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            if (!isOnline && !isLoading) {
+                item(
+                    key = "offline_banner",
+                    span = { GridItemSpan(maxLineSpan) }
+                ) {
+                    OfflineBanner(onRetry = onRefresh)
+                }
+            }
+
+            if (!hasHistory) {
+                if (!isHistoryLoaded || isLoading) {
+                    // Lịch sử/mix chưa nạp xong: hiện skeleton thay vì trạng thái
+                    // rỗng để trang chủ không nháy sai khi vừa mở ứng dụng.
+                    items(count = columns * 3) {
+                        SkeletonCard()
+                    }
+                } else {
+                    item(
+                        key = "for_you_empty",
+                        span = { GridItemSpan(maxLineSpan) }
+                    ) {
+                        HomeEmptyState(
+                            icon = Icons.Outlined.History,
+                            title = "Chưa có lịch sử xem",
+                            message = "Xem vài video để PureTube gợi ý nội dung dành riêng cho bạn.",
+                            actionLabel = "Khám phá thịnh hành",
+                            onAction = onExploreTrending
+                        )
+                    }
+                }
+            } else {
+                if (continueWatching.isNotEmpty()) {
                     item(
                         key = "continue_header",
                         span = { GridItemSpan(maxLineSpan) }
@@ -215,7 +469,7 @@ fun HomeScreen(
                     }
                 }
 
-                if (hasPersonalization && homeMixes.isNotEmpty()) {
+                if (homeMixes.isNotEmpty()) {
                     item(
                         key = "home_mixes_header",
                         span = { GridItemSpan(maxLineSpan) }
@@ -234,7 +488,7 @@ fun HomeScreen(
                     }
                 }
 
-                if (hasPersonalization && homeSuggestions.isNotEmpty()) {
+                if (homeSuggestions.isNotEmpty()) {
                     item(
                         key = "home_suggestions_header",
                         span = { GridItemSpan(maxLineSpan) }
@@ -257,51 +511,89 @@ fun HomeScreen(
                             modifier = Modifier.animateItem()
                         )
                     }
-                }
-
-                if (hasPersonalization && feedVideos.isNotEmpty()) {
+                } else if (isLoading) {
                     item(
-                        key = "trending_header",
+                        key = "home_suggestions_loading_header",
                         span = { GridItemSpan(maxLineSpan) }
                     ) {
-                        SectionHeader(title = "Video thịnh hành")
+                        SectionHeader(title = "Đề xuất cho bạn")
                     }
-                }
-
-                when {
-                    isLoading && trendingVideos.isEmpty() -> {
-                        items(count = columns * 3) {
-                            SkeletonCard()
-                        }
+                    items(count = columns * 2) {
+                        SkeletonCard()
                     }
-
-                    trendingVideos.isEmpty() -> {
-                        item(
-                            key = "empty_feed",
-                            span = { GridItemSpan(maxLineSpan) }
-                        ) {
-                            EmptyFeed(isOnline = isOnline, onRetry = onRefresh)
-                        }
-                    }
-
-                    else -> {
-                        feedVideos.forEach { video ->
-                            item(key = "video_${video.id}") {
-                                VideoCard(
-                                    video = video,
-                                    onClick = { onVideoClick(video) },
-                                    onToggleFavorite = { onToggleFavorite(video) },
-                                    onToggleWatchLater = { onToggleWatchLater(video) },
-                                    isFavorite = favoriteIds.contains(video.id),
-                                    isWatchLater = watchLaterIds.contains(video.id),
-                                    progressFraction = progressFor(video),
-                                    modifier = Modifier.animateItem()
-                                )
-                            }
-                        }
+                } else if (!hasPersonalizedContent) {
+                    item(
+                        key = "for_you_no_suggestions",
+                        span = { GridItemSpan(maxLineSpan) }
+                    ) {
+                        HomeEmptyState(
+                            icon = if (isOnline) {
+                                Icons.Outlined.Explore
+                            } else {
+                                Icons.Outlined.CloudOff
+                            },
+                            title = if (isOnline) "Chưa có đề xuất" else "Không thể tải đề xuất",
+                            message = if (isOnline) {
+                                "Kéo xuống để làm mới hoặc xem thêm video để PureTube hiểu bạn hơn."
+                            } else {
+                                "Kiểm tra kết nối mạng rồi thử lại."
+                            },
+                            actionLabel = "Thử lại",
+                            onAction = onRefresh
+                        )
                     }
                 }
             }
+        }
+    }
+}
+
+/** Trạng thái rỗng dùng chung cho hai tab, có nút hành động rõ ràng. */
+@Composable
+private fun HomeEmptyState(
+    icon: ImageVector,
+    title: String,
+    message: String,
+    actionLabel: String,
+    onAction: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 48.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = colors.onSurfaceVariant,
+            modifier = Modifier.size(56.dp)
+        )
+        Spacer(modifier = Modifier.height(16.dp))
+        Text(
+            text = title,
+            color = colors.onSurface,
+            style = MaterialTheme.typography.titleMedium,
+            textAlign = TextAlign.Center
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = message,
+            color = colors.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyMedium,
+            textAlign = TextAlign.Center
+        )
+        Spacer(modifier = Modifier.height(20.dp))
+        Button(
+            onClick = onAction,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = colors.onSurface,
+                contentColor = colors.surface
+            ),
+            shape = CircleShape
+        ) {
+            Text(actionLabel, fontWeight = FontWeight.Medium)
         }
     }
 }

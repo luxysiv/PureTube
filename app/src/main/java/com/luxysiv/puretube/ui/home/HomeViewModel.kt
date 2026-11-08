@@ -30,6 +30,10 @@ private const val HOME_SUGGESTION_COUNT = 12
  */
 class HomeViewModel(application: Application) : PureTubeViewModel(application) {
 
+    /** Tab đang hiển thị. Mặc định là Thịnh hành cho tới khi biết có lịch sử xem. */
+    private val _selectedTab = MutableStateFlow(HomeTab.TRENDING)
+    val selectedTab: StateFlow<HomeTab> = _selectedTab.asStateFlow()
+
     private val _selectedCategory = MutableStateFlow(VideoCategory.ALL)
     val selectedCategory: StateFlow<VideoCategory> = _selectedCategory.asStateFlow()
 
@@ -38,6 +42,18 @@ class HomeViewModel(application: Application) : PureTubeViewModel(application) {
 
     private val _isLoadingFeed = MutableStateFlow(false)
     val isLoadingFeed: StateFlow<Boolean> = _isLoadingFeed.asStateFlow()
+
+    /** Đang tải mix/gợi ý cho tab Dành cho bạn (dùng cho skeleton + kéo làm mới). */
+    private val _isLoadingPersonalization = MutableStateFlow(false)
+    val isLoadingPersonalization: StateFlow<Boolean> =
+        _isLoadingPersonalization.asStateFlow()
+
+    /**
+     * Lịch sử xem đã có emission đầu tiên chưa. Trước đó tab Dành cho bạn hiện
+     * skeleton thay vì trạng thái "Chưa có lịch sử xem" để tránh nháy sai.
+     */
+    private val _isHistoryLoaded = MutableStateFlow(false)
+    val isHistoryLoaded: StateFlow<Boolean> = _isHistoryLoaded.asStateFlow()
 
     /** true = feed lấy được từ YouTube; false = ngoại tuyến/lỗi mạng (feed rỗng). */
     private val _isFeedOnline = MutableStateFlow(true)
@@ -59,13 +75,24 @@ class HomeViewModel(application: Application) : PureTubeViewModel(application) {
     // Job tải mix cho kệ gợi ý ở trang chủ + danh sách video gốc đang dùng
     private var homeMixesJob: Job? = null
     private var homeMixSeedIds: List<String> = emptyList()
+    private var homeMixesRequestId = 0
 
     // Đánh dấu lượt tải feed mới nhất (đổi category nhanh không bị ghi đè)
     private var feedRequestId = 0
 
+    // Chỉ chọn tab mặc định một lần; sau khi người dùng tự bấm tab thì tôn trọng.
+    private var defaultTabResolved = false
+    private var tabPinnedByUser = false
+
     init {
         loadTrendingFeed(VideoCategory.ALL)
         observeHomePersonalization()
+    }
+
+    /** Người dùng tự chuyển tab: từ đây không tự đổi tab mặc định nữa. */
+    fun selectTab(tab: HomeTab) {
+        tabPinnedByUser = true
+        _selectedTab.value = tab
     }
 
     fun selectCategory(category: VideoCategory) {
@@ -122,6 +149,8 @@ class HomeViewModel(application: Application) : PureTubeViewModel(application) {
     private fun observeHomePersonalization() {
         viewModelScope.launch {
             videoDao.getHistory().collect { entries ->
+                _isHistoryLoaded.value = true
+                resolveDefaultTab(entries)
                 val seeds = entries.take(HOME_MIX_SEED_COUNT)
                 val seedIds = seeds.map { it.videoId }
                 if (seedIds == homeMixSeedIds) return@collect
@@ -131,26 +160,57 @@ class HomeViewModel(application: Application) : PureTubeViewModel(application) {
         }
     }
 
+    /**
+     * Chọn tab mặc định theo lịch sử xem:
+     * - chưa xem gì -> Thịnh hành;
+     * - đã có lịch sử -> Dành cho bạn.
+     *
+     * Chỉ áp dụng khi người dùng chưa tự bấm tab. Nếu lịch sử bị xoá sạch khi
+     * đang ở Dành cho bạn thì quay về Thịnh hành để trang chủ không trống.
+     */
+    private fun resolveDefaultTab(entries: List<VideoEntity>) {
+        if (tabPinnedByUser) return
+        if (!defaultTabResolved) {
+            _selectedTab.value =
+                if (entries.isEmpty()) HomeTab.TRENDING else HomeTab.FOR_YOU
+            defaultTabResolved = true
+            return
+        }
+        if (entries.isEmpty() && _selectedTab.value == HomeTab.FOR_YOU) {
+            _selectedTab.value = HomeTab.TRENDING
+        }
+    }
+
     private fun loadHomeMixes(seeds: List<VideoEntity>) {
+        val requestId = ++homeMixesRequestId
         homeMixesJob?.cancel()
         if (seeds.isEmpty()) {
             _homeMixes.value = emptyList()
             _homeSuggestions.value = emptyList()
+            _isLoadingPersonalization.value = false
             return
         }
         val seedIds = seeds.map { it.videoId }
+        _isLoadingPersonalization.value = true
         homeMixesJob = viewModelScope.launch {
-            val mixes = seeds.mapNotNull { entry ->
-                val playlist = YouTubeDataRepository.getHomeMix(entry.videoId)
-                    ?: return@mapNotNull null
-                HomeMix(seed = entry.toVideoItem(), playlist = playlist)
+            try {
+                val mixes = seeds.mapNotNull { entry ->
+                    val playlist = YouTubeDataRepository.getHomeMix(entry.videoId)
+                        ?: return@mapNotNull null
+                    HomeMix(seed = entry.toVideoItem(), playlist = playlist)
+                }
+                // Lịch sử có thể đã đổi trong lúc mạng trả kết quả.
+                if (homeMixSeedIds != seedIds) return@launch
+                // Mạng lỗi tạm thời: giữ kệ cũ thay vì làm trang chủ nhấp nháy.
+                if (mixes.isEmpty()) return@launch
+                _homeMixes.value = mixes
+                _homeSuggestions.value = buildHomeSuggestions(mixes)
+            } finally {
+                // Job cũ bị thay bởi job mới không được tắt cờ của job mới.
+                if (requestId == homeMixesRequestId) {
+                    _isLoadingPersonalization.value = false
+                }
             }
-            // Lịch sử có thể đã đổi trong lúc mạng trả kết quả.
-            if (homeMixSeedIds != seedIds) return@launch
-            // Mạng lỗi tạm thời: giữ kệ cũ thay vì làm trang chủ nhấp nháy.
-            if (mixes.isEmpty()) return@launch
-            _homeMixes.value = mixes
-            _homeSuggestions.value = buildHomeSuggestions(mixes)
         }
     }
 

@@ -43,7 +43,10 @@ PureTube lấy dữ liệu công khai từ YouTube qua InnerTube (giao thức we
 ## Giao diện kiểu YouTube
 
 - Toàn bộ giao diện được thiết kế lại theo bố cục ứng dụng YouTube: thanh logo và hành động trên cùng, dải chip danh mục, feed thumbnail tràn viền, thẻ video kèm avatar kênh, mini player phẳng với vạch tiến độ đỏ.
-- Chip danh mục Trang chủ chỉ gồm những tab có feed công khai thật từ YouTube: **Tất cả · Âm nhạc · Trò chơi · Tin tức · Học tập**. Các danh mục không có feed công khai (Công nghệ, Lofi, Podcast) đã được bỏ thay vì giả lập bằng tìm kiếm; không còn danh sách video hard-code khi ngoại tuyến.
+- Trang chủ tách thành hai tab **Thịnh hành** và **Dành cho bạn** ngay dưới thanh logo; mỗi tab giữ vị trí cuộn riêng.
+  - **Thịnh hành** gồm dải chip danh mục và feed thịnh hành. Đây là tab mặc định khi chưa có lịch sử xem.
+  - **Dành cho bạn** gồm **Xem tiếp**, **Danh sách kết hợp** và **Đề xuất cho bạn**. Đây là tab mặc định khi đã có lịch sử xem; nếu lịch sử bị xoá sạch, trang chủ tự quay về Thịnh hành.
+- Chip danh mục của tab Thịnh hành chỉ gồm những tab có feed công khai thật từ YouTube: **Tất cả · Âm nhạc · Trò chơi · Tin tức · Học tập**. Các danh mục không có feed công khai (Công nghệ, Lofi, Podcast) đã được bỏ thay vì giả lập bằng tìm kiếm; không còn danh sách video hard-code khi ngoại tuyến.
 - Bảng màu cố định giống YouTube — nền trắng/đen, chữ đen/trắng, điểm nhấn đỏ `#FF0000`, liên kết xanh (`#065FD4` ở nền sáng, `#3EA6FF` ở nền tối). Không dùng Material You động để giao diện luôn đồng nhất.
 - Tự theo chế độ Sáng/Tối của hệ thống, không có công tắc giao diện riêng.
 - Thanh điều hướng dưới gồm **Trang chủ · Đăng ký · Bạn**; tab Đăng ký dùng video đã lưu làm nguồn feed.

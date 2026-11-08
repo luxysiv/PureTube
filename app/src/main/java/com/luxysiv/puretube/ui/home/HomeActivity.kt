@@ -19,10 +19,14 @@ class HomeActivity : PageActivity() {
     override val currentTab: AppTab = AppTab.HOME
 
     override fun pageContent(): @Composable () -> Unit = {
+        val selectedTab by viewModel.selectedTab.collectAsStateWithLifecycle()
         val trendingVideos by viewModel.trendingVideos.collectAsStateWithLifecycle()
         val history by viewModel.history.collectAsStateWithLifecycle(initialValue = emptyList())
         val selectedCategory by viewModel.selectedCategory.collectAsStateWithLifecycle()
         val isLoadingFeed by viewModel.isLoadingFeed.collectAsStateWithLifecycle()
+        val isLoadingPersonalization by
+            viewModel.isLoadingPersonalization.collectAsStateWithLifecycle()
+        val isHistoryLoaded by viewModel.isHistoryLoaded.collectAsStateWithLifecycle()
         val isFeedOnline by viewModel.isFeedOnline.collectAsStateWithLifecycle()
         val favoriteIds by viewModel.favoriteIds.collectAsStateWithLifecycle(
             initialValue = emptySet()
@@ -35,16 +39,20 @@ class HomeActivity : PageActivity() {
         val watchProgress = remember(history) { watchProgressMap(history) }
 
         HomeScreen(
+            selectedTab = selectedTab,
             trendingVideos = trendingVideos,
             history = history,
             selectedCategory = selectedCategory,
             isLoading = isLoadingFeed,
+            isLoadingPersonalization = isLoadingPersonalization,
+            isHistoryLoaded = isHistoryLoaded,
             isOnline = isFeedOnline,
             favoriteIds = favoriteIds,
             watchLaterIds = watchLaterIds,
             watchProgress = watchProgress,
             homeMixes = homeMixes,
             homeSuggestions = homeSuggestions,
+            onSelectTab = viewModel::selectTab,
             onSelectCategory = viewModel::selectCategory,
             onVideoClick = { video ->
                 viewModel.playVideo(video)
