@@ -5,6 +5,8 @@
 
 package com.luxysiv.puretube.ui.player
 
+import android.graphics.Typeface
+import android.util.TypedValue
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -97,7 +99,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
+import androidx.media3.common.text.Cue
+import androidx.media3.common.text.CueGroup
 import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
 import com.luxysiv.puretube.data.model.SponsorSegment
 import com.luxysiv.puretube.player.AutoPlayMode
@@ -123,6 +128,7 @@ import kotlinx.coroutines.flow.StateFlow
  *  - hàng dưới: danh sách kết hợp, phụ đề, cài đặt, toàn màn hình;
  *    nút tua 10 giây xuất hiện khi toàn màn hình;
  *  - cài đặt chất lượng, tốc độ phát, phụ đề và hẹn giờ tắt;
+ *  - phụ đề canh giữa, cỡ chữ co giãn theo khung hình, nền đen mờ dễ đọc;
  *  - khóa điều khiển khi xem toàn màn hình, tự ẩn HUD, chạm để hiện lại;
  *  - chạm đúp bên trái/phải để tua 10 giây, chạm đúp giữa để play/pause;
  *  - kéo ngang trên video để tua nhanh (có xem trước thời gian).
@@ -179,6 +185,20 @@ fun PureVideoPlayerView(
     val position by positionFlow.collectAsStateWithLifecycle()
     val latestPosition by rememberUpdatedState(position)
 
+    // Kiểu chữ phụ đề dùng chung: trắng, viền bóng nhẹ, nền đen mờ để đọc
+    // được trên cả cảnh sáng lẫn tối mà không bị chói như nền đen đặc.
+    val captionStyle = remember {
+        CaptionStyleCompat(
+            android.graphics.Color.WHITE,
+            android.graphics.Color.TRANSPARENT,
+            android.graphics.Color.argb(0xB3, 0, 0, 0),
+            CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW,
+            android.graphics.Color.BLACK,
+            Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        )
+    }
+    val playerViewRef = remember { arrayOfNulls<PlayerView>(1) }
+
     var controlsVisible by remember { mutableStateOf(true) }
     var interactionTick by remember { mutableStateOf(0) }
     var settingsOpen by remember { mutableStateOf(false) }
@@ -220,6 +240,29 @@ fun PureVideoPlayerView(
             }
         }
         player.addListener(listener)
+        onDispose { player.removeListener(listener) }
+    }
+
+    // Phụ đề YouTube (WebVTT) mang theo thiết lập `align:start position:0%`
+    // nên Media3 vẽ chữ dạt sang trái thay vì canh giữa. Chuẩn hoá lại cue
+    // sau khi PlayerView xử lý để phụ đề luôn nằm giữa và đúng cỡ chữ của
+    // ứng dụng. Dùng post() để chắc chắn chạy sau listener nội bộ của
+    // PlayerView, tránh bị ghi đè bởi cue gốc.
+    DisposableEffect(player) {
+        val listener = object : Player.Listener {
+            override fun onCues(cueGroup: CueGroup) {
+                val subtitleView = playerViewRef[0]?.subtitleView ?: return
+                subtitleView.post {
+                    subtitleView.setCues(cueGroup.cues.centeredCues())
+                }
+            }
+        }
+        player.addListener(listener)
+        if (player.isCommandAvailable(Player.COMMAND_GET_TEXT)) {
+            playerViewRef[0]?.subtitleView?.setCues(
+                player.currentCues.cues.centeredCues()
+            )
+        }
         onDispose { player.removeListener(listener) }
     }
 
@@ -355,6 +398,17 @@ fun PureVideoPlayerView(
         val centerPlaySize = if (compactCenter) 56.dp else 72.dp
         val centerIconSize = if (compactCenter) 32.dp else 42.dp
 
+        // Phụ đề co giãn theo chiều cao khung hình: đủ đọc ở khung 16:9 trên
+        // điện thoại nhưng không phình quá to khi xem toàn màn hình.
+        val captionTextSizeSp = (maxHeight.value * 0.08f).coerceIn(16f, 22f)
+        // Giữ khoảng cách đáy khoảng 72dp (ngay trên thanh tua) thay vì theo
+        // tỉ lệ, để phụ đề không đè lên cụm điều khiển ở mọi kích thước.
+        val captionBottomPadding = if (maxHeight.value > 0f) {
+            (72f / maxHeight.value).coerceIn(0.10f, 0.35f)
+        } else {
+            0.12f
+        }
+
         // ------------------------------------------------------------------
         // Surface: gắn player dùng chung. Không release ở đây.
         // ------------------------------------------------------------------
@@ -364,13 +418,33 @@ fun PureVideoPlayerView(
                     useController = false
                     resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                     setBackgroundColor(android.graphics.Color.BLACK)
+                    playerViewRef[0] = this
                     this.player = player
+                    subtitleView?.apply {
+                        setApplyEmbeddedStyles(false)
+                        setApplyEmbeddedFontSizes(false)
+                        setStyle(captionStyle)
+                        setFixedTextSize(TypedValue.COMPLEX_UNIT_SP, captionTextSizeSp)
+                        setBottomPaddingFraction(captionBottomPadding)
+                        // Chừa lề hai bên để câu phụ đề dài không dính sát mép.
+                        val side = (16 * resources.displayMetrics.density).toInt()
+                        setPadding(side, 0, side, 0)
+                    }
                 }
             },
             update = { playerView ->
+                playerViewRef[0] = playerView
                 if (playerView.player !== player) playerView.player = player
+                playerView.subtitleView?.apply {
+                    setStyle(captionStyle)
+                    setFixedTextSize(TypedValue.COMPLEX_UNIT_SP, captionTextSizeSp)
+                    setBottomPaddingFraction(captionBottomPadding)
+                }
             },
-            onRelease = { playerView -> playerView.player = null },
+            onRelease = { playerView ->
+                if (playerViewRef[0] === playerView) playerViewRef[0] = null
+                playerView.player = null
+            },
             modifier = Modifier.fillMaxSize()
         )
 
@@ -1493,6 +1567,28 @@ private fun Tracks.selectedVideoHeight(): Int? {
         ?: return null
     return group.getTrackFormat(index).height.takeIf { it > 0 }
 }
+
+/**
+ * WebVTT của YouTube thường kèm `align:start position:0%`, khiến Media3 neo
+ * phụ đề ở mép trái. Bỏ các thuộc tính vị trí/kích thước nhúng để chữ được
+ * canh giữa và dùng đúng cỡ chữ, nền do ứng dụng quy định. Cue ảnh và cue
+ * dọc được giữ nguyên vì chúng cần vị trí gốc.
+ */
+private fun List<Cue>.centeredCues(): List<Cue> =
+    map { cue ->
+        if (cue.bitmap != null || cue.verticalType != Cue.TYPE_UNSET) {
+            cue
+        } else {
+            cue.buildUpon()
+                .setPosition(Cue.DIMEN_UNSET)
+                .setPositionAnchor(Cue.TYPE_UNSET)
+                .setLine(Cue.DIMEN_UNSET, Cue.TYPE_UNSET)
+                .setLineAnchor(Cue.TYPE_UNSET)
+                .setSize(Cue.DIMEN_UNSET)
+                .setTextAlignment(null)
+                .build()
+        }
+    }
 
 private fun captionKey(format: androidx.media3.common.Format): String =
     format.language?.takeIf { it.isNotBlank() }

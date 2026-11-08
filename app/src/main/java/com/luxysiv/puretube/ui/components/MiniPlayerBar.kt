@@ -107,6 +107,9 @@ fun MiniPlayerBar(
                             factory = { ctx ->
                                 val view = android.view.LayoutInflater.from(ctx)
                                     .inflate(R.layout.view_mini_player, null) as PlayerView
+                                // Khung 84x47dp không đủ chỗ cho phụ đề; ẩn để
+                                // tránh chữ nhỏ, vỡ nét khi thu nhỏ trình phát.
+                                view.subtitleView?.visibility = android.view.View.GONE
                                 view.player = mediaPlayer
                                 view
                             },
