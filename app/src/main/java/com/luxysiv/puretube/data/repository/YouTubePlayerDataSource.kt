@@ -92,7 +92,9 @@ object YouTubePlayerDataSource {
          */
         val embedUrl: String? = null,
         /** Client web/TV cần `userAgent` nằm ngay trong `context.client`. */
-        val userAgentInContext: Boolean = false
+        val userAgentInContext: Boolean = false,
+        /** Gửi visitorData (nếu đã có) trong context + header `X-Goog-Visitor-Id`. */
+        val sendsVisitorData: Boolean = false
     )
 
     private val VISIONOS_CLIENT = PlayerClient(
@@ -151,15 +153,18 @@ object YouTubePlayerDataSource {
                 "androidSdkVersion" to 32
             )
         ),
-        // Ba client dưới đây không phải app native, dùng khi toàn bộ client
-        // app ở trên bị từ chối. `TVHTML5` và `WEB_EMBEDDED_PLAYER` hiện không
-        // cần PO token; `MWEB` thiếu PO token vẫn trả HLS nên vẫn đáng thử.
+        // Ba client dưới đây không phải app native, chỉ thử khi toàn bộ client
+        // app ở trên bị từ chối. Hiện tại YouTube vẫn trả UNPLAYABLE cho chúng
+        // khi thiếu PO token, nhưng đây là lưới an toàn rẻ: nếu YouTube nới
+        // chính sách hoặc phiên được coi là tin cậy, URL sẽ dùng được mà không
+        // phải phát hành bản mới.
         PlayerClient(
             name = "TVHTML5",
             version = "7.20260707.07.00",
             userAgent = InnerTubeHttp.COBALT_USER_AGENT,
             extras = emptyMap(),
-            userAgentInContext = true
+            userAgentInContext = true,
+            sendsVisitorData = true
         ),
         PlayerClient(
             name = "WEB_EMBEDDED_PLAYER",
@@ -167,14 +172,16 @@ object YouTubePlayerDataSource {
             userAgent = InnerTubeHttp.SAFARI_USER_AGENT,
             extras = emptyMap(),
             embedUrl = "https://www.reddit.com/",
-            userAgentInContext = true
+            userAgentInContext = true,
+            sendsVisitorData = true
         ),
         PlayerClient(
             name = "MWEB",
             version = "2.20260708.05.00",
             userAgent = InnerTubeHttp.IPAD_USER_AGENT,
             extras = emptyMap(),
-            userAgentInContext = true
+            userAgentInContext = true,
+            sendsVisitorData = true
         )
     )
 
@@ -206,7 +213,13 @@ object YouTubePlayerDataSource {
             // `cpn` liên kết request `player` với các URL trả về. Dùng đúng một
             // nonce cho mỗi lần thử để YouTube coi body + URL là cùng phiên.
             val cpn = InnerTubeHttp.generateContentPlaybackNonce()
-            val visitorData = if (client.isVisionOs) resolveVisitorData() else null
+            val visitorData = when {
+                client.isVisionOs -> resolveVisitorData()
+                // Client web dùng lại visitorData đã có (không phát sinh request
+                // mới); thiếu thì vẫn gửi request như bình thường.
+                client.sendsVisitorData -> cachedVisitorData
+                else -> null
+            }
             if (client.isVisionOs && visitorData.isNullOrBlank()) continue
 
             val root = playerUrls(client, videoId)
@@ -256,16 +269,19 @@ object YouTubePlayerDataSource {
             .put("contentCheckOk", true)
             .put("racyCheckOk", true)
         if (client.isVisionOs) payload.put("cpn", cpn)
+        val extraHeaders = buildMap {
+            if (client.isVisionOs) {
+                put("X-Goog-Api-Format-Version", VISIONOS_API_FORMAT_VERSION)
+            } else if (!visitorData.isNullOrBlank()) {
+                put("X-Goog-Visitor-Id", visitorData)
+            }
+        }
         val raw = InnerTubeHttp.post(
             url = url,
             body = payload.toString(),
             userAgent = client.userAgent,
             referer = "https://www.youtube.com/watch?v=$videoId",
-            extraHeaders = if (client.isVisionOs) {
-                mapOf("X-Goog-Api-Format-Version" to VISIONOS_API_FORMAT_VERSION)
-            } else {
-                emptyMap()
-            },
+            extraHeaders = extraHeaders,
             webHeaders = !client.isVisionOs
         ) ?: return null
         return InnerTubeJson.parseObject(raw)
