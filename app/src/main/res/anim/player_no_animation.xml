@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Animation rỗng cho PlayerActivity. Hiệu ứng mở/thu nhỏ do Compose đảm
+    nhận, tránh việc animation hệ thống chạy chồng lên gây giật/nháy.
+-->
+<set xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <alpha
+        android:duration="0"
+        android:fromAlpha="1.0"
+        android:toAlpha="1.0" />
+</set>

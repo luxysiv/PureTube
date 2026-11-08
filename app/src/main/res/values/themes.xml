@@ -2,4 +2,25 @@
 <resources>
 
     <style name="Theme.MyApplication" parent="android:Theme.DeviceDefault.NoActionBar" />
+
+    <!--
+        Trang xem là một lớp nổi trên các trang khác: cửa sổ trong suốt để
+        trang phía sau vẫn hiển thị, không bị dim đen, và không có animation
+        hệ thống để hiệu ứng trượt của Compose là duy nhất.
+    -->
+    <style name="Theme.MyApplication.Player" parent="@style/Theme.MyApplication">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:colorBackgroundCacheHint">@null</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowDisablePreview">true</item>
+        <item name="android:windowAnimationStyle">@style/Animation.MyApplication.Player</item>
+    </style>
+
+    <style name="Animation.MyApplication.Player" parent="@android:style/Animation.Activity">
+        <item name="android:activityOpenEnterAnimation">@anim/player_no_animation</item>
+        <item name="android:activityOpenExitAnimation">@anim/player_no_animation</item>
+        <item name="android:activityCloseEnterAnimation">@anim/player_no_animation</item>
+        <item name="android:activityCloseExitAnimation">@anim/player_no_animation</item>
+    </style>
 </resources>

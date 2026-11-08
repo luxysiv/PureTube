@@ -5,6 +5,8 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
@@ -112,7 +114,6 @@ import com.luxysiv.puretube.ui.components.MixCover
 import com.luxysiv.puretube.ui.components.VideoCard
 import com.luxysiv.puretube.ui.components.mixDisplayTitle
 import com.luxysiv.puretube.ui.theme.YouTubeRed
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -213,12 +214,47 @@ fun PlayerDetailSheet(
     val swipeScope = rememberCoroutineScope()
     var swipeOffsetPx by remember { mutableFloatStateOf(0f) }
 
+    // Tấm xem trượt lên từ dưới khi mở: cửa sổ của PlayerActivity đã tắt
+    // animation hệ thống nên đây là hiệu ứng vào duy nhất, tránh chồng chéo.
+    var entranceProgress by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(Unit) {
+        animate(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = tween(
+                durationMillis = 320,
+                easing = FastOutSlowInEasing
+            )
+        ) { value, _ -> entranceProgress = value }
+    }
+
+    // Một đường thu nhỏ duy nhất cho vuốt xuống, nút X trên HUD và nút back:
+    // tấm xem trượt hẳn xuống dưới rồi mới đóng Activity, nhờ vậy trang phía
+    // sau lộ ra liền mạch thay vì bị thay bằng nền đen.
+    var minimizeStarted by remember { mutableStateOf(false) }
+    val minimizeAnimated: () -> Unit = {
+        if (!minimizeStarted && !playerState.isFullscreen) {
+            minimizeStarted = true
+            swipeScope.launch {
+                animate(
+                    initialValue = swipeOffsetPx,
+                    targetValue = swipeScreenHeightPx,
+                    animationSpec = tween(
+                        durationMillis = 240,
+                        easing = FastOutLinearInEasing
+                    )
+                ) { value, _ -> swipeOffsetPx = value }
+                onMinimize()
+            }
+        }
+    }
+
     // Nút back: các bottom sheet tự xử lý back để đóng trước; khi không còn
     // sheet thì thoát toàn màn hình hoặc thu nhỏ trình phát.
     BackHandler {
         when {
             playerState.isFullscreen -> onToggleFullscreen()
-            else -> onMinimize()
+            else -> minimizeAnimated()
         }
     }
 
@@ -330,7 +366,7 @@ fun PlayerDetailSheet(
             onClose = {
                 // Nút X trên HUD: thoát toàn màn hình hoặc thu nhỏ (giữ phát),
                 // đóng hẳn trình phát bằng nút X ở mini player.
-                if (playerState.isFullscreen) onToggleFullscreen() else onMinimize()
+                if (playerState.isFullscreen) onToggleFullscreen() else minimizeAnimated()
             },
             onEnterPiP = onEnterPiP,
             onPrevious = onPrevious,
@@ -348,28 +384,20 @@ fun PlayerDetailSheet(
             },
             onSwipeDownEnd = {
                 if (swipeOffsetPx > 0f) {
-                    val minimize = swipeOffsetPx >= swipeThresholdPx
-                    swipeScope.launch {
-                        animate(
-                            initialValue = swipeOffsetPx,
-                            targetValue = if (minimize) swipeScreenHeightPx else 0f,
-                            animationSpec = if (minimize) {
-                                tween(durationMillis = 220)
-                            } else {
-                                spring(
+                    if (swipeOffsetPx >= swipeThresholdPx) {
+                        // Đủ xa: chạy nốt quãng đường xuống dưới rồi đóng.
+                        minimizeAnimated()
+                    } else {
+                        // Chưa đủ xa: bật lại về đỉnh như YouTube.
+                        swipeScope.launch {
+                            animate(
+                                initialValue = swipeOffsetPx,
+                                targetValue = 0f,
+                                animationSpec = spring(
                                     dampingRatio = Spring.DampingRatioNoBouncy,
                                     stiffness = Spring.StiffnessMediumLow
                                 )
-                            }
-                        ) { value, _ -> swipeOffsetPx = value }
-                        if (minimize) {
-                            // Nội dung đã trượt hẳn xuống dưới; để
-                            // AnimatedVisibility chạy nốt hiệu ứng thoát rồi
-                            // mới trả offset về 0 (scope tự huỷ nếu màn hình
-                            // bị remove, tránh nháy lại ở đỉnh).
-                            onMinimize()
-                            delay(260)
-                            swipeOffsetPx = 0f
+                            ) { value, _ -> swipeOffsetPx = value }
                         }
                     }
                 }
@@ -419,21 +447,7 @@ fun PlayerDetailSheet(
     }
 
     BoxWithConstraints(
-        modifier = modifier
-            .fillMaxSize()
-            .graphicsLayer {
-                // Chỉ áp dụng khi đang xem thường; toàn màn hình giữ nguyên.
-                val offset = if (playerState.isFullscreen) 0f else swipeOffsetPx
-                translationY = offset
-                val ratio = (offset / (swipeScreenHeightPx * 0.55f))
-                    .coerceIn(0f, 1f)
-                val shrink = 1f - 0.22f * ratio
-                scaleX = shrink
-                scaleY = shrink
-                transformOrigin = TransformOrigin(0.5f, 0f)
-                alpha = 1f - 0.18f * ratio
-            }
-            .background(colorScheme.background)
+        modifier = modifier.fillMaxSize()
     ) {
         if (playerState.isFullscreen) {
             Box(
@@ -445,6 +459,39 @@ fun PlayerDetailSheet(
             }
             return@BoxWithConstraints
         }
+
+        // Lớp phủ tối giữa trang bên dưới và tấm xem. Cửa sổ của
+        // PlayerActivity trong suốt nên lớp này làm tối chính trang phía sau;
+        // khi kéo xuống, lớp phủ mờ dần và lộ ra trang đang nằm bên dưới.
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    val ratio = (swipeOffsetPx / (swipeScreenHeightPx * 0.55f))
+                        .coerceIn(0f, 1f)
+                    alpha = 0.55f * (1f - ratio) * entranceProgress
+                }
+                .background(Color.Black)
+        )
+
+        // Tấm xem nổi: trượt lên khi mở, đi theo ngón tay khi vuốt xuống,
+        // bo góc trên và thu nhỏ nhẹ để lộ trang phía sau.
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    val ratio = (swipeOffsetPx / (swipeScreenHeightPx * 0.55f))
+                        .coerceIn(0f, 1f)
+                    translationY = swipeOffsetPx +
+                        (1f - entranceProgress) * swipeScreenHeightPx * 0.25f
+                    val shrink = 1f - 0.035f * ratio
+                    scaleX = shrink
+                    scaleY = shrink
+                    transformOrigin = TransformOrigin(0.5f, 0f)
+                }
+                .clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
+                .background(colorScheme.background)
+        ) {
 
         // Tablet/desktop: hai cột. Điện thoại nằm ngang cũng tách cột để
         // trình phát 16:9 không chiếm hết chiều cao màn hình.
@@ -622,6 +669,7 @@ fun PlayerDetailSheet(
                     }
                 }
             }
+        }
         }
     }
 }

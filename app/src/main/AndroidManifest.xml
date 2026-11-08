@@ -90,7 +90,7 @@
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize"
             android:supportsPictureInPicture="true"
             android:windowSoftInputMode="adjustResize"
-            android:theme="@style/Theme.MyApplication" />
+            android:theme="@style/Theme.MyApplication.Player" />
 
         <!-- Foreground service + MediaSession cho phát nền và điều khiển từ notification -->
         <service
