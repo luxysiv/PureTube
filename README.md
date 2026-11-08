@@ -12,7 +12,7 @@ PureTube lấy dữ liệu công khai từ YouTube qua InnerTube (giao thức we
 - Chọn chất lượng tối đa (Tự động, 1080p, 720p, 480p, 360p...), tốc độ phát 0.5x–3x, bật/tắt phụ đề có sẵn của video.
 - Trình phát kiểu YouTube: nút play/pause lớn, tua 10 giây, video kế tiếp, thanh tiến trình đỏ kèm thời gian còn lại, khóa điều khiển khi xem toàn màn hình, tự ẩn HUD và chạm để hiện lại.
 - Tua 10 giây bằng double-tap trái/phải (kiểu YouTube), double-tap giữa để phát/tạm dừng; kéo ngang trên video hoặc kéo thanh tua để tìm vị trí; xem trực tiếp (live) có nhãn riêng.
-- Bảng cài đặt trong trình phát gồm chất lượng, tốc độ phát, phụ đề, hẹn giờ tắt và PiP.
+- Bảng cài đặt trong trình phát gồm chất lượng, tốc độ phát, phụ đề và hẹn giờ tắt; PiP có nút riêng trên trình phát.
 - Trang xem kiểu YouTube: mô tả đầy đủ lấy thật từ video, lượt xem/thích, avatar và số người đăng ký của kênh.
 - "Video tiếp theo" dùng thumbnail rộng, thông tin kênh bên dưới và công tắc tự động phát thật; trên tablet chuyển thành danh sách gọn ở cột phải.
 - "Danh sách kết hợp" mở ngay trong trình phát bằng nút playlist trên HUD, không còn chiếm thẻ trên trang xem.
@@ -28,7 +28,7 @@ PureTube lấy dữ liệu công khai từ YouTube qua InnerTube (giao thức we
 ### Phát nền & PiP
 - Player dùng chung ở cấp tiến trình: thu nhỏ trình phát vẫn tiếp tục phát audio.
 - `MediaSessionService` + notification điều khiển (phát/tạm dừng, chuyển bài) trên lock screen và tai nghe Bluetooth.
-- Tự chuyển PiP khi rời ứng dụng (có thể tắt), hoặc bấm nút PiP trong trình phát.
+- Phát nền bật sẵn; tự chuyển PiP khi rời ứng dụng mặc định tắt (bật trong Cài đặt), hoặc bấm nút PiP trong trình phát.
 - Toàn màn hình ngang, ẩn thanh hệ thống, thoát bằng nút Back hoặc nút thu nhỏ.
 - Hẹn giờ tắt (sleep timer) 15–60 phút.
 

@@ -20,9 +20,9 @@ data class PurePlayerState(
     val isSkipSilenceEnabled: Boolean = false,
     val isFullscreen: Boolean = false,
     val isBuffering: Boolean = false,
-    val isBackgroundPlayEnabled: Boolean = false,
+    val isBackgroundPlayEnabled: Boolean = true,
     val isAutoNextEnabled: Boolean = true,
-    val isAutoPiPEnabled: Boolean = true,
+    val isAutoPiPEnabled: Boolean = false,
     val isResumeEnabled: Boolean = true,
     val isSponsorBlockEnabled: Boolean = true,
     /** Các đoạn SponsorBlock của video hiện tại, đã lọc theo category bật. */

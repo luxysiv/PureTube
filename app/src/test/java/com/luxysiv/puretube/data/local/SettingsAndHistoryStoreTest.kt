@@ -36,9 +36,9 @@ class SettingsAndHistoryStoreTest {
     fun `AppSettings survives save and load`() {
         val store = SettingsStore(context)
         val settings = AppSettings(
-            backgroundPlay = true,
+            backgroundPlay = false,
             autoNext = false,
-            autoPiP = false,
+            autoPiP = true,
             playbackSpeed = 1.5f,
             playbackPitch = 0.9f,
             skipSilence = true,
@@ -60,9 +60,9 @@ class SettingsAndHistoryStoreTest {
     fun `settings default to safe values`() {
         val loaded = SettingsStore(context).load()
 
-        assertFalse(loaded.backgroundPlay)
+        assertTrue(loaded.backgroundPlay)
         assertTrue(loaded.autoNext)
-        assertTrue(loaded.autoPiP)
+        assertFalse(loaded.autoPiP)
         assertEquals(1.0f, loaded.playbackSpeed)
         assertEquals(1.0f, loaded.playbackPitch)
         assertFalse(loaded.skipSilence)

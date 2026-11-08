@@ -8,9 +8,9 @@ import com.luxysiv.puretube.data.repository.SponsorBlockDataSource
 
 /** Toàn bộ tuỳ chọn người dùng, lưu bền trên thiết bị. */
 data class AppSettings(
-    val backgroundPlay: Boolean = false,
+    val backgroundPlay: Boolean = true,
     val autoNext: Boolean = true,
-    val autoPiP: Boolean = true,
+    val autoPiP: Boolean = false,
     val playbackSpeed: Float = 1.0f,
     /** Cao độ (pitch) khi phát; 1.0 = giữ nguyên giọng. */
     val playbackPitch: Float = 1.0f,
@@ -60,9 +60,9 @@ class SettingsStore(context: Context) {
         .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     fun load(): AppSettings = AppSettings(
-        backgroundPlay = prefs.getBoolean(KEY_BACKGROUND_PLAY, false),
+        backgroundPlay = prefs.getBoolean(KEY_BACKGROUND_PLAY, true),
         autoNext = prefs.getBoolean(KEY_AUTO_NEXT, true),
-        autoPiP = prefs.getBoolean(KEY_AUTO_PIP, true),
+        autoPiP = prefs.getBoolean(KEY_AUTO_PIP, false),
         playbackSpeed = prefs.getFloat(KEY_SPEED, 1.0f),
         playbackPitch = prefs.getFloat(KEY_PITCH, 1.0f),
         skipSilence = prefs.getBoolean(KEY_SKIP_SILENCE, false),

@@ -1022,7 +1022,6 @@ fun PureVideoPlayerView(
             onToggleSkipSilence = onToggleSkipSilence,
             onResetPlaybackParameters = onResetPlaybackParameters,
             onSetSleepTimer = onSetSleepTimer,
-            onEnterPiP = onEnterPiP,
             onDismiss = { settingsOpen = false }
         )
     }
@@ -1167,7 +1166,6 @@ private fun PlayerSettingsSheet(
     onToggleSkipSilence: () -> Unit,
     onResetPlaybackParameters: () -> Unit,
     onSetSleepTimer: (Int) -> Unit,
-    onEnterPiP: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -1373,45 +1371,6 @@ private fun PlayerSettingsSheet(
                         onClick = { onSetSleepTimer(minutes) }
                     )
                 }
-            }
-
-            SettingsSectionTitle("Khác")
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable {
-                        onDismiss()
-                        onEnterPiP()
-                    }
-                    .padding(vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    imageVector = Icons.Default.PictureInPictureAlt,
-                    contentDescription = null,
-                    tint = Color.White.copy(alpha = 0.85f),
-                    modifier = Modifier.size(22.dp)
-                )
-                Spacer(modifier = Modifier.width(14.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Hình trong hình",
-                        color = Color.White,
-                        fontSize = 14.sp
-                    )
-                    Text(
-                        text = "Thu nhỏ video khi rời ứng dụng",
-                        color = Color.White.copy(alpha = 0.6f),
-                        fontSize = 12.sp
-                    )
-                }
-                Icon(
-                    imageVector = Icons.Default.KeyboardArrowDown,
-                    contentDescription = null,
-                    tint = Color.White.copy(alpha = 0.5f),
-                    modifier = Modifier.size(18.dp)
-                )
             }
         }
     }
