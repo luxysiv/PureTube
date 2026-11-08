@@ -1,5 +1,8 @@
+@file:OptIn(androidx.media3.common.util.UnstableApi::class)
+
 package com.luxysiv.puretube.ui.components
 
+import android.view.TextureView
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -27,7 +30,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,6 +43,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.Player
 import androidx.media3.ui.PlayerView
@@ -67,6 +75,26 @@ fun MiniPlayerBar(
     val position by positionFlow.collectAsStateWithLifecycle()
     val colors = MaterialTheme.colorScheme
     val dark = isSystemInDarkTheme()
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val playerViewRef = remember { arrayOfNulls<PlayerView>(1) }
+
+    // Khi trang này hiện lại (đóng trình phát toàn màn hình hoặc quay lại tab
+    // đã mở trước đó), ExoPlayer vẫn nhớ TextureView của lần gắn gần nhất, còn
+    // texture của mini player thì không tự được gắn lại. Hệ quả: âm thanh vẫn
+    // phát nhưng khung hình đứng yên ở frame cuối. Gắn lại texture mỗi lần
+    // Activity resume để mini player luôn nhận khung hình mới.
+    DisposableEffect(lifecycleOwner, mediaPlayer) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                val view = playerViewRef[0] ?: return@LifecycleEventObserver
+                val textureView = view.videoSurfaceView as? TextureView
+                    ?: return@LifecycleEventObserver
+                mediaPlayer.setVideoTextureView(textureView)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     Box(
         modifier = modifier
@@ -110,15 +138,20 @@ fun MiniPlayerBar(
                                 // Khung 84x47dp không đủ chỗ cho phụ đề; ẩn để
                                 // tránh chữ nhỏ, vỡ nét khi thu nhỏ trình phát.
                                 view.subtitleView?.visibility = android.view.View.GONE
+                                playerViewRef[0] = view
                                 view.player = mediaPlayer
                                 view
                             },
                             update = { view ->
+                                playerViewRef[0] = view
                                 if (view.player !== mediaPlayer) {
                                     view.player = mediaPlayer
                                 }
                             },
-                            onRelease = { view -> view.player = null },
+                            onRelease = { view ->
+                                if (playerViewRef[0] === view) playerViewRef[0] = null
+                                view.player = null
+                            },
                             modifier = Modifier.fillMaxSize()
                         )
 
