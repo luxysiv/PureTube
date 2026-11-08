@@ -60,7 +60,12 @@ internal object InnerTubeHttp {
         body: String,
         userAgent: String,
         referer: String = "https://www.youtube.com/",
-        extraHeaders: Map<String, String> = emptyMap()
+        extraHeaders: Map<String, String> = emptyMap(),
+        /**
+         * `false` khi gọi endpoint dành riêng cho app (visionOS): không gửi
+         * Origin/Referer/Cookie của trình duyệt để request giống app thật.
+         */
+        webHeaders: Boolean = true
     ): String? {
         val request = Request.Builder()
             .url(url)
@@ -68,10 +73,14 @@ internal object InnerTubeHttp {
             .header("Content-Type", "application/json")
             .header("Accept", "application/json")
             .header("Accept-Language", "vi-VN,vi;q=0.9,en;q=0.8")
-            .header("Origin", "https://www.youtube.com")
-            .header("Referer", referer)
-            .header("Cookie", "SOCS=CAI; CONSENT=YES+1")
-            .apply { extraHeaders.forEach { (key, value) -> header(key, value) } }
+            .apply {
+                if (webHeaders) {
+                    header("Origin", "https://www.youtube.com")
+                    header("Referer", referer)
+                    header("Cookie", "SOCS=CAI; CONSENT=YES+1")
+                }
+                extraHeaders.forEach { (key, value) -> header(key, value) }
+            }
             .post(body.toRequestBody(JSON_MEDIA_TYPE))
             .build()
         return execute(request)

@@ -215,7 +215,8 @@ object YouTubePlayerDataSource {
                 mapOf("X-Goog-Api-Format-Version" to VISIONOS_API_FORMAT_VERSION)
             } else {
                 emptyMap()
-            }
+            },
+            webHeaders = !client.isVisionOs
         ) ?: return null
         return InnerTubeJson.parseObject(raw)
     }
@@ -240,7 +241,8 @@ object YouTubePlayerDataSource {
                     userAgent = VISIONOS_CLIENT.userAgent,
                     extraHeaders = mapOf(
                         "X-Goog-Api-Format-Version" to VISIONOS_API_FORMAT_VERSION
-                    )
+                    ),
+                    webHeaders = false
                 )
                 val value = InnerTubeJson.parseObject(raw)
                     ?.optJSONObject("responseContext")
