@@ -169,7 +169,13 @@ class PlaybackCoordinator(
             val auto = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO
 
             if (video.id == currentVideo?.id) {
-                queueManager.updateWindow()
+                // Nạp lại media source khi đổi chất lượng cũng phát
+                // onMediaItemTransition(PLAYLIST_CHANGED) cho chính bài đang
+                // phát. Không trim cửa sổ ở trường hợp này, nếu không sẽ xoá
+                // mất bài kế đã prefetch.
+                if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) {
+                    queueManager.updateWindow()
+                }
                 return
             }
 
@@ -380,7 +386,11 @@ class PlaybackCoordinator(
             _playback.update {
                 it.copy(
                     isLive = plan.isLive,
-                    availableQualities = plan.qualities.sortedDescending()
+                    availableQualities = plan.qualities
+                        .filter { height -> height > 0 }
+                        .distinct()
+                        .sortedDescending(),
+                    selectedQuality = selectedQualityLabel(plan)
                 )
             }
 
@@ -934,7 +944,12 @@ class PlaybackCoordinator(
             it.copy(
                 video = video,
                 isLive = resolved?.plan?.isLive == true,
-                availableQualities = resolved?.plan?.qualities?.sortedDescending().orEmpty(),
+                availableQualities = resolved?.plan?.qualities
+                    ?.filter { height -> height > 0 }
+                    ?.distinct()
+                    ?.sortedDescending()
+                    .orEmpty(),
+                selectedQuality = selectedQualityLabel(resolved?.plan),
                 isBuffering = false,
                 isWaitingForNetwork = false,
                 failure = null
@@ -1191,32 +1206,45 @@ class PlaybackCoordinator(
     private fun applyNetworkQuality() {
         val metered = networkMonitor.isMeteredNetwork()
         _isMeteredNetwork.value = metered
-        val configured = configuredQualityHeight()
         applyEngineQuality(
             currentResolved?.plan,
-            currentResolved?.candidateIndex ?: 0
+            currentResolved?.candidateIndex ?: 0,
+            flushBuffer = true
         )
         // Nguồn progressive MP4 chỉ có một chất lượng mỗi file: đổi mức chất
         // lượng phải thay MediaItem, không thể chỉ đổi track. Áp cho cả bài
         // đang phát lẫn bài đã prefetch để bài kế thừa đúng chất lượng.
         queueManager.applyProgressiveQuality(effectiveQualityHeight())
             ?.let { currentResolved = it }
-        _playback.update { it.copy(selectedQuality = qualityLabel(configured)) }
+        _playback.update {
+            it.copy(selectedQuality = selectedQualityLabel(currentResolved?.plan))
+        }
     }
 
     /**
-     * Đặt giới hạn chiều cao cho track selector.
+     * Đặt chiều cao cho track selector.
      *
-     * DASH/HLS có nhiều track nên `setMaxVideoSize` chọn đúng chất lượng. Với
+     * DASH/HLS có nhiều track nên giới hạn chiều cao chọn đúng chất lượng. Với
      * progressive MP4 chỉ có một track, đặt giới hạn thấp hơn chiều cao track
      * có thể khiến track selector tắt hẳn hình — khi đó chất lượng đã được chọn
      * bằng [PlaybackPlan.candidateIndexFor], nên bỏ giới hạn track.
+     *
+     * Mức yêu cầu được quy đổi qua [PlaybackPlan.resolveHeight] trước khi đưa
+     * xuống engine, để không bao giờ đặt một chiều cao mà nguồn không có.
      */
-    private fun applyEngineQuality(plan: PlaybackPlan?, candidateIndex: Int) {
-        val height = effectiveQualityHeight().takeIf { it > 0 }
+    private fun applyEngineQuality(
+        plan: PlaybackPlan?,
+        candidateIndex: Int,
+        flushBuffer: Boolean = false
+    ) {
+        val configured = effectiveQualityHeight().takeIf { it > 0 }
+        val target = if (configured == null) null else plan?.resolveHeight(configured) ?: configured
         val sourceIsAdaptive =
             plan?.candidates?.getOrNull(candidateIndex)?.isAdaptive == true
-        engine.setQualityHeight(if (plan != null && !sourceIsAdaptive) null else height)
+        engine.setQualityHeight(
+            height = if (plan != null && !sourceIsAdaptive) null else target,
+            flushBuffer = flushBuffer
+        )
     }
 
     /** Mức chất lượng người dùng đã chọn cho loại mạng hiện tại (0 = tự động). */
@@ -1254,6 +1282,19 @@ class PlaybackCoordinator(
 
     private fun sponsorChannelKey(video: VideoItem): String =
         video.channelId.ifBlank { video.channelTitle }
+
+    /**
+     * Nhãn chất lượng hiển thị trên UI.
+     *
+     * Mức đã lưu là *mong muốn* (ví dụ 1080p), nhưng video hiện tại có thể chỉ
+     * có tối đa 720p. Quy đổi về mức thật để chip đang chọn luôn khớp với
+     * chất lượng trình phát thực sự dùng.
+     */
+    private fun selectedQualityLabel(plan: PlaybackPlan?): String {
+        val configured = configuredQualityHeight()
+        if (configured <= 0) return "Tự động"
+        return qualityLabel(plan?.resolveHeight(configured) ?: configured)
+    }
 
     private fun qualityLabel(height: Int): String =
         if (height > 0) "${height}p" else "Tự động"

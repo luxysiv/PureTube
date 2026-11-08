@@ -7,9 +7,9 @@ import android.os.Handler
 import android.os.Looper
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
-import androidx.media3.common.TrackGroup
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.datasource.DefaultDataSource
@@ -76,14 +76,23 @@ class PlaybackEngine(context: Context) {
     private var playbackPitch = 1.0f
     private var skipSilence = false
 
-    // Mức chất lượng người dùng đã chọn (null = tự động). Giữ lại để áp đúng
-    // cho video kế tiếp trong hàng đợi.
+    // Mức chất lượng người dùng đã chọn, đã quy đổi về chiều cao có thật trong
+    // nguồn đang phát (null = tự động). Giữ lại để áp đúng cho video kế tiếp.
     private var requestedVideoHeight: Int? = null
 
-    // Representation video đã được khoá sau khi adaptive đạt đúng mức. Khoá
-    // giúp dừng việc AdaptiveTrackSelection dao động lên/xuống liên tục — mỗi
-    // lần đổi representation đều phải nạp init/index mới và dễ gây khựng.
-    private var lockedVideoSelection: Pair<TrackGroup, Int>? = null
+    // true: đặt min = max = mức đích để track selector chọn đúng representation
+    // ngay lập tức. false: chỉ giới hạn max (dùng khi nguồn hiện tại không có
+    // đúng mức đó, ví dụ HLS không cùng thang chất lượng với DASH).
+    private var exactVideoConstraints = true
+
+    // Mức đã áp, dùng để tránh đặt lại vô ích (mỗi lần đặt lại đều khiến track
+    // selector chạy lại và có thể gây khựng).
+    private var appliedVideoHeight: Int? = null
+
+    // Mức đã bị hạ xuống chế độ "chỉ max" cho media item hiện tại, tránh lặp
+    // vô hạn khi onTracksChanged liên tục phát hiện thiếu đúng chiều cao.
+    private var relaxedVideoConstraints = false
+    private var constraintsMediaId: String? = null
 
     /** Trả seek parameters về mặc định sau khi SponsorBlock tua chính xác. */
     private val exactSeekHandler = Handler(Looper.getMainLooper())
@@ -93,9 +102,9 @@ class PlaybackEngine(context: Context) {
             // Track phụ đề chỉ có sau khi media item nạp xong. Nếu người dùng đã
             // bật CC từ trước, chọn lại đúng track cho video mới.
             syncTextTrackSelection()
-            // Track video cũng chỉ có sau khi nạp xong, nên mức chất lượng đã
-            // chọn được áp lại ở đây cho từng bài.
-            syncVideoQualityLock(tracks)
+            // Track video chỉ có sau khi nạp xong: kiểm tra nguồn hiện tại có
+            // đúng chiều cao đã chọn không, nếu không thì nới về giới hạn max.
+            syncVideoConstraints(tracks)
         }
     }
 
@@ -166,116 +175,152 @@ class PlaybackEngine(context: Context) {
     }
 
     /**
-     * Chọn chất lượng video theo chiều cao (720, 1080...).
+     * Chọn chất lượng video theo chiều cao đã quy đổi về mức có thật
+     * ([com.luxysiv.puretube.data.model.PlaybackPlan.resolveHeight]).
      * `null` hoặc <= 0 = tự động.
      *
-     * Chiến lược hai bước:
-     * 1. Chỉ đặt `maxVideoSize` để [androidx.media3.exoplayer.trackselection.AdaptiveTrackSelection]
-     *    đổi representation ngay tại ranh giới chunk, được phép bỏ buffer cũ
-     *    (mặc định của Media3) nên chuyển mức nhanh.
-     * 2. Khi track đã thực sự đạt đúng mức, khoá đúng representation đó bằng
-     *    [TrackSelectionOverride]. Từ đây adaptive không còn chạy cho video nên
-     *    không dao động lên/xuống, tránh việc nạp lại init/index liên tục.
+     * Khác cách cũ (chỉ đặt max rồi chờ adaptive "leo" tới mức đích và khoá
+     * lại), ở đây đặt **min = max = mức đích** để track selector chọn đúng
+     * representation ngay. Cách cũ có hai nhược điểm:
+     *  - chọn 1080p nhưng mạng chậm thì adaptive cứ ở 480p, UI lại hiện
+     *    1080p → sai;
+     *  - phải chờ `onTracksChanged` mới khoá được, nên đổi mức bị trễ.
      *
-     * Không override ngay từ đầu vì override một track khiến
-     * `DefaultDashChunkSource.getPreferredQueueSize` trả về toàn bộ queue →
-     * không bỏ được buffer chất lượng cũ, mức mới lâu hiện ra.
+     * Khi min = max, `DefaultDashChunkSource.getPreferredQueueSize` thấy
+     * track selection chỉ còn 1 track nên không tự bỏ buffer chất lượng cũ.
+     * Vì vậy nếu mức đang hiển thị khác mức đích, ta nạp lại media source tại
+     * đúng vị trí hiện tại để xả buffer cũ và lấy mức mới ngay (giống NewPipe
+     * tải lại nguồn, nhưng không cần resolve lại URL).
+     *
+     * @param flushBuffer true khi đổi chất lượng lúc đang phát. Lúc nạp bài
+     *   mới truyền false vì media item mới tự nạp từ đầu.
      */
-    fun setQualityHeight(height: Int?) {
+    fun setQualityHeight(height: Int?, flushBuffer: Boolean = false) {
         val normalized = height?.takeIf { it > 0 }
-        // Cùng mức và đang khoá đúng representation: không đặt lại parameters
-        // (mỗi lần đặt lại sẽ khiến track selector chạy lại từ đầu).
-        if (normalized == requestedVideoHeight && lockedVideoSelection != null) return
+        // Cùng mức đã áp: không đặt lại parameters (mỗi lần đặt lại đều khiến
+        // track selector chạy lại và có thể gây khựng).
+        if (normalized == requestedVideoHeight && appliedVideoHeight == normalized) return
+
+        val previousHeight = selectedVideoHeight()
+        if (normalized != requestedVideoHeight) relaxedVideoConstraints = false
         requestedVideoHeight = normalized
-        lockedVideoSelection = null
-        applyAdaptiveVideoParameters()
-        // Nếu track hiện tại đã đúng mức (ví dụ chọn lại cùng mức), khoá ngay
-        // thay vì chờ thêm một vòng onTracksChanged.
-        requestedVideoHeight?.let { lockVideoIfAtTarget(player.currentTracks, it) }
+        exactVideoConstraints = normalized != null
+        applyVideoParameters()
+
+        if (flushBuffer &&
+            normalized != null &&
+            previousHeight != null &&
+            previousHeight != normalized
+        ) {
+            flushBufferForQualityChange()
+        }
     }
 
-    /** Bỏ override video và giới hạn chiều cao theo mức đang chọn. */
-    private fun applyAdaptiveVideoParameters() {
+    /**
+     * Áp giới hạn chiều cao cho track selector.
+     *
+     * - Tự động: bỏ mọi giới hạn để adaptive chạy như YouTube.
+     * - Có mức đích và nguồn có đúng mức: min = max = mức đích.
+     * - Nguồn không có đúng mức (HLS khác thang DASH...): chỉ giới hạn max để
+     *   track selector chọn mức gần nhất thay vì tắt hẳn hình.
+     */
+    private fun applyVideoParameters() {
         // Giữ nguyên các lựa chọn track khác (phụ đề, ngôn ngữ...) khi đổi chất lượng.
         val builder = player.trackSelectionParameters.buildUpon()
             .clearOverridesOfType(C.TRACK_TYPE_VIDEO)
+            .clearVideoSizeConstraints()
         val height = requestedVideoHeight
-        if (height == null) {
-            builder.clearVideoSizeConstraints()
-        } else {
+        if (height != null) {
+            if (exactVideoConstraints) {
+                builder.setMinVideoSize(0, height)
+            }
             builder.setMaxVideoSize(Int.MAX_VALUE, height)
         }
+        appliedVideoHeight = height
         player.trackSelectionParameters = builder.build()
     }
 
     /**
-     * Đồng bộ khoá chất lượng với danh sách track hiện tại.
+     * Kiểm tra nguồn hiện tại có đúng chiều cao đã chọn không.
      *
-     * - Khoá còn hiệu lực → không làm gì (tuyệt đối không đặt lại parameters
-     *   trong onTracksChanged, nếu không sẽ lặp vô hạn).
-     * - Khoá thuộc bài cũ/thang chất lượng khác → bỏ override, quay về chế độ
-     *   adaptive có giới hạn rồi khoá lại khi đạt mức.
+     * Với DASH tự dựng, danh sách chất lượng lấy từ chính manifest nên luôn
+     * khớp. Với HLS (thang chất lượng có thể khác) hoặc video đổi bài, nếu
+     * không có đúng mức thì nới về chế độ chỉ giới hạn max để không mất hình.
      */
-    private fun syncVideoQualityLock(tracks: Tracks) {
+    private fun syncVideoConstraints(tracks: Tracks) {
         val height = requestedVideoHeight ?: return
 
-        val locked = lockedVideoSelection
-        if (locked != null) {
-            val group = tracks.groups.firstOrNull {
-                it.type == C.TRACK_TYPE_VIDEO && it.mediaTrackGroup == locked.first
+        val mediaId = player.currentMediaItem?.mediaId
+        if (mediaId != constraintsMediaId) {
+            constraintsMediaId = mediaId
+            if (relaxedVideoConstraints) {
+                // Bài mới có thể có đúng mức cũ: thử lại chế độ chính xác.
+                relaxedVideoConstraints = false
+                exactVideoConstraints = true
+                applyVideoParameters()
+                return
             }
-            val active = group != null &&
-                locked.second in 0 until group.length &&
-                group.isTrackSupported(locked.second) &&
-                group.isTrackSelected(locked.second)
-            if (active) return
-
-            lockedVideoSelection = null
-            applyAdaptiveVideoParameters()
-            lockVideoIfAtTarget(tracks, height)
-            return
         }
+        if (relaxedVideoConstraints) return
 
-        lockVideoIfAtTarget(tracks, height)
+        val videoGroups = tracks.groups.filter {
+            it.type == C.TRACK_TYPE_VIDEO && it.isSupported
+        }
+        if (videoGroups.isEmpty()) return
+
+        val hasExactHeight = videoGroups.any { group ->
+            (0 until group.length).any { index ->
+                group.isTrackSupported(index) &&
+                    group.getTrackFormat(index).height == height
+            }
+        }
+        if (!hasExactHeight) {
+            relaxedVideoConstraints = true
+            exactVideoConstraints = false
+            applyVideoParameters()
+        }
+    }
+
+    /** Chiều cao video đang thực sự được chọn (null nếu chưa có track video). */
+    private fun selectedVideoHeight(): Int? {
+        val group = player.currentTracks.groups.firstOrNull {
+            it.type == C.TRACK_TYPE_VIDEO && it.isSelected
+        } ?: return null
+        val index = (0 until group.length).firstOrNull {
+            group.isTrackSelected(it) && group.isTrackSupported(it)
+        } ?: return null
+        return group.getTrackFormat(index).height.takeIf { it > 0 }
     }
 
     /**
-     * Nếu track video đang chọn đã đạt đúng chiều cao đích thì khoá nó lại.
+     * Xả buffer chất lượng cũ và nạp lại nguồn hiện tại ở đúng vị trí đang phát.
      *
-     * Chiều cao đích là mức cao nhất không vượt quá yêu cầu; nếu video không
-     * có mức nào thấp hơn (ví dụ chọn 144p nhưng video chỉ có 240p) thì lấy
-     * mức thấp nhất hiện có.
+     * Khi `min = max`, track selection chỉ còn một representation nên
+     * `DefaultDashChunkSource.getPreferredQueueSize` trả về toàn bộ queue và
+     * Media3 **không** tự bỏ các chunk chất lượng cũ. Seek tại chỗ cũng không
+     * giúp gì: `ExoPlayerImplInternal.seekToInternal` bỏ qua khi vị trí đích
+     * trùng vị trí hiện tại, còn `ChunkSampleStream.seekToUs` có thể seek bên
+     * trong buffer cũ mà không reset. Vì vậy phải dựng lại media source.
+     *
+     * Dùng `setMediaItems` với chính playlist hiện tại để giữ nguyên hàng đợi
+     * native (bài trước/bài kế) và vị trí; manifest DASH nằm trong URI `data:`
+     * nên dựng lại rất nhanh, không cần gọi lại YouTube.
+     *
+     * Bỏ qua với luồng live: nạp lại tại vị trí hiện tại có thể rơi ra ngoài
+     * cửa sổ live; adaptive tự đổi chất lượng khi buffer cũ chạy hết.
      */
-    private fun lockVideoIfAtTarget(tracks: Tracks, requestedHeight: Int) {
-        val group = tracks.groups.firstOrNull {
-            it.type == C.TRACK_TYPE_VIDEO && it.isSupported && it.isSelected
-        } ?: return
-        val selectedIndex = (0 until group.length).firstOrNull {
-            group.isTrackSelected(it) && group.isTrackSupported(it)
-        } ?: return
-        val targetHeight = targetVideoHeight(group, requestedHeight) ?: return
-        if (group.getTrackFormat(selectedIndex).height != targetHeight) return
+    private fun flushBufferForQualityChange() {
+        val count = player.mediaItemCount
+        if (count == 0 || player.playbackState == Player.STATE_IDLE) return
+        if (player.isCurrentMediaItemLive) return
+        val index = player.currentMediaItemIndex
+        if (index == C.INDEX_UNSET) return
 
-        val selection = group.mediaTrackGroup to selectedIndex
-        if (lockedVideoSelection == selection) return
-        lockedVideoSelection = selection
-        val builder = player.trackSelectionParameters.buildUpon()
-            .clearVideoSizeConstraints()
-            .clearOverridesOfType(C.TRACK_TYPE_VIDEO)
-            .setOverrideForType(
-                TrackSelectionOverride(selection.first, selection.second)
-            )
-        player.trackSelectionParameters = builder.build()
-    }
-
-    private fun targetVideoHeight(group: Tracks.Group, requestedHeight: Int): Int? {
-        val heights = (0 until group.length)
-            .filter { group.isTrackSupported(it) }
-            .map { group.getTrackFormat(it).height }
-            .filter { it > 0 }
-        if (heights.isEmpty()) return null
-        return heights.filter { it <= requestedHeight }.maxOrNull()
-            ?: heights.minOrNull()
+        val positionMs = player.currentPosition.coerceAtLeast(0L)
+        val items = ArrayList<MediaItem>(count)
+        for (i in 0 until count) items += player.getMediaItemAt(i)
+        player.setMediaItems(items, index, positionMs)
+        player.prepare()
     }
 
     /**

@@ -55,10 +55,33 @@ data class PlaybackPlan(
         get() = candidates.any { it.isAdaptive }
 
     /**
+     * Quy đổi mức người dùng chọn sang mức **thật sự có** trong video.
+     *
+     * - [requested] null/<= 0 (tự động) → mức cao nhất đang có.
+     * - Có mức thấp hơn hoặc bằng yêu cầu → mức cao nhất trong số đó.
+     * - Video không có mức nào thấp hơn (ví dụ chọn 144p nhưng chỉ có 240p)
+     *   → mức thấp nhất hiện có, thay vì để track selector tắt hình.
+     *
+     * Nhờ vậy UI luôn chọn đúng chip đang phát và engine không đặt giới hạn
+     * chiều cao mà nguồn không đáp ứng được.
+     */
+    fun resolveHeight(requested: Int?): Int? {
+        val available = qualities
+            .asSequence()
+            .filter { it > 0 }
+            .distinct()
+            .sortedDescending()
+            .toList()
+        if (available.isEmpty()) return requested?.takeIf { it > 0 }
+        val target = requested?.takeIf { it > 0 } ?: return available.first()
+        return available.firstOrNull { it <= target } ?: available.last()
+    }
+
+    /**
      * Chọn ứng viên ban đầu theo mức chất lượng người dùng đã lưu.
      *
      * - Có DASH/HLS: luôn dùng manifest, việc chọn đúng chiều cao do
-     *   `TrackSelectionParameters.setMaxVideoSize` đảm nhiệm.
+     *   `TrackSelectionParameters` đảm nhiệm.
      * - Chỉ có progressive MP4: mỗi file là một chất lượng cố định, nên phải
      *   chọn đúng file. [height] null/<= 0 nghĩa là tự động (file cao nhất).
      */

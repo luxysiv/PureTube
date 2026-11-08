@@ -177,6 +177,43 @@ class DashManifestBuilderTest {
     }
 
     @Test
+    fun `filters out codec families the device cannot decode`() {
+        val manifest = DashManifestBuilder.build(
+            videoStreams = listOf(
+                video(137, height = 1080),
+                video(313, mimeType = "video/webm", height = 2160, codec = "vp09.00.51.08")
+            ),
+            audioStreams = listOf(audio(140)),
+            durationSeconds = 60,
+            supportedCodecFamilies = setOf("avc")
+        )
+
+        requireNotNull(manifest)
+        // VP9 2160p bị loại vì máy chỉ giải mã H.264; không được chọn nó chỉ
+        // vì độ phân giải cao hơn.
+        assertEquals(listOf(1080), manifest.videoHeights)
+        assertTrue(manifest.xml.contains("mimeType=\"video/mp4\""))
+        assertFalse(manifest.xml.contains("mimeType=\"video/webm\""))
+    }
+
+    @Test
+    fun `keeps every family when device codec support is unknown`() {
+        val manifest = DashManifestBuilder.build(
+            videoStreams = listOf(
+                video(137, height = 1080),
+                video(313, mimeType = "video/webm", height = 2160, codec = "vp09.00.51.08")
+            ),
+            audioStreams = listOf(audio(140)),
+            durationSeconds = 60,
+            supportedCodecFamilies = emptySet()
+        )
+
+        requireNotNull(manifest)
+        assertEquals(listOf(2160), manifest.videoHeights)
+        assertTrue(manifest.xml.contains("mimeType=\"video/webm\""))
+    }
+
+    @Test
     fun `drops streams without byte ranges`() {
         val manifest = DashManifestBuilder.build(
             videoStreams = listOf(video(137, height = 1080, indexStart = -1, indexEnd = -1)),

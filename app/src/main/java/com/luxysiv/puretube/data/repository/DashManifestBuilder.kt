@@ -49,14 +49,24 @@ object DashManifestBuilder {
 
     /**
      * [durationSeconds] null/<= 0 sẽ lấy từ `approxDurationMs` của luồng.
+     *
+     * [supportedCodecFamilies] là các họ codec thiết bị giải mã được. Rỗng/null
+     * nghĩa là không dò được (unit test) và giữ tất cả như trước. Nếu lọc xong
+     * không còn luồng nào (dữ liệu lạ), quay về danh sách gốc để không mất hình.
      */
     fun build(
         videoStreams: List<YouTubeDashVideo>,
         audioStreams: List<YouTubeDashAudio>,
-        durationSeconds: Long? = null
+        durationSeconds: Long? = null,
+        supportedCodecFamilies: Set<String>? = null
     ): GeneratedDashManifest? {
-        val videos = videoStreams
-            .filter { it.isUsable() }
+        val usable = videoStreams.filter { it.isUsable() }
+        val decodable = if (supportedCodecFamilies.isNullOrEmpty()) {
+            usable
+        } else {
+            usable.filter { it.codecFamily() in supportedCodecFamilies }
+        }
+        val videos = decodable.ifEmpty { usable }
             .distinctBy { "${it.itag}|${it.height}|${it.fps}|${it.bitrate}|${it.codec}" }
 
         val audio = pickAudio(audioStreams) ?: return null
@@ -263,7 +273,10 @@ object DashManifestBuilder {
      * Đổi codec (ví dụ H.264 → VP9) buộc decoder khởi tạo lại nên ta tách
      * riêng; chỉ một họ được đưa vào manifest.
      */
-    private fun YouTubeDashVideo.codecFamily(): String {
+    private fun YouTubeDashVideo.codecFamily(): String = codecFamilyOf(codec, mimeType)
+
+    /** Họ codec của một chuỗi `codecs` MPD (dùng cả cho danh sách chất lượng HLS). */
+    internal fun codecFamilyOf(codec: String, mimeType: String): String {
         val value = codec.lowercase(Locale.US)
         return when {
             value.startsWith("avc1") || value.startsWith("avc3") -> "avc"

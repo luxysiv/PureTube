@@ -311,7 +311,8 @@ object YouTubePlayerDataSource {
             DashManifestBuilder.build(
                 videoStreams = streams.dashVideos,
                 audioStreams = streams.dashAudios,
-                durationSeconds = streams.durationSeconds
+                durationSeconds = streams.durationSeconds,
+                supportedCodecFamilies = DeviceVideoCodecs.supportedFamilies
             )
         }
         val generatedSource = generated?.let { manifest ->
@@ -340,10 +341,17 @@ object YouTubePlayerDataSource {
         val candidates = listOfNotNull(generatedSource, hls) + progressive
         if (candidates.isEmpty()) return null
 
+        val supportedFamilies = DeviceVideoCodecs.supportedFamilies
+        val adaptiveHeights = streams.dashVideos
+            .filter { stream ->
+                supportedFamilies.isEmpty() ||
+                    DashManifestBuilder.codecFamilyOf(stream.codec, stream.mimeType) in supportedFamilies
+            }
+            .map { it.height }
+
         val qualities = when {
             generated != null -> generated.videoHeights
-            hls != null -> (streams.dashVideos.map { it.height } +
-                streams.progressive.map { it.height })
+            hls != null -> (adaptiveHeights + streams.progressive.map { it.height })
                 .filter { it > 0 }
                 .distinct()
                 .sortedDescending()
