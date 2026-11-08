@@ -115,23 +115,34 @@ Workflow build và đính kèm `PureTube-release-apk`. Nếu repo không có đ�
 ## Kiến trúc
 
 ```
-MainActivity (Compose UI, PiP, immersive)
-    └── MainViewModel (nguồn sự thật duy nhất: feed, tìm kiếm, thư viện, cài đặt)
-            ├── YouTubeDataRepository
-            │       ├── YouTubePlayerDataSource   # luồng phát + phụ đề từ InnerTube player
-            │       ├── YouTubeMetadataDataSource # chi tiết/liên quan/bình luận từ InnerTube next
-            │       ├── YouTubeCommentsDataSource # bình luận + phản hồi (continuation)
-            │       ├── YouTubeMixDataSource      # danh sách kết hợp
-            │       ├── YouTubeWebDataSource      # feed/browse/tìm kiếm dự phòng
-            │       └── SearchSuggestionDataSource
-            ├── Room (VideoDao)                 # yêu thích, xem sau, lịch sử
-            ├── SettingsStore / SearchHistoryStore / QueueStore / BackupManager
-            ├── SponsorBlockDataSource          # API hash-prefix, cache, parse đoạn
-            └── PlaybackEngineProvider          # ExoPlayer duy nhất
-                    └── PlaybackService         # MediaSession + foreground notification
+HomeActivity ─────────── HomeViewModel
+SubscriptionsActivity ── SubscriptionsViewModel
+SearchActivity ───────── SearchViewModel
+LibraryActivity ──────── LibraryViewModel
+SettingsActivity ─────── SettingsViewModel
+PlayerActivity ───────── PlayerViewModel
+        │
+        ├── PureTubeApplication  # đếm Activity để nhận biết app xuống nền
+        ├── PageNavigator        # điều hướng giữa các Activity
+        │
+        └── PureTubeViewModel (lớp dùng chung: playback + thư viện)
+                ├── PlaybackControllerProvider → PlaybackCoordinator (cấp process)
+                ├── YouTubeDataRepository
+                │       ├── YouTubePlayerDataSource   # luồng phát + phụ đề từ InnerTube player
+                │       ├── YouTubeMetadataDataSource # chi tiết/liên quan/bình luận từ InnerTube next
+                │       ├── YouTubeCommentsDataSource # bình luận + phản hồi (continuation)
+                │       ├── YouTubeMixDataSource      # danh sách kết hợp
+                │       ├── YouTubeWebDataSource      # feed/browse/tìm kiếm dự phòng
+                │       └── SearchSuggestionDataSource
+                ├── Room (VideoDao)                 # yêu thích, xem sau, lịch sử
+                ├── SettingsStore / SearchHistoryStore / QueueStore / BackupManager
+                ├── SponsorBlockDataSource          # API hash-prefix, cache, parse đoạn
+                └── PlaybackEngineProvider          # ExoPlayer duy nhất
+                        └── PlaybackService         # MediaSession + foreground notification
 ```
 
-- `PlaybackEngine` sở hữu một `ExoPlayer` duy nhất cho toàn bộ tiến trình. UI không tạo/giải phóng player, nên việc chuyển tab, thu nhỏ hay xoay màn hình không làm mất audio.
+- Mỗi trang là một `Activity` + `ViewModel` riêng; chuyển trang dùng `PageNavigator` (reorder-to-front) nên trạng thái cuộn của từng trang được giữ lại.
+- `PlaybackEngine` sở hữu một `ExoPlayer` duy nhất cho toàn bộ tiến trình. UI không tạo/giải phóng player, nên việc chuyển trang, thu nhỏ hay xoay màn hình không làm mất audio.
 - Tiến độ phát nằm trong `PlaybackPosition` tách khỏi `PurePlayerState`, nên ticker 500 ms chỉ recompose phần HUD/mini player.
 - Không còn phụ thuộc Firebase, Retrofit, Moshi hay plugin secrets.
 

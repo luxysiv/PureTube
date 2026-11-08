@@ -15,8 +15,8 @@ import kotlinx.coroutines.flow.StateFlow
  * Facade mỏng cho UI/ViewModel: chỉ chuyển lệnh xuống [PlaybackCoordinator]
  * và expose StateFlow. Không chứa logic phát.
  *
- * Nhờ lớp này, `MainViewModel` không còn biết ExoPlayer, queue hay SponsorBlock;
- * mọi thứ sống ở cấp process và vẫn chạy khi UI bị huỷ.
+ * Nhờ lớp này, các ViewModel của từng trang không còn biết ExoPlayer, queue hay
+ * SponsorBlock; mọi thứ sống ở cấp process và vẫn chạy khi UI bị huỷ.
  */
 class PlaybackController(context: Context) {
 
@@ -169,4 +169,7 @@ object PlaybackControllerProvider {
         instance ?: synchronized(this) {
             instance ?: PlaybackController(context.applicationContext).also { instance = it }
         }
+
+    /** Trả về facade nếu đã được tạo, không khởi tạo coordinator mới. */
+    fun peek(): PlaybackController? = instance
 }

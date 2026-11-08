@@ -7,7 +7,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
-import com.luxysiv.puretube.MainActivity
+import com.luxysiv.puretube.ui.player.PlayerActivity
 
 /**
  * Foreground service chỉ đóng vai trò **host** của [MediaSession].
@@ -35,7 +35,10 @@ class PlaybackService : MediaSessionService() {
         val sessionActivity = PendingIntent.getActivity(
             this,
             0,
-            Intent(this, MainActivity::class.java),
+            Intent(this, PlayerActivity::class.java).addFlags(
+                Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP
+            ),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 

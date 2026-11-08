@@ -61,7 +61,7 @@ import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
 import com.luxysiv.puretube.player.PlaybackPosition
 import com.luxysiv.puretube.player.PurePlayerState
-import com.luxysiv.puretube.ui.AppTab
+import com.luxysiv.puretube.ui.navigation.AppTab
 import com.luxysiv.puretube.ui.adaptive.WindowWidthClass
 import com.luxysiv.puretube.ui.adaptive.rememberWindowWidthClass
 import kotlinx.coroutines.flow.StateFlow
