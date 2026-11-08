@@ -460,6 +460,13 @@ fun PlayerDetailSheet(
             return@BoxWithConstraints
         }
 
+        // Tablet/desktop: hai cột. Điện thoại nằm ngang cũng tách cột để
+        // trình phát 16:9 không chiếm hết chiều cao màn hình. Tính ở phạm vi
+        // BoxWithConstraints vì bên trong Box lồng nhau không đọc được
+        // maxWidth/maxHeight qua implicit receiver.
+        val splitLayout = maxWidth >= 840.dp ||
+            (maxWidth >= 600.dp && maxWidth > maxHeight)
+
         // Lớp phủ tối giữa trang bên dưới và tấm xem. Cửa sổ của
         // PlayerActivity trong suốt nên lớp này làm tối chính trang phía sau;
         // khi kéo xuống, lớp phủ mờ dần và lộ ra trang đang nằm bên dưới.
@@ -492,11 +499,6 @@ fun PlayerDetailSheet(
                 .clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
                 .background(colorScheme.background)
         ) {
-
-        // Tablet/desktop: hai cột. Điện thoại nằm ngang cũng tách cột để
-        // trình phát 16:9 không chiếm hết chiều cao màn hình.
-        val splitLayout = maxWidth >= 840.dp ||
-            (maxWidth >= 600.dp && maxWidth > maxHeight)
 
         if (splitLayout) {
             Row(
