@@ -27,6 +27,21 @@ internal object InnerTubeHttp {
     const val ANDROID_USER_AGENT =
         "com.google.android.youtube/21.03.36 (Linux; U; Android 15; VN) gzip"
 
+    /** UA Safari cho các client web (`WEB_EMBEDDED_PLAYER`). */
+    const val SAFARI_USER_AGENT =
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 " +
+            "(KHTML, like Gecko) Version/15.5 Safari/605.1.15,gzip(gfe)"
+
+    /** UA iPad cho `MWEB` (YouTube trả thêm HLS cho client này). */
+    const val IPAD_USER_AGENT =
+        "Mozilla/5.0 (iPad; CPU OS 16_7_10 like Mac OS X) AppleWebKit/605.1.15 " +
+            "(KHTML, like Gecko) Version/16.6 Mobile/15E148 Safari/604.1,gzip(gfe)"
+
+    /** UA Cobalt của TV YouTube (`TVHTML5`). */
+    const val COBALT_USER_AGENT =
+        "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/25.lts.30.1034943-gold " +
+            "(unlike Gecko), Unknown_TV_Unknown_0/Unknown (Unknown, Unknown)"
+
     /**
      * UA của app YouTube trên visionOS.
      *

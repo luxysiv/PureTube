@@ -25,7 +25,11 @@ data class YouTubePlayerResult(
  *     ổn định nhất hiện nay, nên thử trước.
  *  2. `IOS` — trả adaptive + HLS; dự phòng khi visionOS bị từ chối.
  *  3. `ANDROID` — cùng dữ liệu adaptive và một progressive MP4 dự phòng.
- *  4. `ANDROID_VR` — dự phòng cuối (thường bị 403 với một số video).
+ *  4. `ANDROID_VR` — dự phòng khi các client trên bị từ chối.
+ *  5. `TVHTML5`, `WEB_EMBEDDED_PLAYER`, `MWEB` — client web/TV (không phải app
+ *     native), thử cuối cùng. Các client này có thể trả URL bị giới hạn tốc độ
+ *     bởi tham số `n` hoặc chỉ có progressive, nhưng vẫn tốt hơn không phát
+ *     được khi toàn bộ client app bị chặn.
  *
  * Luồng video-only + audio-only được ghép thành manifest DASH tự dựng để đổi
  * chất lượng không phải nạp lại video. Khi không dựng được DASH, ta vẫn còn
@@ -80,7 +84,15 @@ object YouTubePlayerDataSource {
         val userAgent: String,
         val extras: Map<String, Any>,
         /** Endpoint GAPIS + visitorData + `cpn` trong body (client Apple mới). */
-        val isVisionOs: Boolean = false
+        val isVisionOs: Boolean = false,
+        /**
+         * `context.thirdParty.embedUrl`. `WEB_EMBEDDED_PLAYER` chỉ trả
+         * `streamingData` khi có trường này; giá trị chỉ cần là URL hợp lệ
+         * không thuộc YouTube (không được dùng chính trang watch/embed).
+         */
+        val embedUrl: String? = null,
+        /** Client web/TV cần `userAgent` nằm ngay trong `context.client`. */
+        val userAgentInContext: Boolean = false
     )
 
     private val VISIONOS_CLIENT = PlayerClient(
@@ -138,6 +150,31 @@ object YouTubePlayerDataSource {
                 "osVersion" to "12",
                 "androidSdkVersion" to 32
             )
+        ),
+        // Ba client dưới đây không phải app native, dùng khi toàn bộ client
+        // app ở trên bị từ chối. `TVHTML5` và `WEB_EMBEDDED_PLAYER` hiện không
+        // cần PO token; `MWEB` thiếu PO token vẫn trả HLS nên vẫn đáng thử.
+        PlayerClient(
+            name = "TVHTML5",
+            version = "7.20260707.07.00",
+            userAgent = InnerTubeHttp.COBALT_USER_AGENT,
+            extras = emptyMap(),
+            userAgentInContext = true
+        ),
+        PlayerClient(
+            name = "WEB_EMBEDDED_PLAYER",
+            version = "2.20260708.00.00",
+            userAgent = InnerTubeHttp.SAFARI_USER_AGENT,
+            extras = emptyMap(),
+            embedUrl = "https://www.reddit.com/",
+            userAgentInContext = true
+        ),
+        PlayerClient(
+            name = "MWEB",
+            version = "2.20260708.05.00",
+            userAgent = InnerTubeHttp.IPAD_USER_AGENT,
+            extras = emptyMap(),
+            userAgentInContext = true
         )
     )
 
@@ -150,10 +187,22 @@ object YouTubePlayerDataSource {
     private var visitorDataRetryAt = 0L
     private val visitorLock = Any()
 
+    /**
+     * Client đã trả luồng thành công gần nhất.
+     *
+     * YouTube chặn theo từng client và thường chặn luôn cả phiên: nếu video
+     * trước phải rơi xuống client dự phòng thì video sau cũng nên thử client
+     * đó trước, tránh lặp lại 1–2 request chắc chắn lỗi mỗi lần mở video.
+     */
+    @Volatile
+    private var preferredClientName: String? = null
+
     /** Lấy kế hoạch phát; null khi mọi client đều không trả luồng dùng được. */
     fun playbackBlocking(videoId: String): YouTubePlayerResult? {
         if (videoId.isBlank()) return null
-        for (client in CLIENTS) {
+        // `sortedBy` ổn định nên thứ tự dự phòng gốc được giữ nguyên.
+        val clients = CLIENTS.sortedBy { if (it.name == preferredClientName) 0 else 1 }
+        for (client in clients) {
             // `cpn` liên kết request `player` với các URL trả về. Dùng đúng một
             // nonce cho mỗi lần thử để YouTube coi body + URL là cùng phiên.
             val cpn = InnerTubeHttp.generateContentPlaybackNonce()
@@ -170,6 +219,7 @@ object YouTubePlayerDataSource {
                 .orEmpty()
             if (status.isNotBlank() && status != "OK") continue
             val result = buildResult(root, cpn) ?: continue
+            preferredClientName = client.name
             return result
         }
         return null
@@ -266,9 +316,10 @@ object YouTubePlayerDataSource {
             .put("gl", "VN")
             .put("utcOffsetMinutes", 0)
         if (!visitorData.isNullOrBlank()) clientJson.put("visitorData", visitorData)
+        if (client.userAgentInContext) clientJson.put("userAgent", client.userAgent)
         client.extras.forEach { (key, value) -> clientJson.put(key, value) }
 
-        return JSONObject()
+        val context = JSONObject()
             .put("client", clientJson)
             .put(
                 "request",
@@ -277,6 +328,10 @@ object YouTubePlayerDataSource {
                     .put("useSsl", true)
             )
             .put("user", JSONObject().put("lockedSafetyMode", false))
+        client.embedUrl?.let { url ->
+            context.put("thirdParty", JSONObject().put("embedUrl", url))
+        }
+        return context
     }
 
     private fun buildResult(root: JSONObject, cpn: String): YouTubePlayerResult? {

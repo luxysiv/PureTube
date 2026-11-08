@@ -140,7 +140,7 @@ object YouTubeDataRepository {
     /**
      * Lấy kế hoạch phát (DASH tự dựng/HLS/progressive) và danh sách video liên
      * quan của video bằng InnerTube `player` + `next`.
-     * Trả về null khi cả ba client player đều không trả luồng dùng được.
+     * Trả về null khi mọi client player đều không trả luồng dùng được.
      */
     suspend fun getPlaybackData(video: VideoItem): PlaybackData? = withContext(Dispatchers.IO) {
         runCatching {
