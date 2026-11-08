@@ -79,9 +79,9 @@ abstract class PageActivity : ComponentActivity() {
                             snackbarHostState = snackbarHostState,
                             showMiniPlayer = true,
                             onSelectTab = { tab ->
-                                if (tab != currentTab) PageNavigator.open(this, tab)
+                                if (tab != currentTab) PageNavigator.open(this@PageActivity, tab)
                             },
-                            onExpandPlayer = { PageNavigator.openPlayer(this) },
+                            onExpandPlayer = { PageNavigator.openPlayer(this@PageActivity) },
                             onTogglePlayPause = viewModel::togglePlayPause,
                             onSeek = viewModel::seekTo,
                             onNext = { viewModel.playNextVideo(force = true) },
