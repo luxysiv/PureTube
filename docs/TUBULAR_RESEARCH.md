@@ -41,10 +41,10 @@ PureTube hiện đã có nền tảng tốt hơn về kiến trúc: Compose, Med
 | Hạng mục | Trạng thái | Ghi chú |
 |---|---|---|
 | ReturnYouTubeDislike | **Loại trừ** | Theo yêu cầu dự án, không triển khai trong đợt này. |
-| SponsorBlock nâng cao | **Đã bỏ ở 1.7.4** | Từng có marker theo category, 4 chế độ, Skip/Unskip 5 giây, graceful rewind, whitelist và API tự chọn; đã loại bỏ hoàn toàn khỏi ứng dụng. |
+| SponsorBlock nâng cao | **Đã làm** | Marker theo category, 4 chế độ, Skip/Unskip 5 giây, graceful rewind, chain, `SeekParameters.EXACT`, whitelist, API tự chọn. Cấu hình nằm trong Cài đặt chung, không còn trong bảng cài đặt của trình phát. |
 | Tốc độ phát > 2x | **Đã làm** | Preset 0.5x–3x trong cài đặt và trình phát. |
 | Lưu hàng đợi qua phiên | **Đã làm** | JSON trong SharedPreferences (`QueueStore`). |
-| Backup/restore | **Đã làm** | JSON gồm cài đặt, video đã lưu/lịch sử và lịch sử tìm kiếm. |
+| Backup/restore | **Đã làm** | JSON gồm cài đặt, video đã lưu/lịch sử, lịch sử tìm kiếm, whitelist. |
 | Content settings | **Đã làm một phần** | Ẩn/hiện mô tả, bình luận, video liên quan. Chưa có ngôn ngữ/quốc gia nội dung. |
 | Playlist cục bộ | **Chưa làm** | Hàng đợi đã lưu bền nhưng chưa có playlist nhiều bộ sưu tập. |
 | Kênh + subscription | **Chưa làm** | Cần extractor/kênh và Room schema mới. |
@@ -200,7 +200,7 @@ Tubular/NewPipe có một số tinh chỉnh nhỏ nhưng hữu ích:
 - **Shuffle and play** cho playlist.
 - **Hold to append**: giữ video để thêm vào hàng đợi.
 
-PureTube đã có nhiều thứ trong danh sách này (PiP, background, sleep timer, queue, repeat, shuffle, captions, skip silence, data saver). Không cần làm lại; chỉ nên chọn các mục còn thiếu.
+PureTube đã có nhiều thứ trong danh sách này (PiP, background, sleep timer, queue, repeat, shuffle, captions, skip silence, pitch, data saver). Không cần làm lại; chỉ nên chọn các mục còn thiếu.
 
 ### 2.4. Hệ sinh thái nội dung kiểu NewPipe
 
@@ -328,6 +328,7 @@ PureTube đã có nhiều thứ trong danh sách này (PiP, background, sleep ti
 - Preset tốc độ: `0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0` (có thể thêm 4x/5x nếu muốn).
 - Cài đặt "tốc độ tối đa" kiểu Tubular: 2x / 3x / 5x / 10x.
 - Toggle "thông báo khi tự tua" (hiện PureTube luôn hiện message).
+- Giữ pitch độc lập khi đổi speed (PureTube đã có).
 
 ### P1 — Nên làm trong 1–2 sprint
 

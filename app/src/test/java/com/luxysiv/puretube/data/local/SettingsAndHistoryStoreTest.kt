@@ -40,11 +40,13 @@ class SettingsAndHistoryStoreTest {
             autoNext = false,
             autoPiP = false,
             playbackSpeed = 1.5f,
+            playbackPitch = 0.9f,
             skipSilence = true,
             qualityHeight = 720,
             qualityMobileHeight = 480,
             dataSaver = true,
             resumePlayback = false,
+            skipSponsors = false,
             captionsEnabled = true,
             captionLanguageTag = "vi"
         )
@@ -62,11 +64,13 @@ class SettingsAndHistoryStoreTest {
         assertTrue(loaded.autoNext)
         assertTrue(loaded.autoPiP)
         assertEquals(1.0f, loaded.playbackSpeed)
+        assertEquals(1.0f, loaded.playbackPitch)
         assertFalse(loaded.skipSilence)
         assertEquals(0, loaded.qualityHeight)
         assertEquals(0, loaded.qualityMobileHeight)
         assertFalse(loaded.dataSaver)
         assertTrue(loaded.resumePlayback)
+        assertTrue(loaded.skipSponsors)
         assertFalse(loaded.captionsEnabled)
         assertEquals("", loaded.captionLanguageTag)
     }

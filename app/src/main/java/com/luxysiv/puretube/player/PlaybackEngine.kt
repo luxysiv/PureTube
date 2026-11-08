@@ -3,6 +3,8 @@
 package com.luxysiv.puretube.player
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -13,6 +15,7 @@ import androidx.media3.common.Tracks
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 
 /**
@@ -68,8 +71,9 @@ class PlaybackEngine(context: Context) {
     private var captionsEnabled = false
     private var captionLanguageTag = ""
 
-    // Tốc độ dùng chung cho mọi video.
+    // Tốc độ/cao độ dùng chung cho mọi video; Media3 cần cả hai trong PlaybackParameters.
     private var playbackSpeed = 1.0f
+    private var playbackPitch = 1.0f
     private var skipSilence = false
 
     // Mức chất lượng người dùng đã chọn, đã quy đổi về chiều cao có thật trong
@@ -89,6 +93,9 @@ class PlaybackEngine(context: Context) {
     // vô hạn khi onTracksChanged liên tục phát hiện thiếu đúng chiều cao.
     private var relaxedVideoConstraints = false
     private var constraintsMediaId: String? = null
+
+    /** Trả seek parameters về mặc định sau khi SponsorBlock tua chính xác. */
+    private val exactSeekHandler = Handler(Looper.getMainLooper())
 
     private val tracksListener = object : Player.Listener {
         override fun onTracksChanged(tracks: Tracks) {
@@ -121,8 +128,35 @@ class PlaybackEngine(context: Context) {
         player.seekTo(positionMs.coerceAtLeast(0L))
     }
 
+    /**
+     * Tua chính xác cho SponsorBlock.
+     *
+     * Media3 mặc định có thể nhảy về keyframe gần nhất, khiến vị trí rơi lại
+     * vào đầu đoạn và bị tua lặp. Tạm đặt [SeekParameters.EXACT] cho lần tua
+     * này rồi trả lại chế độ mặc định sau 800 ms để không ảnh hưởng thao tác
+     * tua thường (và không làm chậm seek trên video dài).
+     */
+    fun seekToExact(positionMs: Long) {
+        val target = positionMs.coerceAtLeast(0L)
+        // Media3 1.11 khai báo setter với tham số @Nullable nên Kotlin không
+        // tổng hợp thành property `var`; phải gọi hàm setter trực tiếp.
+        player.setSeekParameters(SeekParameters.EXACT)
+        player.seekTo(target)
+        exactSeekHandler.removeCallbacksAndMessages(null)
+        exactSeekHandler.postDelayed(
+            { player.setSeekParameters(SeekParameters.DEFAULT) },
+            EXACT_SEEK_RESTORE_MS
+        )
+    }
+
     fun setSpeed(speed: Float) {
         playbackSpeed = speed
+        applyPlaybackParameters()
+    }
+
+    /** Cao độ 1.0 = giữ nguyên; 0.5–2.0 giống dải tốc độ của Media3. */
+    fun setPitch(pitch: Float) {
+        playbackPitch = pitch
         applyPlaybackParameters()
     }
 
@@ -136,7 +170,7 @@ class PlaybackEngine(context: Context) {
     }
 
     private fun applyPlaybackParameters() {
-        player.playbackParameters = PlaybackParameters(playbackSpeed)
+        player.playbackParameters = PlaybackParameters(playbackSpeed, playbackPitch)
         player.skipSilenceEnabled = skipSilence
     }
 
@@ -155,8 +189,8 @@ class PlaybackEngine(context: Context) {
      * Khi min = max, `DefaultDashChunkSource.getPreferredQueueSize` thấy
      * track selection chỉ còn 1 track nên không tự bỏ buffer chất lượng cũ.
      * Vì vậy nếu mức đang hiển thị khác mức đích, ta nạp lại media source tại
-     * đúng vị trí hiện tại để xả buffer cũ và lấy mức mới ngay, không cần gọi
-     * lại InnerTube để lấy URL.
+     * đúng vị trí hiện tại để xả buffer cũ và lấy mức mới ngay (giống NewPipe
+     * tải lại nguồn, nhưng không cần resolve lại URL).
      *
      * @param flushBuffer true khi đổi chất lượng lúc đang phát. Lúc nạp bài
      *   mới truyền false vì media item mới tự nạp từ đầu.
@@ -405,6 +439,8 @@ class PlaybackEngine(context: Context) {
     fun bufferedPositionMs(): Long = player.bufferedPosition.coerceAtLeast(0L)
 
     private companion object {
+        const val EXACT_SEEK_RESTORE_MS = 800L
+
         /** UA trình duyệt: tránh việc CDN YouTube trả 403 với UA mặc định của ExoPlayer. */
         const val USER_AGENT =
             "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) " +

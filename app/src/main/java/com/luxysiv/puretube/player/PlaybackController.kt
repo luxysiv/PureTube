@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.media3.common.Player
 import com.luxysiv.puretube.data.local.AppSettings
 import com.luxysiv.puretube.data.model.PlaybackPlan
+import com.luxysiv.puretube.data.model.SponsorCategory
+import com.luxysiv.puretube.data.model.SponsorMode
 import com.luxysiv.puretube.data.model.VideoDetails
 import com.luxysiv.puretube.data.model.VideoItem
 import kotlinx.coroutines.flow.SharedFlow
@@ -13,8 +15,8 @@ import kotlinx.coroutines.flow.StateFlow
  * Facade mỏng cho UI/ViewModel: chỉ chuyển lệnh xuống [PlaybackCoordinator]
  * và expose StateFlow. Không chứa logic phát.
  *
- * Nhờ lớp này, `MainViewModel` không còn biết ExoPlayer hay queue; mọi thứ
- * sống ở cấp process và vẫn chạy khi UI bị huỷ.
+ * Nhờ lớp này, `MainViewModel` không còn biết ExoPlayer, queue hay SponsorBlock;
+ * mọi thứ sống ở cấp process và vẫn chạy khi UI bị huỷ.
  */
 class PlaybackController(context: Context) {
 
@@ -29,6 +31,7 @@ class PlaybackController(context: Context) {
     val libraryFlags: StateFlow<LibraryFlags> = coordinator.libraryFlags
     val settings: StateFlow<AppSettings> = coordinator.settings
     val queueState: StateFlow<QueueUiState> = coordinator.queueState
+    val sponsorState: StateFlow<SponsorUiState> = coordinator.sponsorState
     val isMeteredNetwork: StateFlow<Boolean> = coordinator.isMeteredNetwork
     val messages: SharedFlow<String> = coordinator.messages
 
@@ -66,6 +69,8 @@ class PlaybackController(context: Context) {
 
     fun setPlaybackSpeed(speed: Float) = coordinator.setPlaybackSpeed(speed)
 
+    fun setPlaybackPitch(pitch: Float) = coordinator.setPlaybackPitch(pitch)
+
     fun toggleSkipSilence() = coordinator.toggleSkipSilence()
 
     fun resetPlaybackParameters() = coordinator.resetPlaybackParameters()
@@ -93,6 +98,30 @@ class PlaybackController(context: Context) {
     fun setCaptionsEnabled(enabled: Boolean) = coordinator.setCaptionsEnabled(enabled)
 
     fun setCaptionLanguage(languageTag: String) = coordinator.setCaptionLanguage(languageTag)
+
+    fun toggleSponsorBlock() = coordinator.toggleSponsorBlock()
+
+    fun setSponsorCategoryMode(category: SponsorCategory, mode: SponsorMode) =
+        coordinator.setSponsorCategoryMode(category, mode)
+
+    fun setSponsorNotify(enabled: Boolean) = coordinator.setSponsorNotify(enabled)
+
+    fun setSponsorShowSkipButton(enabled: Boolean) =
+        coordinator.setSponsorShowSkipButton(enabled)
+
+    fun setSponsorGracefulRewind(enabled: Boolean) =
+        coordinator.setSponsorGracefulRewind(enabled)
+
+    fun setSponsorApiUrl(url: String) = coordinator.setSponsorApiUrl(url)
+
+    fun toggleCurrentChannelSponsorWhitelist() =
+        coordinator.toggleCurrentChannelSponsorWhitelist()
+
+    fun clearSponsorWhitelist() = coordinator.clearSponsorWhitelist()
+
+    fun skipCurrentSponsorSegment() = coordinator.skipCurrentSponsorSegment()
+
+    fun unskipCurrentSponsorSegment() = coordinator.unskipCurrentSponsorSegment()
 
     fun setHideComments(enabled: Boolean) = coordinator.setHideComments(enabled)
 

@@ -104,6 +104,7 @@ import androidx.media3.common.text.CueGroup
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
+import com.luxysiv.puretube.data.model.SponsorSegment
 import com.luxysiv.puretube.player.AutoPlayMode
 import com.luxysiv.puretube.player.PlaybackPosition
 import com.luxysiv.puretube.player.PurePlayerState
@@ -154,6 +155,8 @@ fun PureVideoPlayerView(
     onSelectCaptionLanguage: (String) -> Unit,
     onSetSleepTimer: (Int) -> Unit,
     onToggleFullscreen: () -> Unit,
+    onSkipSponsor: () -> Unit,
+    onUnskipSponsor: () -> Unit,
     onClose: () -> Unit,
     onEnterPiP: () -> Unit,
     onPrevious: () -> Unit,
@@ -800,6 +803,7 @@ fun PureVideoPlayerView(
                             position = position,
                             isSeeking = isSeeking,
                             seekFraction = seekFraction,
+                            sponsorSegments = playerState.sponsorSegments,
                             onSeekStart = { fraction ->
                                 isSeeking = true
                                 seekFraction = fraction
@@ -939,6 +943,38 @@ fun PureVideoPlayerView(
             }
         }
 
+        // SponsorBlock: nút Bỏ qua/Hoàn tác luôn hiển thị, kể cả khi HUD đã ẩn.
+        val sponsorAction = when {
+            isLocked || playbackFailed -> null
+            !playerState.sponsorShowSkipButton -> null
+            playerState.sponsorCanUnskip -> "Hoàn tác" to onUnskipSponsor
+            playerState.sponsorManualSegment != null -> {
+                val label = playerState.sponsorManualSegment?.categoryInfo?.label
+                (if (label.isNullOrBlank()) "Bỏ qua đoạn" else "Bỏ qua $label") to
+                    onSkipSponsor
+            }
+            else -> null
+        }
+        if (sponsorAction != null) {
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 16.dp, bottom = 96.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable { sponsorAction.second() }
+                    .testTag("player_sponsor_skip_btn"),
+                color = Color.White
+            ) {
+                Text(
+                    text = sponsorAction.first,
+                    color = Color.Black,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
+                )
+            }
+        }
+
         // Khi khóa: chỉ còn nút mở khóa, tránh chạm nhầm.
         if (isLocked) {
             Box(
@@ -1001,6 +1037,7 @@ private fun PlayerTimeline(
     position: PlaybackPosition,
     isSeeking: Boolean,
     seekFraction: Float,
+    sponsorSegments: List<SponsorSegment> = emptyList(),
     onSeekStart: (Float) -> Unit,
     onSeekChange: (Float) -> Unit,
     onSeekEnd: () -> Unit,
@@ -1067,6 +1104,31 @@ private fun PlayerTimeline(
                 size = Size(size.width * buffered, trackHeight),
                 cornerRadius = CornerRadius(trackHeight / 2f)
             )
+        }
+
+        // SponsorBlock: tô màu đoạn trực tiếp lên rãnh tua thay vì vẽ một
+        // thanh marker riêng phía trên. Đoạn được vẽ dày hơn rãnh một chút
+        // để khi phần đã phát (màu đỏ) phủ lên vẫn còn thấy viền màu category.
+        if (position.durationSeconds > 0f && sponsorSegments.isNotEmpty()) {
+            val durationMs = position.durationSeconds * 1000f
+            val segmentHeight = 5.dp.toPx()
+            sponsorSegments.forEach { segment ->
+                val start = (segment.startMs / durationMs).coerceIn(0f, 1f)
+                val end = (segment.endMs / durationMs).coerceIn(0f, 1f)
+                if (end <= start) return@forEach
+                val color = segment.categoryInfo?.colorArgb
+                    ?.let { Color(it) }
+                    ?: Color.White.copy(alpha = 0.7f)
+                drawRoundRect(
+                    color = color,
+                    topLeft = Offset(size.width * start, centerY - segmentHeight / 2f),
+                    size = Size(
+                        (size.width * (end - start)).coerceAtLeast(2.dp.toPx()),
+                        segmentHeight
+                    ),
+                    cornerRadius = CornerRadius(segmentHeight / 2f)
+                )
+            }
         }
 
         drawRoundRect(

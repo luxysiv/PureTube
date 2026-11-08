@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PictureInPictureAlt
@@ -45,6 +46,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -67,6 +69,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.luxysiv.puretube.BuildConfig
+import com.luxysiv.puretube.data.model.SponsorCategory
+import com.luxysiv.puretube.data.model.SponsorMode
+import com.luxysiv.puretube.data.repository.SponsorBlockDataSource
 import com.luxysiv.puretube.ui.adaptive.WindowWidthClass
 import com.luxysiv.puretube.ui.adaptive.rememberWindowWidthClass
 import com.luxysiv.puretube.ui.player.SleepTimerDialog
@@ -80,13 +85,22 @@ fun SettingsScreen(
     isAutoNextEnabled: Boolean,
     isAutoPiPEnabled: Boolean,
     isResumeEnabled: Boolean,
+    isSponsorBlockEnabled: Boolean,
     isSkipSilenceEnabled: Boolean,
     sleepTimerMinutes: Int,
     playbackSpeed: Float,
+    playbackPitch: Float,
     wifiQualityLabel: String,
     mobileQualityLabel: String,
     isDataSaverEnabled: Boolean,
     availableQualities: List<Int>,
+    sponsorNotify: Boolean = true,
+    sponsorShowSkipButton: Boolean = true,
+    sponsorGracefulRewind: Boolean = true,
+    sponsorApiUrl: String = "",
+    sponsorCategoryModes: Map<String, SponsorMode> = emptyMap(),
+    sponsorWhitelistCount: Int = 0,
+    isCurrentChannelSponsorWhitelisted: Boolean = false,
     hideComments: Boolean = false,
     hideRelated: Boolean = false,
     hideDescription: Boolean = false,
@@ -94,12 +108,21 @@ fun SettingsScreen(
     onToggleAutoNext: () -> Unit,
     onToggleAutoPiP: () -> Unit,
     onToggleResume: () -> Unit,
+    onToggleSponsorBlock: () -> Unit,
     onToggleSkipSilence: () -> Unit,
     onSetSleepTimer: (Int) -> Unit,
     onSetPlaybackSpeed: (Float) -> Unit,
+    onSetPlaybackPitch: (Float) -> Unit,
     onSetWifiQuality: (Int?) -> Unit,
     onSetMobileQuality: (Int?) -> Unit,
     onToggleDataSaver: () -> Unit,
+    onSetSponsorNotify: (Boolean) -> Unit = {},
+    onSetSponsorShowSkipButton: (Boolean) -> Unit = {},
+    onSetSponsorGracefulRewind: (Boolean) -> Unit = {},
+    onSetSponsorApiUrl: (String) -> Unit = {},
+    onSetSponsorCategoryMode: (SponsorCategory, SponsorMode) -> Unit = { _, _ -> },
+    onClearSponsorWhitelist: () -> Unit = {},
+    onToggleCurrentChannelSponsorWhitelist: () -> Unit = {},
     onSetHideComments: (Boolean) -> Unit = {},
     onSetHideRelated: (Boolean) -> Unit = {},
     onSetHideDescription: (Boolean) -> Unit = {},
@@ -120,8 +143,12 @@ fun SettingsScreen(
     var showWifiQualityDialog by remember { mutableStateOf(false) }
     var showMobileQualityDialog by remember { mutableStateOf(false) }
     var showSpeedDialog by remember { mutableStateOf(false) }
+    var showPitchDialog by remember { mutableStateOf(false) }
     var showClearHistoryDialog by remember { mutableStateOf(false) }
     var showClearSearchDialog by remember { mutableStateOf(false) }
+    var showSponsorApiDialog by remember { mutableStateOf(false) }
+    var editingSponsorCategory by remember { mutableStateOf<SponsorCategory?>(null) }
+    var showClearWhitelistDialog by remember { mutableStateOf(false) }
 
     val qualityOptions = buildList<Pair<String, Int?>> {
         add("Tự động" to null)
@@ -193,6 +220,61 @@ fun SettingsScreen(
                 showSpeedDialog = false
             },
             onDismiss = { showSpeedDialog = false }
+        )
+    }
+
+    if (showPitchDialog) {
+        ChoiceDialog(
+            title = "Cao độ",
+            subtitle = "Giữ nguyên 1.0x để nghe giọng tự nhiên; tăng/giảm nhẹ khi nghe nhanh.",
+            options = listOf(0.85f, 0.9f, 0.95f, 1.0f, 1.05f, 1.1f, 1.15f).map {
+                "${formatSpeed(it)}x" to it
+            },
+            selectedLabel = "${formatSpeed(playbackPitch)}x",
+            onSelect = { pitch ->
+                onSetPlaybackPitch(pitch)
+                showPitchDialog = false
+            },
+            onDismiss = { showPitchDialog = false }
+        )
+    }
+
+    if (showSponsorApiDialog) {
+        SponsorApiDialog(
+            currentUrl = sponsorApiUrl,
+            onSave = {
+                onSetSponsorApiUrl(it)
+                showSponsorApiDialog = false
+            },
+            onDismiss = { showSponsorApiDialog = false }
+        )
+    }
+
+    editingSponsorCategory?.let { category ->
+        val currentMode = sponsorCategoryModes[category.apiName] ?: category.defaultMode
+        ChoiceDialog(
+            title = category.label,
+            subtitle = "Cách xử lý đoạn ${category.label.lowercase()} trong video.",
+            options = SponsorMode.entries.map { it.label to it },
+            selectedLabel = currentMode.label,
+            onSelect = { mode ->
+                onSetSponsorCategoryMode(category, mode)
+                editingSponsorCategory = null
+            },
+            onDismiss = { editingSponsorCategory = null }
+        )
+    }
+
+    if (showClearWhitelistDialog) {
+        ConfirmDialog(
+            title = "Xoá danh sách miễn trừ?",
+            message = "SponsorBlock sẽ áp dụng lại cho tất cả kênh đã miễn trừ.",
+            confirmLabel = "Xoá",
+            onConfirm = {
+                onClearSponsorWhitelist()
+                showClearWhitelistDialog = false
+            },
+            onDismiss = { showClearWhitelistDialog = false }
         )
     }
 
@@ -357,6 +439,114 @@ fun SettingsScreen(
             )
         }
 
+        item(key = "setting_sponsorblock") {
+            SettingToggleItem(
+                icon = Icons.Default.Block,
+                title = "Bỏ qua đoạn tài trợ",
+                description = "Tự tua qua quảng cáo/tài trợ nhờ dữ liệu cộng đồng SponsorBlock (chỉ video có người đánh dấu)",
+                checked = isSponsorBlockEnabled,
+                onCheckedChange = { onToggleSponsorBlock() },
+                testTag = "setting_sponsor_block_switch"
+            )
+        }
+
+        item(key = "settings_section_sponsor", span = { GridItemSpan(maxLineSpan) }) {
+            SettingsSectionTitle("SPONSORBLOCK")
+        }
+
+        item(key = "setting_sponsor_whitelist_current") {
+            SettingToggleItem(
+                icon = Icons.Default.Block,
+                title = "Miễn trừ kênh đang phát",
+                description = "Không tự tua đoạn tài trợ của kênh đang xem",
+                checked = isCurrentChannelSponsorWhitelisted,
+                onCheckedChange = { onToggleCurrentChannelSponsorWhitelist() },
+                testTag = "setting_sponsor_whitelist_current_switch"
+            )
+        }
+
+        item(key = "setting_sponsor_notify") {
+            SettingToggleItem(
+                icon = Icons.Default.Info,
+                title = "Thông báo khi bỏ qua",
+                description = "Hiện thông báo ngắn mỗi lần tự tua qua đoạn tài trợ",
+                checked = sponsorNotify,
+                onCheckedChange = { onSetSponsorNotify(it) },
+                testTag = "setting_sponsor_notify_switch"
+            )
+        }
+
+        item(key = "setting_sponsor_button") {
+            SettingToggleItem(
+                icon = Icons.Default.SkipNext,
+                title = "Nút Bỏ qua / Hoàn tác",
+                description = "Hiện nút bỏ qua đoạn thủ công và hoàn tác trong 5 giây",
+                checked = sponsorShowSkipButton,
+                onCheckedChange = { onSetSponsorShowSkipButton(it) },
+                testTag = "setting_sponsor_button_switch"
+            )
+        }
+
+        item(key = "setting_sponsor_graceful") {
+            SettingToggleItem(
+                icon = Icons.Default.Restore,
+                title = "Tôn trọng thao tác tua lại",
+                description = "Tua lại vào đoạn đã bỏ qua thì cho xem hết đoạn đó",
+                checked = sponsorGracefulRewind,
+                onCheckedChange = { onSetSponsorGracefulRewind(it) },
+                testTag = "setting_sponsor_graceful_switch"
+            )
+        }
+
+        item(key = "setting_sponsor_api") {
+            SettingClickableItem(
+                icon = Icons.Default.Code,
+                title = "Máy chủ SponsorBlock",
+                description = "Dùng API chính thức hoặc máy chủ tự host",
+                valueText = if (sponsorApiUrl.isBlank() ||
+                    sponsorApiUrl.contains("sponsor.ajay.app")
+                ) {
+                    "Mặc định"
+                } else {
+                    "Tùy chỉnh"
+                },
+                onClick = { showSponsorApiDialog = true }
+            )
+        }
+
+        item(key = "settings_section_sponsor_categories", span = { GridItemSpan(maxLineSpan) }) {
+            SettingsSectionTitle("XỬ LÝ THEO DANH MỤC")
+        }
+
+        SponsorCategory.entries.forEach { category ->
+            item(key = "setting_sponsor_category_${category.apiName}") {
+                val mode = sponsorCategoryModes[category.apiName] ?: category.defaultMode
+                SettingClickableItem(
+                    icon = Icons.Default.Block,
+                    title = category.label,
+                    description = "Cách xử lý đoạn do cộng đồng đánh dấu",
+                    valueText = mode.label,
+                    onClick = { editingSponsorCategory = category }
+                )
+            }
+        }
+
+        item(key = "setting_sponsor_whitelist") {
+            SettingClickableItem(
+                icon = Icons.Default.DeleteSweep,
+                title = "Kênh miễn trừ",
+                description = "Bật/tắt miễn trừ cho kênh đang xem trong trình phát",
+                valueText = if (sponsorWhitelistCount > 0) {
+                    "$sponsorWhitelistCount kênh"
+                } else {
+                    "Trống"
+                },
+                onClick = {
+                    if (sponsorWhitelistCount > 0) showClearWhitelistDialog = true
+                }
+            )
+        }
+
         item(key = "settings_section_content", span = { GridItemSpan(maxLineSpan) }) {
             SettingsSectionTitle("NỘI DUNG TRANG XEM")
         }
@@ -432,6 +622,16 @@ fun SettingsScreen(
                 description = "Tăng/giảm tốc độ phát video",
                 valueText = "${formatSpeed(playbackSpeed)}x",
                 onClick = { showSpeedDialog = true }
+            )
+        }
+
+        item(key = "setting_pitch") {
+            SettingClickableItem(
+                icon = Icons.Default.GraphicEq,
+                title = "Cao độ",
+                description = "Điều chỉnh giọng đọc khi xem ở tốc độ khác",
+                valueText = "${formatSpeed(playbackPitch)}x",
+                onClick = { showPitchDialog = true }
             )
         }
 
@@ -731,6 +931,56 @@ private fun ConfirmDialog(
 
 private fun formatSpeed(speed: Float): String =
     if (speed == speed.toInt().toFloat()) speed.toInt().toString() else speed.toString()
+
+@Composable
+private fun SponsorApiDialog(
+    currentUrl: String,
+    onSave: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    var draft by remember(currentUrl) { mutableStateOf(currentUrl) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(28.dp),
+        containerColor = colorScheme.surfaceContainerHigh,
+        title = {
+            Text(
+                text = "Máy chủ SponsorBlock",
+                color = colorScheme.onSurface,
+                style = MaterialTheme.typography.titleMedium
+            )
+        },
+        text = {
+            Column {
+                Text(
+                    text = "Địa chỉ API skipSegments. Để trống để dùng máy chủ chính thức sponsor.ajay.app.",
+                    color = colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = { draft = it },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("API URL") },
+                    placeholder = { Text(SponsorBlockDataSource.DEFAULT_API_URL) }
+                )
+            }
+        },
+        confirmButton = {
+            Button(onClick = { onSave(draft) }) {
+                Text("Lưu")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Hủy", color = colorScheme.onSurfaceVariant)
+            }
+        }
+    )
+}
 
 @Composable
 fun SettingToggleItem(

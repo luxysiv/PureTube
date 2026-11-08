@@ -174,6 +174,8 @@ fun PlayerDetailSheet(
     onEnterPiP: () -> Unit,
     onPrevious: () -> Unit,
     onNext: () -> Unit,
+    onSkipSponsor: () -> Unit,
+    onUnskipSponsor: () -> Unit,
     onRetry: () -> Unit,
     onToggleFavorite: (VideoItem) -> Unit,
     onToggleWatchLater: (VideoItem) -> Unit,
@@ -324,6 +326,8 @@ fun PlayerDetailSheet(
             onToggleFullscreen = onToggleFullscreen,
             hasMix = hasMix,
             onOpenMix = { showMixSheet = true },
+            onSkipSponsor = onSkipSponsor,
+            onUnskipSponsor = onUnskipSponsor,
             onClose = {
                 // Nút X trên HUD: thoát toàn màn hình hoặc thu nhỏ (giữ phát),
                 // đóng hẳn trình phát bằng nút X ở mini player.

@@ -2,9 +2,9 @@
 
 - **Ngày:** 04/11/2026
 - **Trạng thái:** giai đoạn 1–3 đã triển khai; giai đoạn 4 bỏ qua theo D12; giai đoạn 5 chưa bắt đầu
-- **Cập nhật 1.7.4:** đã bỏ hoàn toàn SponsorBlock và điều chỉnh cao độ. Mọi chỗ nhắc SponsorBlock, `SponsorBlockController`, `SponsorUiState` hay `pitch` dưới đây chỉ còn giá trị lịch sử; mã hiện tại không còn các thành phần này.
 - **Phạm vi:** tầng phát (player module), không bao gồm feed/search/comments/library
 - **Mốc tham chiếu:** Media3 `1.11.1`, commit `cc72f27`
+- **Cập nhật 1.7.5:** SponsorBlock và cao độ vẫn hoạt động đầy đủ, nhưng các mục điều khiển đã được bỏ khỏi bảng cài đặt trong trình phát; cấu hình chỉ còn trong Cài đặt chung. Marker và nút Bỏ qua/Hoàn tác trên trình phát vẫn giữ nguyên.
 - **Tài liệu liên quan:** [`TUBULAR_RESEARCH.md`](./TUBULAR_RESEARCH.md)
 
 ---
@@ -13,14 +13,14 @@
 
 Player hiện tại chạy được nhưng đang gánh ba vai trò cùng lúc:
 
-1. **UI orchestration** — `MainViewModel` vừa quản lý feed/search/comments vừa quyết định phát bài nào, hàng đợi, mix, retry, lịch sử.
+1. **UI orchestration** — `MainViewModel` vừa quản lý feed/search/comments vừa quyết định phát bài nào, hàng đợi, mix, retry, SponsorBlock, lịch sử.
 2. **Media session host** — `PlaybackService` dựng `MediaSession` nhưng UI lại điều khiển thẳng `engine.player`, không qua session.
 3. **Playlist giả lập** — ExoPlayer chỉ giữ **một** `MediaItem`; next/previous, notification, metadata xe đều phải vá bằng callback và `SessionCommand`.
 
 Hướng đã duyệt là **đưa player về đúng mô hình Media3**:
 
 - ExoPlayer sở hữu **playlist thật** (cửa sổ 3 bài: trước – hiện tại – kế tiếp).
-- Một `PlaybackCoordinator` cấp process sở hữu toàn bộ logic phát, queue, mix, related, lịch sử, retry.
+- Một `PlaybackCoordinator` cấp process sở hữu toàn bộ logic phát, queue, mix, related, SponsorBlock, lịch sử, retry.
 - UI chỉ **đọc StateFlow** và **gửi command**.
 - `PlaybackService` chỉ còn là host của `MediaSession` + notification.
 - **Không bọc `ForwardingPlayer`** — đây là thứ từng làm hỏng metadata Bluetooth/AVRCP.
@@ -40,20 +40,20 @@ Mục tiêu cuối cùng: notification, tai nghe Bluetooth, màn hình khóa, An
 | `app/src/main/java/com/luxysiv/puretube/ui/player/PureVideoPlayerView.kt` | ~1631 | HUD, timeline, settings sheet, overlay lỗi |
 | `app/src/main/java/com/luxysiv/puretube/player/PlaybackEngine.kt` | ~508 | ExoPlayer, candidate fallback, callback `var` |
 | `app/src/main/java/com/luxysiv/puretube/player/PlaybackService.kt` | ~212 | `MediaSessionService`, custom command, `addSession` |
-| `app/src/main/java/com/luxysiv/puretube/player/PurePlayerState.kt` | ~119 | Trộn player + settings + network + library |
+| `app/src/main/java/com/luxysiv/puretube/player/PurePlayerState.kt` | ~119 | Trộn player + settings + sponsor + network + library |
 
 ### 2.2. Vấn đề cụ thể
 
 | Vấn đề | Biểu hiện trong code | Hệ quả |
 |---|---|---|
-| **God ViewModel** | `MainViewModel` chứa `playVideo`, `playNextVideo`, `playPreviousVideo`, queue, mix, history, retry | Khó test; sửa player dễ vỡ feed/search; logic chết theo `viewModelScope` |
-| **Callback mutable** | `PlaybackEngine.onEnded`, `onIsPlayingChanged`, `onBufferingChanged`, `onNextRequested`, `onPreviousRequested` là `var`; `onCleared()` set `null` | Auto-next/history phụ thuộc ViewModel còn sống; xoay màn hình hoặc thoát UI là mất logic |
+| **God ViewModel** | `MainViewModel` chứa `playVideo`, `playNextVideo`, `playPreviousVideo`, queue, mix, SponsorBlock, history, retry | Khó test; sửa player dễ vỡ feed/search; logic chết theo `viewModelScope` |
+| **Callback mutable** | `PlaybackEngine.onEnded`, `onIsPlayingChanged`, `onBufferingChanged`, `onNextRequested`, `onPreviousRequested` là `var`; `onCleared()` set `null` | Auto-next/SponsorBlock/history phụ thuộc ViewModel còn sống; xoay màn hình hoặc thoát UI là mất logic |
 | **Playlist giả lập** | `PlaybackEngine.loadCandidate()` luôn `player.setMediaItem(item)` | Không có queue thật; `seekToNext/Previous` không dùng được; notification phải tự thêm nút |
 | **Hai hệ state** | `player.isPlaying/playbackState` và `_playerState.isPlaying/isBuffering` cập nhật thủ công | Dễ lệch trạng thái; recompose thừa; bug "đang phát nhưng UI báo dừng" |
 | **Retry hai tầng** | Engine tự thử candidate; ViewModel backoff mạng 1s → 3s → 6s → 12s | Khó biết lỗi thật do URL, do mạng hay do nguồn dữ liệu |
 | **Workaround notification** | `SessionCommand` + `CommandButton` + `onCustomCommand` + `onMediaButtonEvent` | Đúng chức năng nhưng là triệu chứng của việc thiếu playlist/controller chuẩn |
 | **Queue nằm trong UI** | `_queue`, `queueCycle`, `playStack`, `_mixPlaylist`, `_relatedVideos`, `_trendingVideos` đều ở ViewModel | Service/notification không biết bài kế; phát nền không tự chuyển bài đúng |
-| **State trộn** | `PurePlayerState` chứa cả `isAutoPiPEnabled`, `hideComments`, `isFavorite`, `wifiQualityLabel`... | Không rõ nguồn sự thật; khó chia nhỏ UI |
+| **State trộn** | `PurePlayerState` chứa cả `isAutoPiPEnabled`, `sponsorApiUrl`, `hideComments`, `isFavorite`, `wifiQualityLabel`... | Không rõ nguồn sự thật; khó chia nhỏ UI |
 | **UI quá lớn** | `PlayerDetailSheet` ~2856 dòng, `PureVideoPlayerView` ~1631 dòng, ~50 callback tham số | Khó bảo trì, khó test, khó thêm tính năng |
 
 ### 2.3. Vì sao notification từng không hiện
@@ -90,6 +90,7 @@ UI dùng trực tiếp `PlaybackEngineProvider.get().player`, **không có `Medi
 │                      ├─ PlaybackQueue          (logical queue)         │
 │                      ├─ PlaybackQueueManager   (playlist window)       │
 │                      ├─ PlaybackResolver       (VideoItem → MediaItem) │
+│                      ├─ SponsorBlockController                         │
 │                      ├─ PlaybackHistoryRepository                     │
 │                      └─ PlaybackEngine         (1 ExoPlayer)           │
 │                                                                        │
@@ -107,6 +108,7 @@ UI dùng trực tiếp `PlaybackEngineProvider.get().player`, **không có `Medi
 | `PlaybackQueueManager` | Cửa sổ playlist `[previous, current, next]`, prefetch, map `mediaId ↔ VideoItem`, candidate fallback | Không quyết định bài kế về mặt logic |
 | `PlaybackResolver` | `VideoItem` → `PlaybackPlan` + `MediaItem` (metadata, subtitle, candidates) | Không giữ state UI |
 | `PlaybackEngine` | Cấu hình ExoPlayer, audio attributes, HTTP data source, seek parameters | Không biết queue/mix/UI |
+| `SponsorBlockController` | Tải đoạn, auto skip, manual skip, unskip, grace rewind | Không phụ thuộc ViewModel |
 | `PlaybackHistoryRepository` | Ghi lịch sử/tiến độ, resume position, favorite/watch-later flags | Không quyết định phát |
 | `PlaybackService` | `MediaSession`, `addSession`, notification, foreground, `onTaskRemoved` | Không chứa queue/auto-next |
 
@@ -138,6 +140,7 @@ data class PlaybackUiState(
     val availableQualities: List<Int> = emptyList(),
     val selectedQuality: String = "Tự động",
     val speed: Float = 1.0f,
+    val pitch: Float = 1.0f,
     val skipSilence: Boolean = false,
     val captionsEnabled: Boolean = false,
     val captionLanguageTag: String = "",
@@ -168,9 +171,17 @@ data class QueueUiState(
 )
 ```
 
-### 5.3. `SponsorUiState` (đã bỏ ở 1.7.4)
+### 5.3. `SponsorUiState`
 
-SponsorBlock đã được loại bỏ hoàn toàn khỏi ứng dụng, nên không còn state hay controller riêng cho nó.
+```kotlin
+data class SponsorUiState(
+    val segments: List<SponsorSegment> = emptyList(),
+    val manualSegment: SponsorSegment? = null,
+    val lastSkipped: SponsorSegment? = null,
+    val canUnskip: Boolean = false,
+    val isCurrentChannelWhitelisted: Boolean = false
+)
+```
 
 ### 5.4. Các state còn lại
 
@@ -187,10 +198,11 @@ SponsorBlock đã được loại bỏ hoàn toàn khỏi ứng dụng, nên kh�
 |---|---|
 | `currentVideo` | `PlaybackUiState.video` |
 | `isPlaying`, `isBuffering` | `PlaybackUiState` |
-| `playbackSpeed`, `isSkipSilenceEnabled` | `PlaybackUiState` |
+| `playbackSpeed`, `playbackPitch`, `isSkipSilenceEnabled` | `PlaybackUiState` |
 | `isFullscreen` | UI state (Compose), không thuộc player |
 | `isBackgroundPlayEnabled`, `isAutoPiPEnabled`, `isResumeEnabled` | `AppSettings` |
 | `isAutoNextEnabled` | `PlaybackUiState` (vì coordinator cần) |
+| `isSponsorBlockEnabled`, `sponsorSegments`, `sponsorLastSkipped`, `sponsorCanUnskip`, `sponsorManualSegment`, `sponsorCategoryModes`, `sponsorNotify`, `sponsorShowSkipButton`, `sponsorGracefulRewind`, `sponsorApiUrl`, `sponsorWhitelistCount`, `isCurrentChannelSponsorWhitelisted` | `SponsorUiState` + `AppSettings` (phần cấu hình) |
 | `sleepTimerMinutes` | `PlaybackUiState` |
 | `isFavorite`, `isWatchLater` | `LibraryFlags` |
 | `selectedQuality`, `wifiQualityLabel`, `mobileQualityLabel`, `isDataSaverEnabled`, `isMeteredNetwork` | `AppSettings` + `PlaybackUiState` (chỉ `selectedQuality`) |
@@ -320,7 +332,7 @@ Không để `PlaybackEngine` tự quyết định candidate; engine chỉ là c
    - Build `MediaItem` với `mediaId = video.id`, metadata title/artist/artwork, subtitle.
    - Đặt làm item hiện tại; nếu có previous thì chèn trước.
    - `prepare()`, `seekTo(resume)`, `play()`.
-9. `PlaybackCoordinator` khởi động ticker.
+9. `PlaybackCoordinator` khởi động ticker + SponsorBlock load.
 10. `PlaybackQueueManager.prefetchNext()` resolve bài kế.
 
 ### 7.2. `next(force)`
@@ -339,7 +351,7 @@ else:
 
 - Nếu mix còn trang (`hasMore`) và chưa có bài kế: coordinator gọi `queue.loadMoreMix()` (suspend), rồi mới phát.
 - Nếu mix lỗi/hết: fallback related → trending.
-- Khi `seekToNext()` native chạy, `onMediaItemTransition` cập nhật logical queue, history, prefetch.
+- Khi `seekToNext()` native chạy, `onMediaItemTransition` cập nhật logical queue, history, SponsorBlock, prefetch.
 
 ### 7.3. `previous()`
 
@@ -375,6 +387,8 @@ override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
         }
     }
     updateState(video)
+    sponsor.resetFor(video.id)
+    sponsor.load(video.id)
     queueManager.prefetchNext()
     history.onStarted(video)
     startTicker()
@@ -383,6 +397,7 @@ override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
 
 - `reason == AUTO` là auto-next native.
 - `reason == SEEK` là user bấm next/previous hoặc chọn bài.
+- Luôn reset SponsorBlock theo `mediaId` để tránh skip nhầm.
 
 ### 7.5. `onPlaybackStateChanged(STATE_ENDED)`
 
@@ -396,7 +411,7 @@ Với playlist thật, `STATE_ENDED` chỉ xảy ra khi hết cửa sổ playlis
 ### 7.6. Phát nền / UI chết
 
 - `PlaybackCoordinator` là singleton cấp process, scope `SupervisorJob() + Dispatchers.Main.immediate`.
-- History, auto-next, retry và sleep timer chạy trong scope này, **không** dùng `viewModelScope`.
+- SponsorBlock, history, auto-next, retry, sleep timer chạy trong scope này, **không** dùng `viewModelScope`.
 - `PlaybackService` giữ foreground khi đang phát.
 - Khi UI mở lại: coordinator đã có state; ViewModel chỉ collect flow và hiển thị.
 - Khi process bị kill: `PlaybackService` có thể được tạo lại; coordinator khôi phục `nowPlaying`/queue từ `QueueStore` (tối thiểu queue + video hiện tại + vị trí đã lưu). Không tự phát nếu người dùng chưa bấm play.
@@ -405,12 +420,21 @@ Với playlist thật, `STATE_ENDED` chỉ xảy ra khi hết cửa sổ playlis
 
 - Live vẫn dùng **một item** (`isLive = true`).
 - Không thêm previous/next; ẩn nút next/previous trên UI và notification.
-- Không auto-next.
+- Không auto-next; SponsorBlock có thể tắt cho live nếu dữ liệu không phù hợp (giữ hành vi hiện tại).
 - Khi live kết thúc → `STATE_ENDED`, coordinator dừng; không fallback sang related.
 
-### 7.8. SponsorBlock (đã bỏ ở 1.7.4)
+### 7.8. SponsorBlock
 
-SponsorBlock đã được loại bỏ hoàn toàn: không còn tải đoạn, tua tự động, marker trên thanh tua, nút Bỏ qua/Hoàn tác hay danh sách miễn trừ.
+`SponsorBlockController` chạy trong coordinator:
+
+- `load(videoId)`: gọi `SponsorBlockDataSource`, lọc category theo `AppSettings`.
+- Ticker 500 ms (hoặc `Player.Listener` + handler) kiểm tra vị trí:
+  - Auto mode: vào đầu đoạn (trong ~2 giây) → `seekToExact(endMs)`.
+  - Manual mode: cập nhật `manualSegment` để UI hiện nút "Bỏ qua".
+  - Grace rewind: user tua lại vào đoạn đã skip → tạm ngừng auto skip tới khi ra khỏi đoạn.
+  - Unskip: trong 5 giây sau khi skip → cho phép quay lại.
+- Reset toàn bộ state khi `mediaId` đổi.
+- Không phụ thuộc UI; chạy được khi màn hình tắt.
 
 ### 7.9. Retry / mất mạng
 
@@ -496,7 +520,8 @@ app/src/main/java/com/luxysiv/puretube/player/
   PlaybackQueue.kt                // logical queue + strategy
   PlaybackQueueManager.kt         // playlist window + prefetch + candidate fallback
   PlaybackResolver.kt             // VideoItem -> PlaybackPlan/MediaItem
-  PlaybackState.kt                // PlaybackUiState, QueueUiState...
+  PlaybackState.kt                // PlaybackUiState, QueueUiState, SponsorUiState...
+  SponsorBlockController.kt       // sponsor skip (background-safe)
   PlaybackHistoryRepository.kt    // history/progress/resume
   PlaybackNetworkMonitor.kt       // (tuỳ chọn) network callback
 ```
@@ -745,7 +770,7 @@ Chỉ làm sau khi 1–3 ổn định.
 ### Sai lệch / ghi chú triển khai
 
 - `PurePlayerState` vẫn được giữ như state tổng hợp cho Compose trong giai đoạn chuyển tiếp; nguồn dữ liệu là các `StateFlow` của coordinator. Tài liệu cho phép bước chuyển này.
-- `PlaybackCoordinator` sở hữu thêm `PlaybackHistoryRepository`, `PlaybackNetworkMonitor`, sleep timer và auto-retry để các phần này chạy cả khi UI bị huỷ.
+- `PlaybackCoordinator` sở hữu thêm `PlaybackHistoryRepository`, `SponsorBlockController`, `PlaybackNetworkMonitor`, sleep timer và auto-retry để các phần này chạy cả khi UI bị huỷ.
 - Khi process bị kill, coordinator khôi phục metadata + vị trí now-playing nhưng **không tự phát**; người dùng bấm play mới resolve lại URL.
 - Auto-next tắt vẫn giữ hành vi cũ: `Lặp tất cả` không tự chuyển bài, còn `Lặp một` vẫn phát lại video hiện tại.
 - Chỉ prefetch đúng một video kế tiếp; cửa sổ playlist native được trim còn `[previous, current, next]`.
@@ -754,6 +779,6 @@ Chỉ làm sau khi 1–3 ổn định.
 - Hàng đợi, mix và related chỉ tồn tại trong `PlaybackCoordinator.queueState`; `MainViewModel`/`MainActivity` đọc trực tiếp flow này thay vì giữ bản sao, nên không còn hai nguồn sự thật cho danh sách mix.
 - Từ 1.7.0, app bỏ hẳn NewPipe Extractor: `YouTubePlayerDataSource` gọi InnerTube `player` (IOS → ANDROID → ANDROID_VR), `YouTubeMetadataDataSource` lấy chi tiết/liên quan/bình luận từ `next(videoId)`, `YouTubeCommentsDataSource` phân trang bình luận bằng continuation, còn mix dùng `YouTubeWebDataSource.mixPageBlocking`. Không còn phụ thuộc JitPack/extractor.
 - Request `player` luôn kèm query `params=2AMB` (nhánh "testsuite"). Không có tham số này, googlevideo chỉ phục vụ khoảng 60–80 giây đầu của mỗi URL adaptive: request `Range` xa hơn trả `403`, video dừng giữa chừng rồi retry loop (đây là lỗi gặp ở video dài như `6yqgzydxZ1Y`). Có `2AMB`, URL dùng được hết thời lượng và response có thêm `hlsManifestUrl`. Nếu YouTube tạm thời trả HTTP 400 cho tham số này, client được gọi lại một lần với URL không tham số để vẫn phát được phần đầu.
-- Chọn chất lượng: `DashManifestBuilder` ghép các luồng video-only + track audio tốt nhất (AAC gốc, không DRC) lấy từ InnerTube `player` thành MPD nhiều `Representation` dùng `SegmentBase`/`Initialization` byte range; MPD được truyền qua `data:` URI nên `PlaybackEngine` dùng `DefaultDataSource` (vừa đọc `data:` vừa tải segment HTTPS). Manifest chỉ chứa **một họ codec** video, và họ đó phải giải mã được trên máy: `DeviceVideoCodecs` dò `MediaCodecList`, `DashManifestBuilder` lọc các luồng thuộc họ không hỗ trợ trước khi chọn họ có dải chất lượng cao nhất. Trước đây chọn theo độ phân giải cao nhất nên máy không có AV1/VP9 vẫn nhận manifest toàn AV1/VP9 → track selector không có track video hợp lệ, chỉ còn tiếng. Media3 chỉ chọn một `AdaptationSet` cho video, nên trộn mp4 + webm sẽ khiến đổi chất lượng nhảy `TrackGroup` và dựng lại toàn bộ sample stream (khựng). Mức người dùng chọn được quy đổi qua `PlaybackPlan.resolveHeight()` về chiều cao **có thật** trong nguồn (mức cao nhất ≤ yêu cầu, hoặc mức thấp nhất nếu yêu cầu thấp hơn cả thang), rồi `PlaybackEngine` đặt `min = max = mức đó` để track selector chọn đúng representation ngay; UI cũng dùng mức đã quy đổi nên chip đang chọn luôn khớp chất lượng thật. Vì track selection còn một track, `DefaultDashChunkSource` không tự bỏ buffer cũ, nên khi đổi sang mức khác lúc đang phát, engine nạp lại chính playlist hiện tại (`setMediaItems` + `prepare`) tại đúng vị trí để xả buffer và lấy mức mới ngay, không cần gọi lại InnerTube (seek tại chỗ không có tác dụng vì Media3 bỏ qua seek trùng vị trí và `ChunkSampleStream.seekToUs` có thể seek trong buffer cũ). Nếu nguồn không có đúng mức (HLS khác thang DASH), engine tự nới về chỉ giới hạn `setMaxVideoSize` để không tắt hình. Khi chỉ có progressive (mỗi file một chất lượng), `PlaybackPlan.candidateIndexFor()` chọn đúng file theo chiều cao đã lưu và `PlaybackQueueManager.applyProgressiveQuality()` thay `MediaItem` tại chỗ; không đặt giới hạn kích thước cho nguồn một-track vì có thể làm track selector tắt hình.
+- Chọn chất lượng: `DashManifestBuilder` ghép các luồng video-only + track audio tốt nhất (AAC gốc, không DRC) lấy từ InnerTube `player` thành MPD nhiều `Representation` dùng `SegmentBase`/`Initialization` byte range; MPD được truyền qua `data:` URI nên `PlaybackEngine` dùng `DefaultDataSource` (vừa đọc `data:` vừa tải segment HTTPS). Manifest chỉ chứa **một họ codec** video, và họ đó phải giải mã được trên máy: `DeviceVideoCodecs` dò `MediaCodecList`, `DashManifestBuilder` lọc các luồng thuộc họ không hỗ trợ trước khi chọn họ có dải chất lượng cao nhất. Trước đây chọn theo độ phân giải cao nhất nên máy không có AV1/VP9 vẫn nhận manifest toàn AV1/VP9 → track selector không có track video hợp lệ, chỉ còn tiếng. Media3 chỉ chọn một `AdaptationSet` cho video, nên trộn mp4 + webm sẽ khiến đổi chất lượng nhảy `TrackGroup` và dựng lại toàn bộ sample stream (khựng). Mức người dùng chọn được quy đổi qua `PlaybackPlan.resolveHeight()` về chiều cao **có thật** trong nguồn (mức cao nhất ≤ yêu cầu, hoặc mức thấp nhất nếu yêu cầu thấp hơn cả thang), rồi `PlaybackEngine` đặt `min = max = mức đó` để track selector chọn đúng representation ngay; UI cũng dùng mức đã quy đổi nên chip đang chọn luôn khớp chất lượng thật. Vì track selection còn một track, `DefaultDashChunkSource` không tự bỏ buffer cũ, nên khi đổi sang mức khác lúc đang phát, engine nạp lại chính playlist hiện tại (`setMediaItems` + `prepare`) tại đúng vị trí để xả buffer và lấy mức mới ngay (giống NewPipe tải lại nguồn nhưng không resolve lại URL; seek tại chỗ không có tác dụng vì Media3 bỏ qua seek trùng vị trí và `ChunkSampleStream.seekToUs` có thể seek trong buffer cũ). Nếu nguồn không có đúng mức (HLS khác thang DASH), engine tự nới về chỉ giới hạn `setMaxVideoSize` để không tắt hình. Khi chỉ có progressive (mỗi file một chất lượng), `PlaybackPlan.candidateIndexFor()` chọn đúng file theo chiều cao đã lưu và `PlaybackQueueManager.applyProgressiveQuality()` thay `MediaItem` tại chỗ; không đặt giới hạn kích thước cho nguồn một-track vì có thể làm track selector tắt hình.
 
 > Tài liệu này là bản ghi quyết định. Khi triển khai, cập nhật lại trạng thái và ghi chú các sai lệch so với thiết kế.

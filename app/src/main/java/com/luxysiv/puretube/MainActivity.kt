@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -343,13 +344,23 @@ class MainActivity : ComponentActivity() {
                                         isAutoNextEnabled = playerState.isAutoNextEnabled,
                                         isAutoPiPEnabled = playerState.isAutoPiPEnabled,
                                         isResumeEnabled = playerState.isResumeEnabled,
+                                        isSponsorBlockEnabled = playerState.isSponsorBlockEnabled,
                                         isSkipSilenceEnabled = playerState.isSkipSilenceEnabled,
                                         sleepTimerMinutes = playerState.sleepTimerMinutes,
                                         playbackSpeed = playerState.playbackSpeed,
+                                        playbackPitch = playerState.playbackPitch,
                                         wifiQualityLabel = playerState.wifiQualityLabel,
                                         mobileQualityLabel = playerState.mobileQualityLabel,
                                         isDataSaverEnabled = playerState.isDataSaverEnabled,
                                         availableQualities = playerState.availableQualities,
+                                        sponsorNotify = playerState.sponsorNotify,
+                                        sponsorShowSkipButton = playerState.sponsorShowSkipButton,
+                                        sponsorGracefulRewind = playerState.sponsorGracefulRewind,
+                                        sponsorApiUrl = playerState.sponsorApiUrl,
+                                        sponsorCategoryModes = playerState.sponsorCategoryModes,
+                                        sponsorWhitelistCount = playerState.sponsorWhitelistCount,
+                                        isCurrentChannelSponsorWhitelisted =
+                                            playerState.isCurrentChannelSponsorWhitelisted,
                                         hideComments = playerState.hideComments,
                                         hideRelated = playerState.hideRelated,
                                         hideDescription = playerState.hideDescription,
@@ -357,12 +368,22 @@ class MainActivity : ComponentActivity() {
                                         onToggleAutoNext = viewModel::toggleAutoNext,
                                         onToggleAutoPiP = viewModel::toggleAutoPiP,
                                         onToggleResume = viewModel::toggleResumePlayback,
+                                        onToggleSponsorBlock = viewModel::toggleSponsorBlock,
                                         onToggleSkipSilence = viewModel::toggleSkipSilence,
                                         onSetSleepTimer = viewModel::setSleepTimer,
                                         onSetPlaybackSpeed = viewModel::setPlaybackSpeed,
+                                        onSetPlaybackPitch = viewModel::setPlaybackPitch,
                                         onSetWifiQuality = viewModel::setWifiQuality,
                                         onSetMobileQuality = viewModel::setMobileQuality,
                                         onToggleDataSaver = viewModel::toggleDataSaver,
+                                        onSetSponsorNotify = viewModel::setSponsorNotify,
+                                        onSetSponsorShowSkipButton = viewModel::setSponsorShowSkipButton,
+                                        onSetSponsorGracefulRewind = viewModel::setSponsorGracefulRewind,
+                                        onSetSponsorApiUrl = viewModel::setSponsorApiUrl,
+                                        onSetSponsorCategoryMode = viewModel::setSponsorCategoryMode,
+                                        onClearSponsorWhitelist = viewModel::clearSponsorWhitelist,
+                                        onToggleCurrentChannelSponsorWhitelist =
+                                            viewModel::toggleCurrentChannelSponsorWhitelist,
                                         onSetHideComments = viewModel::setHideComments,
                                         onSetHideRelated = viewModel::setHideRelated,
                                         onSetHideDescription = viewModel::setHideDescription,
@@ -448,6 +469,8 @@ class MainActivity : ComponentActivity() {
                             onEnterPiP = { enterPiPMode() },
                             onPrevious = viewModel::playPreviousVideo,
                             onNext = { viewModel.playNextVideo(force = true) },
+                            onSkipSponsor = viewModel::skipCurrentSponsorSegment,
+                            onUnskipSponsor = viewModel::unskipCurrentSponsorSegment,
                             onRetry = viewModel::retryPlayback,
                             onToggleFavorite = viewModel::toggleFavorite,
                             onToggleWatchLater = viewModel::toggleWatchLater,
