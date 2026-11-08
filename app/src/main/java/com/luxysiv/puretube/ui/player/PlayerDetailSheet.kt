@@ -322,7 +322,6 @@ fun PlayerDetailSheet(
             onSetQuality = onSetQuality,
             onToggleCaptions = onToggleCaptions,
             onSelectCaptionLanguage = onSelectCaptionLanguage,
-            onSetSleepTimer = onSetSleepTimer,
             onToggleFullscreen = onToggleFullscreen,
             hasMix = hasMix,
             onOpenMix = { showMixSheet = true },

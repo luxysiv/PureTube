@@ -133,7 +133,7 @@ import kotlinx.coroutines.flow.StateFlow
  *  - hàng trên: thu nhỏ, tiêu đề/kênh, tự động phát, PiP;
  *  - hàng dưới: danh sách kết hợp, phụ đề, cài đặt, toàn màn hình;
  *    nút tua 10 giây xuất hiện khi toàn màn hình;
- *  - cài đặt chất lượng, tốc độ phát, phụ đề và hẹn giờ tắt;
+ *  - cài đặt chất lượng, tốc độ phát và phụ đề;
  *  - phụ đề canh giữa, cỡ chữ co giãn theo khung hình, nền đen mờ dễ đọc;
  *  - khóa điều khiển khi xem toàn màn hình, tự ẩn HUD, chạm để hiện lại;
  *  - chạm đúp bên trái/phải để tua 10 giây, chạm đúp giữa để play/pause;
@@ -159,7 +159,6 @@ fun PureVideoPlayerView(
     onSetQuality: (Int?) -> Unit,
     onToggleCaptions: () -> Unit,
     onSelectCaptionLanguage: (String) -> Unit,
-    onSetSleepTimer: (Int) -> Unit,
     onToggleFullscreen: () -> Unit,
     onSkipSponsor: () -> Unit,
     onUnskipSponsor: () -> Unit,
@@ -1027,7 +1026,6 @@ fun PureVideoPlayerView(
             onSetPlaybackSpeed = onSetPlaybackSpeed,
             onToggleSkipSilence = onToggleSkipSilence,
             onResetPlaybackParameters = onResetPlaybackParameters,
-            onSetSleepTimer = onSetSleepTimer,
             onDismiss = { settingsOpen = false }
         )
     }
@@ -1167,7 +1165,7 @@ private val speedOptions = listOf(
  * - Tablet / màn hình rộng (>= 600dp): nội dung giới hạn bề rộng và chia hai
  *   cột để không kéo thành một dải quá rộng.
  * - Toàn bộ nội dung cuộn dọc: điện thoại nằm ngang hoặc cửa sổ thấp vẫn
- *   chạm tới được mục cuối (hẹn giờ tắt) thay vì bị cắt.
+ *   xem được hết các nhóm cài đặt thay vì bị cắt.
  */
 @Composable
 private fun PlayerSettingsSheet(
@@ -1181,7 +1179,6 @@ private fun PlayerSettingsSheet(
     onSetPlaybackSpeed: (Float) -> Unit,
     onToggleSkipSilence: () -> Unit,
     onResetPlaybackParameters: () -> Unit,
-    onSetSleepTimer: (Int) -> Unit,
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -1220,8 +1217,8 @@ private fun PlayerSettingsSheet(
                 )
 
                 if (wide) {
-                    // Tablet: hai cột, nhóm chất lượng/tốc độ bên trái và phụ
-                    // đề/hẹn giờ bên phải để tận dụng chiều ngang.
+                    // Tablet: hai cột, chất lượng/tốc độ bên trái và âm
+                    // thanh/phụ đề bên phải để cân chiều cao hai cột.
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(14.dp)
@@ -1240,26 +1237,22 @@ private fun PlayerSettingsSheet(
                                 onSetPlaybackSpeed = onSetPlaybackSpeed,
                                 onResetPlaybackParameters = onResetPlaybackParameters
                             )
-                            SkipSilenceSettingsCard(
-                                playerState = playerState,
-                                onToggleSkipSilence = onToggleSkipSilence
-                            )
                         }
 
                         Column(
                             modifier = Modifier.weight(1f),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
+                            SkipSilenceSettingsCard(
+                                playerState = playerState,
+                                onToggleSkipSilence = onToggleSkipSilence
+                            )
                             CaptionSettingsCard(
                                 playerState = playerState,
                                 captionTracks = captionTracks,
                                 activeCaptionLanguage = activeCaptionLanguage,
                                 onToggleCaptions = onToggleCaptions,
                                 onSelectCaptionLanguage = onSelectCaptionLanguage
-                            )
-                            SleepTimerSettingsCard(
-                                playerState = playerState,
-                                onSetSleepTimer = onSetSleepTimer
                             )
                         }
                     }
@@ -1286,10 +1279,6 @@ private fun PlayerSettingsSheet(
                             activeCaptionLanguage = activeCaptionLanguage,
                             onToggleCaptions = onToggleCaptions,
                             onSelectCaptionLanguage = onSelectCaptionLanguage
-                        )
-                        SleepTimerSettingsCard(
-                            playerState = playerState,
-                            onSetSleepTimer = onSetSleepTimer
                         )
                     }
                 }
@@ -1514,29 +1503,6 @@ private fun CaptionSettingsCard(
                         onClick = { onSelectCaptionLanguage(track.languageTag) }
                     )
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SleepTimerSettingsCard(
-    playerState: PurePlayerState,
-    onSetSleepTimer: (Int) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    SettingsCard(title = "HẸN GIỜ TẮT", modifier = modifier) {
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            listOf(0, 15, 30, 45, 60).forEach { minutes ->
-                SettingsChip(
-                    label = if (minutes == 0) "Tắt" else "${minutes} phút",
-                    selected = playerState.sleepTimerMinutes == minutes,
-                    onClick = { onSetSleepTimer(minutes) }
-                )
             }
         }
     }
