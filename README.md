@@ -9,7 +9,7 @@ PureTube lấy dữ liệu công khai từ YouTube qua InnerTube (giao thức we
 ### Xem video
 - Tìm kiếm video, gợi ý từ khóa thật từ YouTube, tìm bằng giọng nói.
 - Trình phát DASH/HLS/MP4 với tự động chuyển nguồn khi một nguồn lỗi.
-- Chọn chất lượng tối đa (Tự động, 1080p, 720p, 480p, 360p...), tốc độ phát 0.5x–3x, bật/tắt phụ đề có sẵn của video.
+- Chọn chất lượng (Tự động, 2160p, 1440p, 1080p, 720p, 480p, 360p...), tốc độ phát 0.5x–3x, bật/tắt phụ đề có sẵn của video.
 - Trình phát kiểu YouTube: nút play/pause lớn, tua 10 giây, video kế tiếp, thanh tiến trình đỏ kèm thời gian còn lại, khóa điều khiển khi xem toàn màn hình, tự ẩn HUD và chạm để hiện lại.
 - Tua 10 giây bằng double-tap trái/phải (kiểu YouTube), double-tap giữa để phát/tạm dừng; kéo ngang trên video hoặc kéo thanh tua để tìm vị trí; xem trực tiếp (live) có nhãn riêng.
 - Bảng cài đặt trong trình phát gồm chất lượng, tốc độ phát, phụ đề và hẹn giờ tắt; PiP có nút riêng trên trình phát.

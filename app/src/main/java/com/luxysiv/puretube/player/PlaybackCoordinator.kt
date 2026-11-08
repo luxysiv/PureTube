@@ -1218,12 +1218,13 @@ class PlaybackCoordinator(
     }
 
     /**
-     * Đặt chiều cao cho track selector.
+     * Đặt chiều cao đích cho track selector.
      *
-     * DASH/HLS có nhiều track nên giới hạn chiều cao chọn đúng chất lượng. Với
-     * progressive MP4 chỉ có một track, đặt giới hạn thấp hơn chiều cao track
-     * có thể khiến track selector tắt hẳn hình — khi đó chất lượng đã được chọn
-     * bằng [PlaybackPlan.candidateIndexFor], nên bỏ giới hạn track.
+     * DASH/HLS có nhiều track nên engine khoá đúng chiều cao đã chọn (min = max)
+     * để mức chọn có hiệu lực cả khi tăng lẫn khi giảm. Với progressive MP4 chỉ
+     * có một track, đặt giới hạn thấp hơn chiều cao track có thể khiến track
+     * selector tắt hẳn hình — khi đó chất lượng đã được chọn bằng
+     * [PlaybackPlan.candidateIndexFor], nên bỏ giới hạn track.
      *
      * Mức yêu cầu được quy đổi qua [PlaybackPlan.resolveHeight] trước khi đưa
      * xuống engine, để không bao giờ đặt một chiều cao mà nguồn không có.
@@ -1237,7 +1238,11 @@ class PlaybackCoordinator(
         val sourceIsAdaptive =
             plan?.candidates?.getOrNull(candidateIndex)?.isAdaptive == true
         engine.setQualityHeight(
-            height = if (plan != null && !sourceIsAdaptive) null else target
+            height = if (plan != null && !sourceIsAdaptive) null else target,
+            // Có plan nghĩa là target đã được resolveHeight() quy đổi về mức có
+            // thật trong manifest, nên khoá đúng mức ngay từ trước khi nạp
+            // track; tránh phải đổi lại (và dựng lại sample stream) sau đó.
+            exact = target != null && sourceIsAdaptive
         )
     }
 

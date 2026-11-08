@@ -179,7 +179,7 @@ fun SettingsScreen(
     if (showWifiQualityDialog) {
         ChoiceDialog(
             title = "Chất lượng trên Wi-Fi",
-            subtitle = "Giới hạn độ phân giải tối đa khi dùng Wi-Fi. \"Tự động\" để trình phát chọn.",
+            subtitle = "Chất lượng phát cố định khi dùng Wi-Fi. \"Tự động\" để trình phát chọn theo băng thông.",
             options = qualityOptions,
             selectedLabel = wifiQualityLabel,
             onSelect = { height ->
@@ -193,7 +193,7 @@ fun SettingsScreen(
     if (showMobileQualityDialog) {
         ChoiceDialog(
             title = "Chất lượng trên dữ liệu di động",
-            subtitle = "Áp dụng khi dùng 4G/5G. Bật tiết kiệm dữ liệu để hạ \"Tự động\" xuống 480p.",
+            subtitle = "Chất lượng phát cố định khi dùng 4G/5G. Bật tiết kiệm dữ liệu để hạ \"Tự động\" xuống 480p.",
             options = qualityOptions,
             selectedLabel = mobileQualityLabel,
             onSelect = { height ->
