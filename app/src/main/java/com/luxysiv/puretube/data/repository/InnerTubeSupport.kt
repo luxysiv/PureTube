@@ -8,6 +8,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
 import java.util.concurrent.TimeUnit
+import kotlin.random.Random
 
 /**
  * HTTP tối giản dùng chung cho các nguồn InnerTube trực tiếp.
@@ -26,6 +27,25 @@ internal object InnerTubeHttp {
     const val ANDROID_USER_AGENT =
         "com.google.android.youtube/21.03.36 (Linux; U; Android 15; VN) gzip"
 
+    /**
+     * UA của app YouTube trên visionOS.
+     *
+     * Đây không phải UA trình duyệt: endpoint `youtubei.googleapis.com` của
+     * client `VISIONOS` chỉ nhận UA dạng app + header
+     * `X-Goog-Api-Format-Version: 2`. Đổi sang UA Chrome sẽ khiến YouTube trả
+     * `playabilityStatus` lỗi hoặc thiếu URL adaptive.
+     */
+    const val VISIONOS_USER_AGENT =
+        "com.google.visionos.youtube/1.04(RealityDevice17,1; U; CPU visionOS 26_6_0 " +
+            "like Mac OS X; VN)"
+
+    /**
+     * Bảng chữ cái của `cpn`/`t` (content playback nonce): URL-safe base64 không
+     * có ký tự đệm, đúng như app YouTube gửi.
+     */
+    private const val NONCE_ALPHABET =
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+
     private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
 
     private val client = OkHttpClient.Builder()
@@ -39,7 +59,8 @@ internal object InnerTubeHttp {
         url: String,
         body: String,
         userAgent: String,
-        referer: String = "https://www.youtube.com/"
+        referer: String = "https://www.youtube.com/",
+        extraHeaders: Map<String, String> = emptyMap()
     ): String? {
         val request = Request.Builder()
             .url(url)
@@ -50,9 +71,29 @@ internal object InnerTubeHttp {
             .header("Origin", "https://www.youtube.com")
             .header("Referer", referer)
             .header("Cookie", "SOCS=CAI; CONSENT=YES+1")
+            .apply { extraHeaders.forEach { (key, value) -> header(key, value) } }
             .post(body.toRequestBody(JSON_MEDIA_TYPE))
             .build()
         return execute(request)
+    }
+
+    /**
+     * Sinh `cpn` (content playback nonce) 16 ký tự.
+     *
+     * YouTube dùng nonce này để liên kết request `player` với các URL
+     * `googlevideo` trả về. Thiếu `cpn` trên URL, CDN có thể coi là phiên lạ và
+     * trả `403` sau một khoảng thời gian ngắn, hoặc chỉ cho tải phần đầu.
+     */
+    fun generateContentPlaybackNonce(): String = randomToken(16)
+
+    /**
+     * Sinh tham số `t` 12 ký tự cho request `player` của client Apple
+     * (`visionOS`). App YouTube gửi kèm tham số này như một nonce theo request.
+     */
+    fun generateTParameter(): String = randomToken(12)
+
+    private fun randomToken(length: Int): String = buildString(length) {
+        repeat(length) { append(NONCE_ALPHABET[Random.nextInt(NONCE_ALPHABET.length)]) }
     }
 
     fun get(url: String, userAgent: String = DESKTOP_USER_AGENT): String? {

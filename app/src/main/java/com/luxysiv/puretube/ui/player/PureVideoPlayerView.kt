@@ -1615,23 +1615,27 @@ private fun CaptionSettingsContent(
         onCheckedChange = { onToggleCaptions() }
     )
 
-    if (playerState.captionsEnabled) {
-        Spacer(modifier = Modifier.height(14.dp))
-        Text(
-            text = "Ngôn ngữ",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Medium
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-        SettingsChipFlow {
-            captionTracks.forEach { track ->
-                SettingsOptionChip(
-                    label = track.label,
-                    selected = track.languageTag == activeCaptionLanguage,
-                    onClick = { onSelectCaptionLanguage(track.languageTag) }
-                )
-            }
+    // Danh sách ngôn ngữ luôn hiển thị, kể cả khi phụ đề đang tắt: track text
+    // vẫn nằm trong `currentTracks` nên người dùng thấy ngay video có phụ đề gì
+    // và chọn ngôn ngữ sẽ tự bật phụ đề.
+    Spacer(modifier = Modifier.height(14.dp))
+    Text(
+        text = "Ngôn ngữ",
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Medium
+    )
+    Spacer(modifier = Modifier.height(8.dp))
+    SettingsChipFlow {
+        captionTracks.forEach { track ->
+            val selected = track.languageTag == activeCaptionLanguage ||
+                (activeCaptionLanguage.isBlank() &&
+                    track.languageTag == playerState.captionLanguageTag)
+            SettingsOptionChip(
+                label = track.label,
+                selected = selected,
+                onClick = { onSelectCaptionLanguage(track.languageTag) }
+            )
         }
     }
 }

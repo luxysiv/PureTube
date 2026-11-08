@@ -20,9 +20,12 @@ data class YouTubePlayerResult(
  * Lấy luồng phát trực tiếp từ InnerTube `player`.
  *
  * Thứ tự client (đã kiểm chứng với YouTube):
- *  1. `IOS` — trả đủ adaptive video/audio kèm URL, có cả `hlsManifestUrl`.
- *  2. `ANDROID` — cùng dữ liệu adaptive và một progressive MP4 dự phòng.
- *  3. `ANDROID_VR` — dự phòng cuối khi hai client trên bị từ chối.
+ *  1. `VISIONOS` — client Apple mới. Không cần PO token/JS player, trả đủ
+ *     adaptive video/audio kèm URL trực tiếp và `hlsManifestUrl`. Đây là nguồn
+ *     ổn định nhất hiện nay, nên thử trước.
+ *  2. `IOS` — trả adaptive + HLS; dự phòng khi visionOS bị từ chối.
+ *  3. `ANDROID` — cùng dữ liệu adaptive và một progressive MP4 dự phòng.
+ *  4. `ANDROID_VR` — dự phòng cuối (thường bị 403 với một số video).
  *
  * Luồng video-only + audio-only được ghép thành manifest DASH tự dựng để đổi
  * chất lượng không phải nạp lại video. Khi không dựng được DASH, ta vẫn còn
@@ -46,6 +49,25 @@ object YouTubePlayerDataSource {
     private const val PLAYER_URL_FALLBACK =
         "https://www.youtube.com/youtubei/v1/player?prettyPrint=false"
 
+    /**
+     * Endpoint InnerTube dành cho app di động/Apple. Client `VISIONOS` chỉ hoạt
+     * động qua host này, kèm `t` (nonce 12 ký tự) và `id` (videoId) trên URL.
+     */
+    private const val GAPIS_PLAYER_URL =
+        "https://youtubei.googleapis.com/youtubei/v1/player"
+
+    /**
+     * Lấy `visitorData` ẩn danh. Client visionOS bắt buộc phải có: thiếu trường
+     * này YouTube trả response không có `streamingData` dù trạng thái là OK.
+     */
+    private const val VISITOR_ID_URL =
+        "https://www.youtube.com/youtubei/v1/visitor_id?prettyPrint=false"
+
+    private const val VISIONOS_API_FORMAT_VERSION = "2"
+
+    /** Sau lỗi lấy visitorData, tạm dùng client dự phòng trong 5 phút. */
+    private const val VISITOR_RETRY_MS = 5 * 60_000L
+
     private const val MIME_DASH = "application/dash+xml"
     private const val MIME_HLS = "application/x-mpegURL"
     private const val MIME_MP4 = "video/mp4"
@@ -56,10 +78,28 @@ object YouTubePlayerDataSource {
         val name: String,
         val version: String,
         val userAgent: String,
-        val extras: Map<String, Any>
+        val extras: Map<String, Any>,
+        /** Endpoint GAPIS + visitorData + `cpn` trong body (client Apple mới). */
+        val isVisionOs: Boolean = false
+    )
+
+    private val VISIONOS_CLIENT = PlayerClient(
+        name = "VISIONOS",
+        version = "1.04",
+        userAgent = InnerTubeHttp.VISIONOS_USER_AGENT,
+        extras = mapOf(
+            "clientScreen" to "WATCH",
+            "platform" to "MOBILE",
+            "deviceMake" to "Apple",
+            "deviceModel" to "RealityDevice17,1",
+            "osName" to "visionOS",
+            "osVersion" to "26.6.0.23O770"
+        ),
+        isVisionOs = true
     )
 
     private val CLIENTS = listOf(
+        VISIONOS_CLIENT,
         PlayerClient(
             name = "IOS",
             version = "21.03.2",
@@ -101,51 +141,129 @@ object YouTubePlayerDataSource {
         )
     )
 
+    /** Cache visitorData của phiên visionOS (xem [resolveVisitorData]). */
+    @Volatile
+    private var cachedVisitorData: String? = null
+
+    /** Mốc thử lại visitorData sau lần lỗi gần nhất (tránh chờ mạng mỗi video). */
+    @Volatile
+    private var visitorDataRetryAt = 0L
+    private val visitorLock = Any()
+
     /** Lấy kế hoạch phát; null khi mọi client đều không trả luồng dùng được. */
     fun playbackBlocking(videoId: String): YouTubePlayerResult? {
         if (videoId.isBlank()) return null
         for (client in CLIENTS) {
-            // Thử tham số "testsuite" trước; nếu YouTube tạm thời trả 400 cho
-            // tham số này thì vẫn còn URL không tham số để phát phần đầu video.
-            val root = fetchPlayerResponse(videoId, client, PLAYER_URL)
-                ?: fetchPlayerResponse(videoId, client, PLAYER_URL_FALLBACK)
+            // `cpn` liên kết request `player` với các URL trả về. Dùng đúng một
+            // nonce cho mỗi lần thử để YouTube coi body + URL là cùng phiên.
+            val cpn = InnerTubeHttp.generateContentPlaybackNonce()
+            val visitorData = if (client.isVisionOs) resolveVisitorData() else null
+            if (client.isVisionOs && visitorData.isNullOrBlank()) continue
+
+            val root = playerUrls(client, videoId)
+                .firstNotNullOfOrNull { url ->
+                    fetchPlayerResponse(videoId, client, url, cpn, visitorData)
+                }
                 ?: continue
             val status = root.optJSONObject("playabilityStatus")
                 ?.optString("status")
                 .orEmpty()
             if (status.isNotBlank() && status != "OK") continue
-            val result = buildResult(root) ?: continue
+            val result = buildResult(root, cpn) ?: continue
             return result
         }
         return null
     }
 
+    /**
+     * URL `player` theo từng client.
+     *
+     * Client `VISIONOS` dùng GAPIS + `t`/`id`; các client cũ dùng
+     * `www.youtube.com` và tham số thử nghiệm `params=2AMB` (nếu YouTube tạm
+     * thời trả 400 thì thử lại URL không tham số để vẫn phát được phần đầu).
+     */
+    private fun playerUrls(client: PlayerClient, videoId: String): List<String> =
+        if (client.isVisionOs) {
+            listOf(
+                "$GAPIS_PLAYER_URL?prettyPrint=false" +
+                    "&t=${InnerTubeHttp.generateTParameter()}" +
+                    "&id=$videoId"
+            )
+        } else {
+            listOf(PLAYER_URL, PLAYER_URL_FALLBACK)
+        }
+
     private fun fetchPlayerResponse(
         videoId: String,
         client: PlayerClient,
-        url: String
+        url: String,
+        cpn: String,
+        visitorData: String?
     ): JSONObject? {
         val payload = JSONObject()
-            .put("context", buildContext(client))
+            .put("context", buildContext(client, visitorData))
             .put("videoId", videoId)
             .put("contentCheckOk", true)
             .put("racyCheckOk", true)
+        if (client.isVisionOs) payload.put("cpn", cpn)
         val raw = InnerTubeHttp.post(
             url = url,
             body = payload.toString(),
             userAgent = client.userAgent,
-            referer = "https://www.youtube.com/watch?v=$videoId"
+            referer = "https://www.youtube.com/watch?v=$videoId",
+            extraHeaders = if (client.isVisionOs) {
+                mapOf("X-Goog-Api-Format-Version" to VISIONOS_API_FORMAT_VERSION)
+            } else {
+                emptyMap()
+            }
         ) ?: return null
         return InnerTubeJson.parseObject(raw)
     }
 
-    private fun buildContext(client: PlayerClient): JSONObject {
+    /**
+     * `visitorData` ẩn danh, lấy một lần rồi dùng cho mọi request visionOS.
+     *
+     * Giá trị này gắn với phiên thiết bị; xin lại mỗi video vừa tốn một request
+     * vừa dễ bị YouTube coi là bất thường.
+     */
+    private fun resolveVisitorData(): String? {
+        cachedVisitorData?.let { return it }
+        if (System.currentTimeMillis() < visitorDataRetryAt) return null
+        return synchronized(visitorLock) {
+            cachedVisitorData ?: run {
+                val payload = JSONObject()
+                    .put("context", buildContext(VISIONOS_CLIENT, null))
+                    .toString()
+                val raw = InnerTubeHttp.post(
+                    url = VISITOR_ID_URL,
+                    body = payload,
+                    userAgent = VISIONOS_CLIENT.userAgent,
+                    extraHeaders = mapOf(
+                        "X-Goog-Api-Format-Version" to VISIONOS_API_FORMAT_VERSION
+                    )
+                )
+                val value = InnerTubeJson.parseObject(raw)
+                    ?.optJSONObject("responseContext")
+                    ?.optString("visitorData")
+                    ?.takeIf { it.isNotBlank() }
+                if (value != null) {
+                    cachedVisitorData = value
+                } else {
+                    visitorDataRetryAt = System.currentTimeMillis() + VISITOR_RETRY_MS
+                }
+                value
+            }
+        }
+    }
+
+    private fun buildContext(client: PlayerClient, visitorData: String?): JSONObject {
         val clientJson = JSONObject()
             .put("clientName", client.name)
             .put("clientVersion", client.version)
             .put("hl", "vi")
             .put("gl", "VN")
             .put("utcOffsetMinutes", 0)
+        if (!visitorData.isNullOrBlank()) clientJson.put("visitorData", visitorData)
         client.extras.forEach { (key, value) -> clientJson.put(key, value) }
 
         return JSONObject()
@@ -159,8 +277,8 @@ object YouTubePlayerDataSource {
             .put("user", JSONObject().put("lockedSafetyMode", false))
     }
 
-    private fun buildResult(root: JSONObject): YouTubePlayerResult? {
-        val streams = parseMediaStreams(root)
+    private fun buildResult(root: JSONObject, cpn: String): YouTubePlayerResult? {
+        val streams = parseMediaStreams(root, cpn)
         val subtitles = parseSubtitles(root)
         val plan = buildPlaybackPlan(streams, subtitles) ?: return null
         val videoDetails = root.optJSONObject("videoDetails")
@@ -175,7 +293,10 @@ object YouTubePlayerDataSource {
         )
     }
 
-    internal fun parseMediaStreams(root: JSONObject): YouTubeMediaStreams {
+    internal fun parseMediaStreams(
+        root: JSONObject,
+        cpn: String? = null
+    ): YouTubeMediaStreams {
         val videoDetails = root.optJSONObject("videoDetails")
         val streamingData = root.optJSONObject("streamingData")
             ?: return YouTubeMediaStreams()
@@ -187,8 +308,8 @@ object YouTubePlayerDataSource {
             for (i in 0 until adaptive.length()) {
                 val format = adaptive.optJSONObject(i) ?: continue
                 when {
-                    isVideoMime(format) -> parseDashVideo(format)?.let(videos::add)
-                    isAudioMime(format) -> parseDashAudio(format)?.let(audios::add)
+                    isVideoMime(format) -> parseDashVideo(format, cpn)?.let(videos::add)
+                    isAudioMime(format) -> parseDashAudio(format, cpn)?.let(audios::add)
                 }
             }
         }
@@ -198,7 +319,7 @@ object YouTubePlayerDataSource {
         if (formats != null) {
             for (i in 0 until formats.length()) {
                 val format = formats.optJSONObject(i) ?: continue
-                val url = format.optString("url")
+                val url = appendContentPlaybackNonce(format.optString("url"), cpn)
                 if (url.isBlank() || !isVideoMime(format)) continue
                 val mimeType = InnerTubeJson.mimeBase(format.optString("mimeType"))
                     .ifBlank { MIME_MP4 }
@@ -235,14 +356,27 @@ object YouTubePlayerDataSource {
         )
     }
 
+    /**
+     * Gắn `cpn` vào URL `googlevideo`.
+     *
+     * URL đã có sẵn query (`?itag=...`), nên chỉ cần thêm `&cpn=...`. Nếu
+     * YouTube lỡ trả URL đã có `cpn` thì giữ nguyên để không tạo tham số trùng.
+     */
+    private fun appendContentPlaybackNonce(url: String, cpn: String?): String {
+        if (url.isBlank() || cpn.isNullOrBlank()) return url
+        if (url.contains("?cpn=") || url.contains("&cpn=")) return url
+        val separator = if (url.contains('?')) "&" else "?"
+        return "$url$separator" + "cpn=$cpn"
+    }
+
     private fun isVideoMime(format: JSONObject): Boolean =
         InnerTubeJson.mimeBase(format.optString("mimeType")).startsWith("video/")
 
     private fun isAudioMime(format: JSONObject): Boolean =
         InnerTubeJson.mimeBase(format.optString("mimeType")).startsWith("audio/")
 
-    private fun parseDashVideo(format: JSONObject): YouTubeDashVideo? {
-        val url = format.optString("url")
+    private fun parseDashVideo(format: JSONObject, cpn: String?): YouTubeDashVideo? {
+        val url = appendContentPlaybackNonce(format.optString("url"), cpn)
         if (url.isBlank()) return null
         val init = InnerTubeJson.range(format, "initRange") ?: return null
         val index = InnerTubeJson.range(format, "indexRange") ?: return null
@@ -270,8 +404,8 @@ object YouTubePlayerDataSource {
         )
     }
 
-    private fun parseDashAudio(format: JSONObject): YouTubeDashAudio? {
-        val url = format.optString("url")
+    private fun parseDashAudio(format: JSONObject, cpn: String?): YouTubeDashAudio? {
+        val url = appendContentPlaybackNonce(format.optString("url"), cpn)
         if (url.isBlank()) return null
         val init = InnerTubeJson.range(format, "initRange") ?: return null
         val index = InnerTubeJson.range(format, "indexRange") ?: return null

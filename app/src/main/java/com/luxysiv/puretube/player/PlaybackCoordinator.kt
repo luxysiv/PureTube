@@ -169,10 +169,8 @@ class PlaybackCoordinator(
             val auto = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO
 
             if (video.id == currentVideo?.id) {
-                // Nạp lại media source khi đổi chất lượng cũng phát
-                // onMediaItemTransition(PLAYLIST_CHANGED) cho chính bài đang
-                // phát. Không trim cửa sổ ở trường hợp này, nếu không sẽ xoá
-                // mất bài kế đã prefetch.
+                // Cùng một bài quay lại (ví dụ playlist native đổi do prefetch):
+                // không trim cửa sổ, nếu không sẽ xoá mất bài kế đã prefetch.
                 if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) {
                     queueManager.updateWindow()
                 }
@@ -1207,8 +1205,7 @@ class PlaybackCoordinator(
         _isMeteredNetwork.value = metered
         applyEngineQuality(
             currentResolved?.plan,
-            currentResolved?.candidateIndex ?: 0,
-            flushBuffer = true
+            currentResolved?.candidateIndex ?: 0
         )
         // Nguồn progressive MP4 chỉ có một chất lượng mỗi file: đổi mức chất
         // lượng phải thay MediaItem, không thể chỉ đổi track. Áp cho cả bài
@@ -1233,16 +1230,14 @@ class PlaybackCoordinator(
      */
     private fun applyEngineQuality(
         plan: PlaybackPlan?,
-        candidateIndex: Int,
-        flushBuffer: Boolean = false
+        candidateIndex: Int
     ) {
         val configured = effectiveQualityHeight().takeIf { it > 0 }
         val target = if (configured == null) null else plan?.resolveHeight(configured) ?: configured
         val sourceIsAdaptive =
             plan?.candidates?.getOrNull(candidateIndex)?.isAdaptive == true
         engine.setQualityHeight(
-            height = if (plan != null && !sourceIsAdaptive) null else target,
-            flushBuffer = flushBuffer
+            height = if (plan != null && !sourceIsAdaptive) null else target
         )
     }
 

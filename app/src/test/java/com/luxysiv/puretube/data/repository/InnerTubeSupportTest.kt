@@ -98,4 +98,65 @@ class InnerTubeSupportTest {
         assertFalse(streams.isLive)
         assertTrue(streams.hlsUrl!!.startsWith("https://manifest.googlevideo.com"))
     }
+
+    @Test
+    fun `generates url safe content playback nonce`() {
+        val cpn = InnerTubeHttp.generateContentPlaybackNonce()
+
+        assertEquals(16, cpn.length)
+        assertTrue(cpn.all { it.isLetterOrDigit() || it == '-' || it == '_' })
+        assertEquals(12, InnerTubeHttp.generateTParameter().length)
+    }
+
+    @Test
+    fun `appends content playback nonce to playable urls only once`() {
+        val root = JSONObject(
+            """
+            {
+              "videoDetails": { "lengthSeconds": "60" },
+              "streamingData": {
+                "adaptiveFormats": [
+                  {
+                    "itag": 137,
+                    "url": "https://rr1.googlevideo.com/videoplayback?itag=137",
+                    "mimeType": "video/mp4; codecs=\"avc1.640028\"",
+                    "width": 1920,
+                    "height": 1080,
+                    "bitrate": 4000000,
+                    "initRange": { "start": "0", "end": "799" },
+                    "indexRange": { "start": "800", "end": "1999" }
+                  },
+                  {
+                    "itag": 140,
+                    "url": "https://rr1.googlevideo.com/videoplayback?itag=140&cpn=OLD",
+                    "mimeType": "audio/mp4; codecs=\"mp4a.40.2\"",
+                    "bitrate": 128000,
+                    "initRange": { "start": "0", "end": "599" },
+                    "indexRange": { "start": "600", "end": "1199" }
+                  }
+                ],
+                "formats": [
+                  {
+                    "itag": 18,
+                    "url": "https://rr1.googlevideo.com/videoplayback?itag=18",
+                    "mimeType": "video/mp4; codecs=\"avc1.42001E, mp4a.40.2\"",
+                    "height": 360
+                  }
+                ],
+                "hlsManifestUrl": "https://manifest.googlevideo.com/api/manifest/hls_variant/id"
+              }
+            }
+            """.trimIndent()
+        )
+
+        val streams = YouTubePlayerDataSource.parseMediaStreams(root, cpn = "TEST_CPN-123456")
+
+        assertTrue(streams.dashVideos[0].url.endsWith("&cpn=TEST_CPN-123456"))
+        assertEquals(
+            "https://rr1.googlevideo.com/videoplayback?itag=140&cpn=OLD",
+            streams.dashAudios[0].url
+        )
+        assertTrue(streams.progressive[0].url.endsWith("&cpn=TEST_CPN-123456"))
+        assertFalse(streams.hlsUrl!!.contains("cpn="))
+    }
 }
