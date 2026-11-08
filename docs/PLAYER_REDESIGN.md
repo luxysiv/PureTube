@@ -6,6 +6,7 @@
 - **Mốc tham chiếu:** Media3 `1.11.1`, commit `cc72f27`
 - **Cập nhật 1.7.5:** SponsorBlock và cao độ vẫn hoạt động đầy đủ, nhưng các mục điều khiển đã được bỏ khỏi bảng cài đặt trong trình phát; cấu hình chỉ còn trong Cài đặt chung. Marker và nút Bỏ qua/Hoàn tác trên trình phát vẫn giữ nguyên.
 - **Cập nhật 1.7.6:** Bỏ mục PiP khỏi bảng cài đặt trong trình phát (đã có nút PiP riêng trên thanh điều khiển). Mặc định mới cho cài đặt chung: phát nền bật, tự chuyển PiP tắt.
+- **Cập nhật 1.8.0:** Client `VISIONOS` lấy link phát ổn định hơn (GAPIS + visitorData + `cpn`), giữ iOS/Android/Android VR làm dự phòng. Đổi chất lượng chỉ đặt mức trần thay vì dựng lại media source, nên không còn khựng. Phụ đề không phụ thuộc trạng thái bật/tắt: menu luôn liệt kê ngôn ngữ. Mỗi trang tách thành Activity/ViewModel riêng.
 - **Tài liệu liên quan:** [`TUBULAR_RESEARCH.md`](./TUBULAR_RESEARCH.md)
 
 ---
