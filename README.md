@@ -2,7 +2,7 @@
 
 Trình phát YouTube gọn nhẹ cho Android: xem video không quảng cáo, phát nền, hình trong hình (PiP) và lưu thư viện cá nhân ngay trên thiết bị.
 
-PureTube lấy dữ liệu công khai từ YouTube qua InnerTube (giao thức web/ứng dụng của YouTube) và phát trực tiếp bằng AndroidX Media3 (ExoPlayer). Ứng dụng **không** dùng API key, không có tài khoản. Khi bật SponsorBlock (mặc định bật), ứng dụng chỉ gửi 4 ký tự đầu của SHA-256(video ID) tới máy chủ SponsorBlock tương thích hash-prefix để lấy danh sách đoạn cộng đồng đánh dấu — có thể tắt hoàn toàn trong Cài đặt hoặc tự host máy chủ.
+PureTube lấy dữ liệu công khai từ YouTube qua InnerTube (giao thức web/ứng dụng của YouTube) và phát trực tiếp bằng AndroidX Media3 (ExoPlayer). Ứng dụng **không** dùng API key, không có tài khoản và không gửi dữ liệu người dùng tới bên thứ ba.
 
 ## Tính năng
 
@@ -17,11 +17,9 @@ PureTube lấy dữ liệu công khai từ YouTube qua InnerTube (giao thức we
 - "Video tiếp theo" dùng thumbnail rộng, thông tin kênh bên dưới và công tắc tự động phát thật; trên tablet chuyển thành danh sách gọn ở cột phải.
 - "Danh sách kết hợp" mở ngay trong trình phát bằng nút playlist trên HUD, không còn chiếm thẻ trên trang xem.
 - Bình luận thật từ YouTube (kể cả bình luận ghim, tác giả, lượt thích, phản hồi), mở rộng "Xem N câu trả lời" và tải thêm theo trang, có nút thử lại khi lỗi mạng.
-- Tự bỏ qua đoạn tài trợ/quảng cáo trong video bằng dữ liệu cộng đồng SponsorBlock (sponsor, self-promo, tương tác...; hiện thông báo khi tua và có thể tắt trong Cài đặt).
-- **SponsorBlock nâng cao:** marker màu theo từng danh mục trên thanh tua, chế độ Tự động / Thủ công / Chỉ đánh dấu / Tắt cho từng danh mục, nút "Bỏ qua" và "Hoàn tác" trong 5 giây, tôn trọng thao tác tua lại, miễn trừ theo kênh, danh sách đoạn trong bảng cài đặt trình phát và API tự chọn (self-host).
 - Hàng đợi phát được lưu qua các phiên; thêm phát tiếp theo, sắp xếp, xáo trộn và xoá hàng đợi.
 - Ẩn/hiện bình luận, video liên quan và mô tả video trên trang xem (Cài đặt → Nội dung trang xem).
-- Xuất/khôi phục bản sao lưu JSON gồm cài đặt, video đã lưu, lịch sử xem, lịch sử tìm kiếm và danh sách kênh miễn trừ SponsorBlock.
+- Xuất/khôi phục bản sao lưu JSON gồm cài đặt, video đã lưu, lịch sử xem và lịch sử tìm kiếm.
 - Tự phát video liên quan khi hết video (có thể tắt trong Cài đặt).
 - Tiếp tục xem từ vị trí đã dừng, thanh tiến độ hiển thị trên thẻ video và trong Thư viện.
 
@@ -37,7 +35,7 @@ PureTube lấy dữ liệu công khai từ YouTube qua InnerTube (giao thức we
 - Lịch sử xem kèm tiến độ, nhóm theo Hôm nay / Hôm qua / ngày cụ thể.
 - Tìm kiếm trong Thư viện, xoá từng video khỏi lịch sử hoặc xoá toàn bộ.
 - Lịch sử tìm kiếm lưu trên thiết bị, xoá từng từ khoá.
-- Mọi cài đặt (phát nền, tự phát tiếp, PiP, tốc độ, chất lượng, resume, SponsorBlock, nội dung trang xem) được lưu qua các phiên.
+- Mọi cài đặt (phát nền, tự phát tiếp, PiP, tốc độ, chất lượng, resume, nội dung trang xem) được lưu qua các phiên.
 - Xuất bản sao lưu JSON và khôi phục trên thiết bị khác qua bộ chọn tệp của hệ thống.
 
 ## Giao diện kiểu YouTube
@@ -126,7 +124,6 @@ MainActivity (Compose UI, PiP, immersive)
             │       └── SearchSuggestionDataSource
             ├── Room (VideoDao)                 # yêu thích, xem sau, lịch sử
             ├── SettingsStore / SearchHistoryStore / QueueStore / BackupManager
-            ├── SponsorBlockDataSource          # API hash-prefix, cache, parse đoạn
             └── PlaybackEngineProvider          # ExoPlayer duy nhất
                     └── PlaybackService         # MediaSession + foreground notification
 ```

@@ -14,8 +14,6 @@ import com.luxysiv.puretube.data.local.SearchHistoryStore
 import com.luxysiv.puretube.data.model.CommentItem
 import com.luxysiv.puretube.data.model.HomeMix
 import com.luxysiv.puretube.data.model.PlaybackPlan
-import com.luxysiv.puretube.data.model.SponsorCategory
-import com.luxysiv.puretube.data.model.SponsorMode
 import com.luxysiv.puretube.data.model.VideoCategory
 import com.luxysiv.puretube.data.model.VideoDetails
 import com.luxysiv.puretube.data.model.VideoItem
@@ -65,8 +63,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /**
      * Cửa duy nhất xuống bộ điều phối phát cấp process.
      *
-     * ViewModel không còn sở hữu ExoPlayer, queue, SponsorBlock hay vòng đời
-     * phát; nó chỉ tổng hợp StateFlow cho Compose và chuyển lệnh xuống facade.
+     * ViewModel không còn sở hữu ExoPlayer, queue hay vòng đời phát; nó chỉ
+     * tổng hợp StateFlow cho Compose và chuyển lệnh xuống facade.
      */
     private val playbackController = PlaybackControllerProvider.get(application)
 
@@ -239,9 +237,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             playbackController.playback.collect { syncPlaybackState() }
         }
         viewModelScope.launch {
-            playbackController.sponsorState.collect { syncPlaybackState() }
-        }
-        viewModelScope.launch {
             playbackController.settings.collect { syncPlaybackState() }
         }
         viewModelScope.launch {
@@ -262,7 +257,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** Gom trạng thái phát + cấu hình + thư viện thành [PurePlayerState] cho UI. */
     private fun syncPlaybackState() {
         val playback = playbackController.playback.value
-        val sponsor = playbackController.sponsorState.value
         val settings = playbackController.settings.value
         val library = playbackController.libraryFlags.value
         val metered = playbackController.isMeteredNetwork.value
@@ -276,25 +270,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 currentVideo = playback.video,
                 isPlaying = playback.isPlaying,
                 playbackSpeed = playback.speed,
-                playbackPitch = playback.pitch,
                 isSkipSilenceEnabled = playback.skipSilence,
                 isBuffering = playback.isBuffering,
                 isBackgroundPlayEnabled = settings.backgroundPlay,
                 isAutoNextEnabled = playback.isAutoNextEnabled,
                 isAutoPiPEnabled = settings.autoPiP,
                 isResumeEnabled = playback.isResumeEnabled,
-                isSponsorBlockEnabled = settings.skipSponsors,
-                sponsorSegments = sponsor.segments,
-                sponsorLastSkipped = sponsor.lastSkipped,
-                sponsorCanUnskip = sponsor.canUnskip,
-                sponsorManualSegment = sponsor.manualSegment,
-                sponsorCategoryModes = settings.sponsorCategoryModes,
-                sponsorNotify = settings.sponsorNotify,
-                sponsorShowSkipButton = settings.sponsorShowSkipButton,
-                sponsorGracefulRewind = settings.sponsorGracefulRewind,
-                sponsorApiUrl = settings.sponsorApiUrl,
-                sponsorWhitelistCount = settings.sponsorWhitelist.size,
-                isCurrentChannelSponsorWhitelisted = sponsor.isCurrentChannelWhitelisted,
                 sleepTimerMinutes = playback.sleepTimerMinutes,
                 isFavorite = library.isFavorite,
                 isWatchLater = library.isWatchLater,
@@ -616,7 +597,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 return@launch
             }
 
-            // Coordinator tự áp cài đặt vào player, SponsorBlock và network quality.
+            // Coordinator tự áp cài đặt vào player và network quality.
             playbackController.replaceSettings(payload.settings)
             applyRestoredSettings()
             _message.value = "Đã khôi phục bản sao lưu"
@@ -783,11 +764,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setPlaybackSpeed(speed: Float) = playbackController.setPlaybackSpeed(speed)
 
-    fun setPlaybackPitch(pitch: Float) = playbackController.setPlaybackPitch(pitch)
-
     fun toggleSkipSilence() = playbackController.toggleSkipSilence()
 
-    /** Đưa tốc độ và cao độ về 1.0x như nút "Đặt lại" của YouTube. */
+    /** Đưa tốc độ về 1.0x như nút "Đặt lại" của YouTube. */
     fun resetPlaybackParameters() = playbackController.resetPlaybackParameters()
 
     /**
@@ -875,31 +854,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun toggleResumePlayback() = playbackController.toggleResumePlayback()
 
-    /** Bật/tắt tự tua qua đoạn tài trợ (SponsorBlock). */
-    fun toggleSponsorBlock() = playbackController.toggleSponsorBlock()
-
-    /** Đổi cách xử lý một category rồi tải lại dữ liệu của video hiện tại. */
-    fun setSponsorCategoryMode(category: SponsorCategory, mode: SponsorMode) =
-        playbackController.setSponsorCategoryMode(category, mode)
-
-    fun setSponsorNotify(enabled: Boolean) =
-        playbackController.setSponsorNotify(enabled)
-
-    fun setSponsorShowSkipButton(enabled: Boolean) =
-        playbackController.setSponsorShowSkipButton(enabled)
-
-    fun setSponsorGracefulRewind(enabled: Boolean) =
-        playbackController.setSponsorGracefulRewind(enabled)
-
-    fun setSponsorApiUrl(url: String) = playbackController.setSponsorApiUrl(url)
-
-    /** Thêm/bỏ kênh của video hiện tại khỏi danh sách miễn trừ SponsorBlock. */
-    fun toggleCurrentChannelSponsorWhitelist() =
-        playbackController.toggleCurrentChannelSponsorWhitelist()
-
-    /** Xoá toàn bộ kênh miễn trừ SponsorBlock. */
-    fun clearSponsorWhitelist() = playbackController.clearSponsorWhitelist()
-
     fun setHideComments(enabled: Boolean) {
         playbackController.setHideComments(enabled)
         if (enabled) {
@@ -974,20 +928,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** Bỏ qua đoạn Thủ công đang đi qua (nút "Bỏ qua" trên trình phát). */
-    fun skipCurrentSponsorSegment() =
-        playbackController.skipCurrentSponsorSegment()
-
-    /** Hoàn tác lần bỏ qua gần nhất: tua về đầu đoạn và cho phát bình thường. */
-    fun unskipCurrentSponsorSegment() =
-        playbackController.unskipCurrentSponsorSegment()
-
     private fun qualityLabel(height: Int): String =
         if (height > 0) "${height}p" else "Tự động"
 
     override fun onCleared() {
-        // Player, hàng đợi và SponsorBlock sống ở cấp process nên không bị huỷ
-        // theo ViewModel. Chỉ dọn các job thuộc riêng màn hình này.
+        // Player và hàng đợi sống ở cấp process nên không bị huỷ theo ViewModel.
+        // Chỉ dọn các job thuộc riêng màn hình này.
         commentsJob?.cancel()
         homeMixesJob?.cancel()
         replyJobs.values.forEach { it.cancel() }

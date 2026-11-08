@@ -76,7 +76,7 @@ jobs:
             touch .env.example
           fi
 
-      # Chạy unit test JVM (hàng đợi, parser, SponsorBlock...) trước khi build APK.
+      # Chạy unit test JVM (hàng đợi, parser, cài đặt...) trước khi build APK.
       - name: Run unit tests
         run: ./gradlew testDebugUnitTest --stacktrace --no-daemon
 

@@ -1,10 +1,6 @@
 package com.luxysiv.puretube.data.local
 
 import com.luxysiv.puretube.data.database.VideoEntity
-import com.luxysiv.puretube.data.model.SponsorCategory
-import com.luxysiv.puretube.data.model.SponsorMode
-import com.luxysiv.puretube.data.model.defaultSponsorCategoryModes
-import com.luxysiv.puretube.data.repository.SponsorBlockDataSource
 import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
@@ -13,8 +9,8 @@ import org.json.JSONTokener
  * Xuất/nhập bản sao lưu dạng JSON.
  *
  * Bản sao lưu chỉ chứa dữ liệu do người dùng tạo trên thiết bị: cài đặt, video
- * đã lưu/lịch sử xem, lịch sử tìm kiếm và danh sách kênh miễn trừ SponsorBlock.
- * Không có tài khoản, cookie hay mã nhận diện cá nhân.
+ * đã lưu/lịch sử xem và lịch sử tìm kiếm. Không có tài khoản, cookie hay mã
+ * nhận diện cá nhân.
  */
 object BackupManager {
 
@@ -79,32 +75,11 @@ object BackupManager {
         put("autoNext", autoNext)
         put("autoPiP", autoPiP)
         put("playbackSpeed", playbackSpeed.toDouble())
-        put("playbackPitch", playbackPitch.toDouble())
         put("skipSilence", skipSilence)
         put("qualityHeight", qualityHeight)
         put("qualityMobileHeight", qualityMobileHeight)
         put("dataSaver", dataSaver)
         put("resumePlayback", resumePlayback)
-        put("skipSponsors", skipSponsors)
-        put("sponsorNotify", sponsorNotify)
-        put("sponsorShowSkipButton", sponsorShowSkipButton)
-        put("sponsorGracefulRewind", sponsorGracefulRewind)
-        put(
-            "sponsorApiUrl",
-            sponsorApiUrl.ifBlank { SponsorBlockDataSource.DEFAULT_API_URL }
-        )
-        put(
-            "sponsorCategoryModes",
-            JSONObject().apply {
-                sponsorCategoryModes.forEach { (category, mode) ->
-                    put(category, mode.name)
-                }
-            }
-        )
-        put(
-            "sponsorWhitelist",
-            JSONArray().apply { sponsorWhitelist.forEach { put(it) } }
-        )
         put("captionsEnabled", captionsEnabled)
         put("captionLanguageTag", captionLanguageTag)
         put("hideComments", hideComments)
@@ -114,53 +89,17 @@ object BackupManager {
 
     private fun JSONObject.toSettings(): AppSettings {
         val defaults = AppSettings()
-        val modes = defaultSponsorCategoryModes().toMutableMap()
-        optJSONObject("sponsorCategoryModes")?.let { json ->
-            SponsorCategory.entries.forEach { category ->
-                val rawMode = json.optString(category.apiName)
-                if (rawMode.isBlank()) return@forEach
-                val mode = runCatching { SponsorMode.valueOf(rawMode) }.getOrNull()
-                    ?: return@forEach
-                modes[category.apiName] = mode
-            }
-        }
-
-        val whitelist = buildSet {
-            val array = optJSONArray("sponsorWhitelist") ?: return@buildSet
-            for (index in 0 until array.length()) {
-                array.optString(index).trim()
-                    .takeIf { it.isNotEmpty() }
-                    ?.let(::add)
-            }
-        }
-
         return defaults.copy(
             backgroundPlay = optBoolean("backgroundPlay", defaults.backgroundPlay),
             autoNext = optBoolean("autoNext", defaults.autoNext),
             autoPiP = optBoolean("autoPiP", defaults.autoPiP),
             playbackSpeed = optDouble("playbackSpeed", defaults.playbackSpeed.toDouble())
                 .toFloat(),
-            playbackPitch = optDouble("playbackPitch", defaults.playbackPitch.toDouble())
-                .toFloat(),
             skipSilence = optBoolean("skipSilence", defaults.skipSilence),
             qualityHeight = optInt("qualityHeight", defaults.qualityHeight),
             qualityMobileHeight = optInt("qualityMobileHeight", defaults.qualityMobileHeight),
             dataSaver = optBoolean("dataSaver", defaults.dataSaver),
             resumePlayback = optBoolean("resumePlayback", defaults.resumePlayback),
-            skipSponsors = optBoolean("skipSponsors", defaults.skipSponsors),
-            sponsorNotify = optBoolean("sponsorNotify", defaults.sponsorNotify),
-            sponsorShowSkipButton = optBoolean(
-                "sponsorShowSkipButton",
-                defaults.sponsorShowSkipButton
-            ),
-            sponsorGracefulRewind = optBoolean(
-                "sponsorGracefulRewind",
-                defaults.sponsorGracefulRewind
-            ),
-            sponsorApiUrl = optString("sponsorApiUrl")
-                .ifBlank { SponsorBlockDataSource.DEFAULT_API_URL },
-            sponsorCategoryModes = modes,
-            sponsorWhitelist = whitelist,
             captionsEnabled = optBoolean("captionsEnabled", defaults.captionsEnabled),
             captionLanguageTag = optString("captionLanguageTag", defaults.captionLanguageTag),
             hideComments = optBoolean("hideComments", defaults.hideComments),

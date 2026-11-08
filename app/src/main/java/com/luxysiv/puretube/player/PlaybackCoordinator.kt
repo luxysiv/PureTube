@@ -13,11 +13,8 @@ import com.luxysiv.puretube.data.local.NowPlayingState
 import com.luxysiv.puretube.data.local.QueueStore
 import com.luxysiv.puretube.data.local.SettingsStore
 import com.luxysiv.puretube.data.model.PlaybackPlan
-import com.luxysiv.puretube.data.model.SponsorCategory
-import com.luxysiv.puretube.data.model.SponsorMode
 import com.luxysiv.puretube.data.model.VideoDetails
 import com.luxysiv.puretube.data.model.VideoItem
-import com.luxysiv.puretube.data.repository.SponsorBlockDataSource
 import com.luxysiv.puretube.data.repository.YouTubeDataRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -39,7 +36,7 @@ import kotlinx.coroutines.launch
  *
  * Đây là nơi duy nhất quyết định "phát gì tiếp theo": nó sở hữu [PlaybackQueue]
  * (hàng đợi logic), [PlaybackQueueManager] (cửa sổ playlist ExoPlayer), listener
- * duy nhất của player, SponsorBlock, lịch sử, retry và sleep timer. Vì scope
+ * duy nhất của player, lịch sử, retry và sleep timer. Vì scope
  * không gắn với ViewModel, mọi logic vẫn chạy khi UI đã bị huỷ.
  */
 class PlaybackCoordinator(
@@ -69,17 +66,6 @@ class PlaybackCoordinator(
         settings.value.resumePlayback
     }
 
-    private val sponsor = SponsorBlockController(
-        engine = engine,
-        scope = scope,
-        settingsProvider = { settings.value },
-        onPositionSeek = { positionMs ->
-            lastKnownPositionMs = positionMs
-            _position.update { it.copy(currentSeconds = positionMs / 1000f) }
-        },
-        onMessage = { message -> _messages.tryEmit(message) }
-    )
-
     private val _playback = MutableStateFlow(PlaybackUiState())
     val playback: StateFlow<PlaybackUiState> = _playback.asStateFlow()
 
@@ -105,7 +91,6 @@ class PlaybackCoordinator(
     val messages: SharedFlow<String> = _messages.asSharedFlow()
 
     val queueState: StateFlow<QueueUiState> = queue.state
-    val sponsorState: StateFlow<SponsorUiState> = sponsor.state
 
     val player: Player get() = engine.player
 
@@ -133,7 +118,6 @@ class PlaybackCoordinator(
             _playback.update { it.copy(isPlaying = isPlaying) }
             if (isPlaying) {
                 PlaybackService.start(appContext)
-                sponsor.onIsPlayingChanged(true)
             } else {
                 flushHistory()
                 saveNowPlaying()
@@ -215,7 +199,6 @@ class PlaybackCoordinator(
         val loaded = settings.value
         _playback.value = PlaybackUiState(
             speed = loaded.playbackSpeed,
-            pitch = loaded.playbackPitch,
             skipSilence = loaded.skipSilence,
             captionsEnabled = loaded.captionsEnabled,
             captionLanguageTag = loaded.captionLanguageTag,
@@ -226,7 +209,6 @@ class PlaybackCoordinator(
         engine.player.repeatMode = Player.REPEAT_MODE_OFF
         engine.player.pauseAtEndOfMediaItems = !loaded.autoNext
         engine.setSpeed(loaded.playbackSpeed)
-        engine.setPitch(loaded.playbackPitch)
         engine.setSkipSilenceEnabled(loaded.skipSilence)
         engine.setCaptions(loaded.captionsEnabled, loaded.captionLanguageTag)
         _isMeteredNetwork.value = networkMonitor.isMeteredNetwork()
@@ -345,8 +327,6 @@ class PlaybackCoordinator(
             )
 
             val resumeMs = startPositionMs ?: (start.resumeSeconds * 1000L)
-            sponsor.reset(video)
-            sponsor.load(video)
             if (mixNeedsLoad) startMixLoad(video.id, requestGeneration)
 
             if (!networkMonitor.isNetworkAvailable()) {
@@ -395,7 +375,6 @@ class PlaybackCoordinator(
             }
 
             engine.setSpeed(settings.value.playbackSpeed)
-            engine.setPitch(settings.value.playbackPitch)
             engine.setSkipSilenceEnabled(settings.value.skipSilence)
             val candidateIndex = plan.candidateIndexFor(effectiveQualityHeight())
             applyEngineQuality(plan, candidateIndex)
@@ -569,7 +548,6 @@ class PlaybackCoordinator(
         PlaybackService.stop(appContext)
         queueManager.clear()
         queue.onClosed()
-        sponsor.reset(null)
         queueStore.clearNowPlaying()
 
         currentVideo = null
@@ -610,7 +588,6 @@ class PlaybackCoordinator(
             seconds.coerceAtLeast(0f)
         }
         val targetMs = (target * 1000f).toLong()
-        sponsor.onUserSeek(targetMs)
         engine.seekTo(targetMs)
         lastKnownPositionMs = targetMs
         _position.value = _position.value.copy(currentSeconds = target)
@@ -629,20 +606,14 @@ class PlaybackCoordinator(
         engine.setSpeed(speed)
     }
 
-    fun setPlaybackPitch(pitch: Float) {
-        updateSettings { it.copy(playbackPitch = pitch) }
-        engine.setPitch(pitch)
-    }
-
     fun toggleSkipSilence() {
         val updated = updateSettings { it.copy(skipSilence = !it.skipSilence) }
         engine.setSkipSilenceEnabled(updated.skipSilence)
     }
 
     fun resetPlaybackParameters() {
-        updateSettings { it.copy(playbackSpeed = 1.0f, playbackPitch = 1.0f) }
+        updateSettings { it.copy(playbackSpeed = 1.0f) }
         engine.setSpeed(1.0f)
-        engine.setPitch(1.0f)
     }
 
     fun setQuality(height: Int?) {
@@ -727,71 +698,6 @@ class PlaybackCoordinator(
         engine.setCaptions(true, updated.captionLanguageTag)
     }
 
-    fun toggleSponsorBlock() {
-        updateSettings { it.copy(skipSponsors = !it.skipSponsors) }
-        sponsor.onSettingsChanged()
-    }
-
-    fun setSponsorCategoryMode(category: SponsorCategory, mode: SponsorMode) {
-        updateSettings {
-            it.copy(sponsorCategoryModes = it.sponsorCategoryModes + (category.apiName to mode))
-        }
-        SponsorBlockDataSource.clearCache()
-        sponsor.onSettingsChanged()
-    }
-
-    fun setSponsorNotify(enabled: Boolean) {
-        updateSettings { it.copy(sponsorNotify = enabled) }
-    }
-
-    fun setSponsorShowSkipButton(enabled: Boolean) {
-        updateSettings { it.copy(sponsorShowSkipButton = enabled) }
-        sponsor.onSettingsChanged()
-    }
-
-    fun setSponsorGracefulRewind(enabled: Boolean) {
-        updateSettings { it.copy(sponsorGracefulRewind = enabled) }
-        sponsor.onSettingsChanged()
-    }
-
-    fun setSponsorApiUrl(url: String) {
-        val normalized = url.trim().ifBlank { SponsorBlockDataSource.DEFAULT_API_URL }
-        updateSettings { it.copy(sponsorApiUrl = normalized) }
-        SponsorBlockDataSource.clearCache()
-        sponsor.onSettingsChanged()
-    }
-
-    fun toggleCurrentChannelSponsorWhitelist() {
-        val video = currentVideo ?: return
-        val key = sponsorChannelKey(video)
-        if (key.isBlank()) return
-        val whitelist = if (key in settings.value.sponsorWhitelist) {
-            settings.value.sponsorWhitelist - key
-        } else {
-            settings.value.sponsorWhitelist + key
-        }
-        updateSettings { it.copy(sponsorWhitelist = whitelist) }
-        sponsor.onSettingsChanged()
-        _messages.tryEmit(
-            if (key in whitelist) {
-                "Đã miễn trừ kênh khỏi SponsorBlock"
-            } else {
-                "Đã áp dụng SponsorBlock cho kênh"
-            }
-        )
-    }
-
-    fun clearSponsorWhitelist() {
-        updateSettings { it.copy(sponsorWhitelist = emptySet()) }
-        sponsor.onSettingsChanged()
-    }
-
-    /** Bỏ qua đoạn Thủ công đang đi qua (nút "Bỏ qua" trên trình phát). */
-    fun skipCurrentSponsorSegment() = sponsor.skipCurrent()
-
-    /** Hoàn tác lần bỏ qua gần nhất (nút "Hoàn tác"). */
-    fun unskipCurrentSponsorSegment() = sponsor.unskip()
-
     fun setHideComments(enabled: Boolean) {
         updateSettings { it.copy(hideComments = enabled) }
     }
@@ -827,13 +733,10 @@ class PlaybackCoordinator(
         settingsStore.save(newSettings)
         publishSettings(newSettings)
         engine.setSpeed(newSettings.playbackSpeed)
-        engine.setPitch(newSettings.playbackPitch)
         engine.setSkipSilenceEnabled(newSettings.skipSilence)
         engine.setCaptions(newSettings.captionsEnabled, newSettings.captionLanguageTag)
         engine.player.pauseAtEndOfMediaItems = !newSettings.autoNext ||
             queue.state.value.repeatMode == RepeatMode.ONE
-        SponsorBlockDataSource.clearCache()
-        sponsor.onSettingsChanged()
         applyNetworkQuality()
     }
 
@@ -957,8 +860,6 @@ class PlaybackCoordinator(
         }
         _position.value = PlaybackPosition()
 
-        sponsor.reset(video)
-        sponsor.load(video)
         startTicker()
         queueManager.updateWindow()
 
@@ -1128,8 +1029,6 @@ class PlaybackCoordinator(
                     _playback.update { it.copy(durationMs = durationMs) }
                 }
 
-                sponsor.onPosition(positionMs, engine.player.isPlaying)
-
                 val now = System.currentTimeMillis()
                 if (positionMs > 5_000L && now - lastHistorySaveAt > HISTORY_SAVE_INTERVAL_MS) {
                     lastHistorySaveAt = now
@@ -1193,7 +1092,6 @@ class PlaybackCoordinator(
         _playback.update {
             it.copy(
                 speed = settings.playbackSpeed,
-                pitch = settings.playbackPitch,
                 skipSilence = settings.skipSilence,
                 isAutoNextEnabled = settings.autoNext,
                 isResumeEnabled = settings.resumePlayback,
@@ -1279,9 +1177,6 @@ class PlaybackCoordinator(
             mime?.let { append(" • ").append(it) }
         }
     }
-
-    private fun sponsorChannelKey(video: VideoItem): String =
-        video.channelId.ifBlank { video.channelTitle }
 
     /**
      * Nhãn chất lượng hiển thị trên UI.

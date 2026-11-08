@@ -2,7 +2,6 @@ package com.luxysiv.puretube.player
 
 import com.luxysiv.puretube.data.model.MixPlaylist
 import com.luxysiv.puretube.data.model.PlaybackPlan
-import com.luxysiv.puretube.data.model.SponsorSegment
 import com.luxysiv.puretube.data.model.VideoDetails
 import com.luxysiv.puretube.data.model.VideoItem
 
@@ -22,7 +21,6 @@ data class PlaybackUiState(
     val availableQualities: List<Int> = emptyList(),
     val selectedQuality: String = "Tự động",
     val speed: Float = 1.0f,
-    val pitch: Float = 1.0f,
     val skipSilence: Boolean = false,
     val captionsEnabled: Boolean = false,
     val captionLanguageTag: String = "",
@@ -48,15 +46,6 @@ data class QueueUiState(
     val repeatMode: RepeatMode = RepeatMode.OFF,
     val hasNext: Boolean = false,
     val hasPrevious: Boolean = false
-)
-
-/** Trạng thái SponsorBlock tách khỏi cấu hình (cấu hình nằm trong AppSettings). */
-data class SponsorUiState(
-    val segments: List<SponsorSegment> = emptyList(),
-    val manualSegment: SponsorSegment? = null,
-    val lastSkipped: SponsorSegment? = null,
-    val canUnskip: Boolean = false,
-    val isCurrentChannelWhitelisted: Boolean = false
 )
 
 /** Cờ thư viện của video đang phát (nguồn: Room). */
