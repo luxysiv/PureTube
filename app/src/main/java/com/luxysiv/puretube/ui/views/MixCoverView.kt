@@ -27,10 +27,10 @@ class MixCoverView @JvmOverloads constructor(
 
     init {
         LayoutInflater.from(context).inflate(R.layout.view_mix_cover, this, true)
-        tiles += findViewById(R.id.mix_tile_0)
-        tiles += findViewById(R.id.mix_tile_1)
-        tiles += findViewById(R.id.mix_tile_2)
-        tiles += findViewById(R.id.mix_tile_3)
+        tiles += findViewById<ImageView>(R.id.mix_tile_0)
+        tiles += findViewById<ImageView>(R.id.mix_tile_1)
+        tiles += findViewById<ImageView>(R.id.mix_tile_2)
+        tiles += findViewById<ImageView>(R.id.mix_tile_3)
     }
 
     fun bind(videos: List<VideoItem>) {

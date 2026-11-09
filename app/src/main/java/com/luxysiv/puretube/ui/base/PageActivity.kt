@@ -68,7 +68,7 @@ abstract class PageActivity : AppCompatActivity() {
 
     private lateinit var pageRoot: View
     private lateinit var pageMain: View
-    private lateinit var contentContainer: View
+    private lateinit var contentContainer: android.view.ViewGroup
     private lateinit var sideNav: View
     private lateinit var rail: View
     private lateinit var drawer: View
