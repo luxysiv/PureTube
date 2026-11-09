@@ -89,6 +89,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -220,17 +221,36 @@ fun PureVideoPlayerView(
     val playerViewRef = remember { arrayOfNulls<PlayerView>(1) }
     val lifecycleOwner = LocalLifecycleOwner.current
 
+    // Tăng mỗi khi app quay lại sau khi màn hình tắt. Đổi key sẽ tạo lại
+    // AndroidView với TextureView hoàn toàn mới, vì texture cũ có thể đã bị
+    // huỷ và không còn nhận frame (âm thanh vẫn phát, hình đứng yên).
+    var surfaceEpoch by remember { mutableStateOf(0) }
+
     // ExoPlayer chỉ nhớ một TextureView cho mỗi player. Sau khi tắt/mở màn
     // hình (hoặc quay lại từ mini player), texture của trang xem có thể không
-    // tự được gắn lại: âm thanh vẫn phát nhưng khung hình đứng yên ở frame
-    // cuối. Gắn lại texture mỗi lần Activity resume, giống mini player.
+    // tự được gắn lại. Gắn lại texture mỗi lần Activity resume, giống mini
+    // player; nếu Activity vừa đi qua trạng thái stop thì tạo lại surface.
     DisposableEffect(lifecycleOwner, player) {
+        var wasStopped = false
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                val view = playerViewRef[0] ?: return@LifecycleEventObserver
-                val textureView = view.videoSurfaceView as? TextureView
-                    ?: return@LifecycleEventObserver
-                player.setVideoTextureView(textureView)
+            when (event) {
+                Lifecycle.Event.ON_STOP -> wasStopped = true
+
+                Lifecycle.Event.ON_START -> {
+                    if (wasStopped) {
+                        wasStopped = false
+                        surfaceEpoch++
+                    }
+                }
+
+                Lifecycle.Event.ON_RESUME -> {
+                    val view = playerViewRef[0] ?: return@LifecycleEventObserver
+                    val textureView = view.videoSurfaceView as? TextureView
+                        ?: return@LifecycleEventObserver
+                    player.setVideoTextureView(textureView)
+                }
+
+                else -> Unit
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -451,47 +471,49 @@ fun PureVideoPlayerView(
         // ------------------------------------------------------------------
         // Surface: gắn player dùng chung. Không release ở đây.
         // ------------------------------------------------------------------
-        AndroidView(
-            factory = { ctx ->
-                // TextureView (khai báo trong view_player.xml) thay cho
-                // SurfaceView mặc định: SurfaceView có thể mất surface khi tắt
-                // màn hình và không gắn lại sau khi mở khoá, khiến video đen dù
-                // âm thanh vẫn phát.
-                val view = LayoutInflater.from(ctx)
-                    .inflate(R.layout.view_player, null) as PlayerView
-                view.apply {
-                    useController = false
-                    resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-                    setBackgroundColor(android.graphics.Color.BLACK)
-                    playerViewRef[0] = this
-                    this.player = player
-                    subtitleView?.apply {
-                        setApplyEmbeddedStyles(false)
-                        setApplyEmbeddedFontSizes(false)
+        key(surfaceEpoch) {
+            AndroidView(
+                factory = { ctx ->
+                    // TextureView (khai báo trong view_player.xml) thay cho
+                    // SurfaceView mặc định: SurfaceView có thể mất surface khi tắt
+                    // màn hình và không gắn lại sau khi mở khoá, khiến video đen dù
+                    // âm thanh vẫn phát.
+                    val view = LayoutInflater.from(ctx)
+                        .inflate(R.layout.view_player, null) as PlayerView
+                    view.apply {
+                        useController = false
+                        resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                        setBackgroundColor(android.graphics.Color.BLACK)
+                        playerViewRef[0] = this
+                        this.player = player
+                        subtitleView?.apply {
+                            setApplyEmbeddedStyles(false)
+                            setApplyEmbeddedFontSizes(false)
+                            setStyle(captionStyle)
+                            setFixedTextSize(TypedValue.COMPLEX_UNIT_SP, captionTextSizeSp)
+                            setBottomPaddingFraction(captionBottomPadding)
+                            // Chừa lề hai bên để câu phụ đề dài không dính sát mép.
+                            val side = (16 * resources.displayMetrics.density).toInt()
+                            setPadding(side, 0, side, 0)
+                        }
+                    }
+                },
+                update = { playerView ->
+                    playerViewRef[0] = playerView
+                    if (playerView.player !== player) playerView.player = player
+                    playerView.subtitleView?.apply {
                         setStyle(captionStyle)
                         setFixedTextSize(TypedValue.COMPLEX_UNIT_SP, captionTextSizeSp)
                         setBottomPaddingFraction(captionBottomPadding)
-                        // Chừa lề hai bên để câu phụ đề dài không dính sát mép.
-                        val side = (16 * resources.displayMetrics.density).toInt()
-                        setPadding(side, 0, side, 0)
                     }
-                }
-            },
-            update = { playerView ->
-                playerViewRef[0] = playerView
-                if (playerView.player !== player) playerView.player = player
-                playerView.subtitleView?.apply {
-                    setStyle(captionStyle)
-                    setFixedTextSize(TypedValue.COMPLEX_UNIT_SP, captionTextSizeSp)
-                    setBottomPaddingFraction(captionBottomPadding)
-                }
-            },
-            onRelease = { playerView ->
-                if (playerViewRef[0] === playerView) playerViewRef[0] = null
-                playerView.player = null
-            },
-            modifier = Modifier.fillMaxSize()
-        )
+                },
+                onRelease = { playerView ->
+                    if (playerViewRef[0] === playerView) playerViewRef[0] = null
+                    playerView.player = null
+                },
+                modifier = Modifier.fillMaxSize()
+            )
+        }
 
         // Phản hồi khi double-tap: ‹‹‹ 10 giây / ››› 10 giây / play-pause.
         AnimatedVisibility(
