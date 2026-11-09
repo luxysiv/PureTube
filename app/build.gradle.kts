@@ -110,6 +110,8 @@ dependencies {
   implementation(libs.material)
   implementation(libs.androidx.constraintlayout)
   implementation(libs.androidx.recyclerview)
+  implementation(libs.androidx.swiperefreshlayout)
+  implementation(libs.coil.view)
   implementation(libs.androidx.lifecycle.runtime.ktx)
   implementation(libs.androidx.activity.compose)
   implementation(libs.androidx.compose.material.icons.core)

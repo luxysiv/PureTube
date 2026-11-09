@@ -1,0 +1,399 @@
+package com.luxysiv.puretube.ui.views
+
+import android.graphics.Typeface
+import android.view.Gravity
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.core.content.ContextCompat
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.button.MaterialButton
+import com.luxysiv.puretube.R
+import com.luxysiv.puretube.data.model.HomeMix
+import com.luxysiv.puretube.data.model.VideoItem
+
+/** Một dòng trong lưới Trang chủ. Dữ liệu thuần để so sánh/rebuild dễ dàng. */
+sealed interface HomeRow {
+    data class Video(val video: VideoItem) : HomeRow
+    data object Skeleton : HomeRow
+    data object Offline : HomeRow
+    data class Header(val title: String) : HomeRow
+    data class Continue(val videos: List<VideoItem>) : HomeRow
+    data class Mixes(val mixes: List<HomeMix>) : HomeRow
+    data class Empty(val kind: EmptyKind) : HomeRow
+}
+
+/** Các trạng thái rỗng khác nhau của Trang chủ. */
+enum class EmptyKind {
+    NO_HISTORY,
+    NO_SUGGESTIONS,
+    OFFLINE_SUGGESTIONS,
+    EMPTY_FEED,
+    EMPTY_FEED_OFFLINE
+}
+
+/**
+ * Adapter lưới Trang chủ cho cả hai tab.
+ *
+ * Video và skeleton chiếm một cột; banner offline, tiêu đề mục, kệ ngang và
+ * trạng thái rỗng chiếm toàn bộ số cột (xem [isFullSpan]).
+ */
+class HomeAdapter(
+    private val cardWidthPx: Int,
+    private val mixCardWidthPx: Int
+) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+
+    private var rows: List<HomeRow> = emptyList()
+    private var favoriteIds: Set<String> = emptySet()
+    private var watchLaterIds: Set<String> = emptySet()
+    private var watchProgress: Map<String, Float> = emptyMap()
+    private var actions: VideoCardActions? = null
+
+    private var onRetry: () -> Unit = {}
+    private var onExploreTrending: () -> Unit = {}
+    private var onMixClick: (HomeMix) -> Unit = {}
+
+    fun submit(
+        rows: List<HomeRow>,
+        favoriteIds: Set<String>,
+        watchLaterIds: Set<String>,
+        watchProgress: Map<String, Float>,
+        actions: VideoCardActions,
+        onRetry: () -> Unit,
+        onExploreTrending: () -> Unit,
+        onMixClick: (HomeMix) -> Unit
+    ) {
+        this.rows = rows
+        this.favoriteIds = favoriteIds
+        this.watchLaterIds = watchLaterIds
+        this.watchProgress = watchProgress
+        this.actions = actions
+        this.onRetry = onRetry
+        this.onExploreTrending = onExploreTrending
+        this.onMixClick = onMixClick
+        notifyDataSetChanged()
+    }
+
+    /** true nếu dòng tại [position] phải chiếm toàn bộ số cột của lưới. */
+    fun isFullSpan(position: Int): Boolean {
+        return when (rows.getOrNull(position)) {
+            is HomeRow.Video, HomeRow.Skeleton, null -> false
+            else -> true
+        }
+    }
+
+    override fun getItemCount(): Int = rows.size
+
+    override fun getItemViewType(position: Int): Int = when (rows[position]) {
+        is HomeRow.Video -> TYPE_VIDEO
+        HomeRow.Skeleton -> TYPE_SKELETON
+        HomeRow.Offline -> TYPE_OFFLINE
+        is HomeRow.Header -> TYPE_HEADER
+        is HomeRow.Continue -> TYPE_CONTINUE
+        is HomeRow.Mixes -> TYPE_MIXES
+        is HomeRow.Empty -> TYPE_EMPTY
+    }
+
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
+        val inflater = LayoutInflater.from(parent.context)
+        return when (viewType) {
+            TYPE_VIDEO -> {
+                val card = VideoCardView(parent.context)
+                card.layoutParams = RecyclerView.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+                VideoHolder(card)
+            }
+
+            TYPE_SKELETON -> SkeletonHolder(
+                inflater.inflate(R.layout.view_home_skeleton, parent, false)
+            )
+
+            TYPE_OFFLINE -> OfflineHolder(
+                inflater.inflate(R.layout.view_home_offline, parent, false)
+            )
+
+            TYPE_HEADER -> HeaderHolder(parent.context)
+
+            TYPE_CONTINUE -> ContinueHolder(ContinueWatchingShelfView(parent.context))
+
+            TYPE_MIXES -> MixesHolder(HomeMixShelfView(parent.context))
+
+            else -> EmptyHolder(
+                inflater.inflate(R.layout.view_home_empty, parent, false)
+            )
+        }
+    }
+
+    override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
+        when (val row = rows[position]) {
+            is HomeRow.Video -> {
+                val currentActions = actions ?: return
+                val video = row.video
+                (holder as VideoHolder).card.bind(
+                    video = video,
+                    isFavorite = favoriteIds.contains(video.id),
+                    isWatchLater = watchLaterIds.contains(video.id),
+                    progressFraction = watchProgress[video.id] ?: 0f,
+                    actions = currentActions
+                )
+            }
+
+            HomeRow.Skeleton -> Unit
+
+            HomeRow.Offline -> {
+                val current = onRetry
+                (holder as OfflineHolder).retry.setOnClickListener { current() }
+            }
+
+            is HomeRow.Header -> {
+                (holder as HeaderHolder).title.text = row.title
+            }
+
+            is HomeRow.Continue -> {
+                val currentActions = actions ?: return
+                (holder as ContinueHolder).shelf.bind(
+                    videos = row.videos,
+                    cardWidth = cardWidthPx,
+                    actions = currentActions,
+                    favoriteIds = favoriteIds,
+                    watchLaterIds = watchLaterIds,
+                    watchProgress = watchProgress
+                )
+            }
+
+            is HomeRow.Mixes -> {
+                val currentMixClick = onMixClick
+                (holder as MixesHolder).shelf.bind(
+                    mixes = row.mixes,
+                    cardWidth = mixCardWidthPx,
+                    onClick = currentMixClick
+                )
+            }
+
+            is HomeRow.Empty -> {
+                val currentRetry = onRetry
+                val currentExplore = onExploreTrending
+                (holder as EmptyHolder).bind(row.kind) {
+                    if (row.kind == EmptyKind.NO_HISTORY) currentExplore() else currentRetry()
+                }
+            }
+        }
+    }
+
+    private class VideoHolder(val card: VideoCardView) : RecyclerView.ViewHolder(card)
+
+    private class SkeletonHolder(view: View) : RecyclerView.ViewHolder(view)
+
+    private class OfflineHolder(view: View) : RecyclerView.ViewHolder(view) {
+        val retry: View = view.findViewById(R.id.home_offline_retry)
+    }
+
+    private class HeaderHolder(context: android.content.Context) :
+        RecyclerView.ViewHolder(TextView(context)) {
+        val title: TextView = itemView as TextView
+
+        init {
+            title.setTextColor(ContextCompat.getColor(context, R.color.pure_on_surface))
+            title.setTextSize(22f)
+            title.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            val padding = (8 * context.resources.displayMetrics.density).toInt()
+            title.setPadding(0, padding, 0, padding)
+            title.layoutParams = RecyclerView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        }
+    }
+
+    private class ContinueHolder(val shelf: ContinueWatchingShelfView) :
+        RecyclerView.ViewHolder(shelf)
+
+    private class MixesHolder(val shelf: HomeMixShelfView) : RecyclerView.ViewHolder(shelf)
+
+    private class EmptyHolder(view: View) : RecyclerView.ViewHolder(view) {
+        private val icon: ImageView = view.findViewById(R.id.home_empty_icon)
+        private val title: TextView = view.findViewById(R.id.home_empty_title)
+        private val message: TextView = view.findViewById(R.id.home_empty_message)
+        private val action: MaterialButton = view.findViewById(R.id.home_empty_action)
+
+        fun bind(kind: EmptyKind, onAction: () -> Unit) {
+            val context = itemView.context
+            val data = when (kind) {
+                EmptyKind.NO_HISTORY -> Triple(
+                    R.drawable.ic_history,
+                    context.getString(R.string.home_no_history_title),
+                    context.getString(R.string.home_no_history_message)
+                )
+
+                EmptyKind.NO_SUGGESTIONS -> Triple(
+                    R.drawable.ic_explore,
+                    context.getString(R.string.home_no_suggestions_title),
+                    context.getString(R.string.home_no_suggestions_message)
+                )
+
+                EmptyKind.OFFLINE_SUGGESTIONS -> Triple(
+                    R.drawable.ic_cloud_off,
+                    context.getString(R.string.home_no_suggestions_offline_title),
+                    context.getString(R.string.home_no_suggestions_offline_message)
+                )
+
+                EmptyKind.EMPTY_FEED -> Triple(
+                    R.drawable.ic_cloud_off,
+                    context.getString(R.string.home_empty_feed_title),
+                    context.getString(R.string.home_empty_feed_message)
+                )
+
+                EmptyKind.EMPTY_FEED_OFFLINE -> Triple(
+                    R.drawable.ic_cloud_off,
+                    context.getString(R.string.home_empty_feed_offline_title),
+                    context.getString(R.string.home_empty_feed_offline_message)
+                )
+            }
+            icon.setImageResource(data.first)
+            title.text = data.second
+            message.text = data.third
+            action.text = context.getString(
+                if (kind == EmptyKind.NO_HISTORY) R.string.home_explore_trending
+                else R.string.home_retry
+            )
+            action.setOnClickListener { onAction() }
+        }
+    }
+
+    private companion object {
+        const val TYPE_VIDEO = 0
+        const val TYPE_SKELETON = 1
+        const val TYPE_OFFLINE = 2
+        const val TYPE_HEADER = 3
+        const val TYPE_CONTINUE = 4
+        const val TYPE_MIXES = 5
+        const val TYPE_EMPTY = 6
+    }
+}
+
+/** Kệ ngang "Xem tiếp" dùng lại [VideoCardView]. */
+class ContinueWatchingShelfView(context: android.content.Context) :
+    android.widget.FrameLayout(context) {
+
+    private val recycler = RecyclerView(context).apply {
+        layoutManager = LinearLayoutManager(context, RecyclerView.HORIZONTAL, false)
+        clipToPadding = false
+        overScrollMode = View.OVER_SCROLL_NEVER
+        layoutParams = LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+        addItemDecoration(SpacingItemDecoration(context.dp(12f)))
+    }
+
+    init {
+        addView(recycler)
+    }
+
+    fun bind(
+        videos: List<VideoItem>,
+        cardWidth: Int,
+        actions: VideoCardActions,
+        favoriteIds: Set<String>,
+        watchLaterIds: Set<String>,
+        watchProgress: Map<String, Float>
+    ) {
+        recycler.adapter = VideoShelfAdapter(
+            videos,
+            cardWidth,
+            actions,
+            favoriteIds,
+            watchLaterIds,
+            watchProgress
+        )
+    }
+}
+
+/** Kệ ngang "Danh sách kết hợp" dùng lại [HomeMixCardView]. */
+class HomeMixShelfView(context: android.content.Context) :
+    android.widget.FrameLayout(context) {
+
+    private val recycler = RecyclerView(context).apply {
+        layoutManager = LinearLayoutManager(context, RecyclerView.HORIZONTAL, false)
+        clipToPadding = false
+        overScrollMode = View.OVER_SCROLL_NEVER
+        layoutParams = LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+        addItemDecoration(SpacingItemDecoration(context.dp(12f)))
+    }
+
+    init {
+        addView(recycler)
+    }
+
+    fun bind(mixes: List<HomeMix>, cardWidth: Int, onClick: (HomeMix) -> Unit) {
+        recycler.adapter = MixShelfAdapter(mixes, cardWidth, onClick)
+    }
+}
+
+private class VideoShelfAdapter(
+    private val videos: List<VideoItem>,
+    private val cardWidth: Int,
+    private val actions: VideoCardActions,
+    private val favoriteIds: Set<String>,
+    private val watchLaterIds: Set<String>,
+    private val watchProgress: Map<String, Float>
+) : RecyclerView.Adapter<VideoShelfAdapter.Holder>() {
+
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
+        val card = VideoCardView(parent.context)
+        card.layoutParams = RecyclerView.LayoutParams(
+            cardWidth,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+        return Holder(card)
+    }
+
+    override fun getItemCount(): Int = videos.size
+
+    override fun onBindViewHolder(holder: Holder, position: Int) {
+        val video = videos[position]
+        holder.card.bind(
+            video = video,
+            isFavorite = favoriteIds.contains(video.id),
+            isWatchLater = watchLaterIds.contains(video.id),
+            progressFraction = watchProgress[video.id] ?: 0f,
+            actions = actions
+        )
+    }
+
+    class Holder(val card: VideoCardView) : RecyclerView.ViewHolder(card)
+}
+
+private class MixShelfAdapter(
+    private val mixes: List<HomeMix>,
+    private val cardWidth: Int,
+    private val onClick: (HomeMix) -> Unit
+) : RecyclerView.Adapter<MixShelfAdapter.Holder>() {
+
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
+        val card = HomeMixCardView(parent.context)
+        card.layoutParams = RecyclerView.LayoutParams(
+            cardWidth,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+        return Holder(card)
+    }
+
+    override fun getItemCount(): Int = mixes.size
+
+    override fun onBindViewHolder(holder: Holder, position: Int) {
+        val mix = mixes[position]
+        holder.card.bind(mix) { onClick(mix) }
+    }
+
+    class Holder(val card: HomeMixCardView) : RecyclerView.ViewHolder(card)
+}

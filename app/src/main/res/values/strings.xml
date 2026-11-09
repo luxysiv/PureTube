@@ -16,4 +16,42 @@
     <string name="mini_player_pause">Tạm dừng</string>
     <string name="mini_player_next">Video tiếp theo</string>
     <string name="mini_player_close">Đóng</string>
+
+    <!-- Trang chủ -->
+    <string name="home_region">VN</string>
+    <string name="home_cast">Truyền phát</string>
+    <string name="home_notifications">Thông báo</string>
+    <string name="home_search">Tìm kiếm</string>
+    <string name="home_avatar_letter">P</string>
+    <string name="home_tab_trending">Thịnh hành</string>
+    <string name="home_tab_for_you">Dành cho bạn</string>
+    <string name="home_offline">Bạn đang ngoại tuyến</string>
+    <string name="home_retry">Thử lại</string>
+    <string name="home_continue_watching">Xem tiếp</string>
+    <string name="home_mixes">Danh sách kết hợp</string>
+    <string name="home_suggestions">Đề xuất cho bạn</string>
+    <string name="home_mix_subtitle">YouTube tạo danh sách phát này cho riêng bạn</string>
+    <string name="home_no_history_title">Chưa có lịch sử xem</string>
+    <string name="home_no_history_message">Xem vài video để PureTube gợi ý nội dung dành riêng cho bạn.</string>
+    <string name="home_explore_trending">Khám phá thịnh hành</string>
+    <string name="home_no_suggestions_title">Chưa có đề xuất</string>
+    <string name="home_no_suggestions_message">Kéo xuống để làm mới hoặc xem thêm video để PureTube hiểu bạn hơn.</string>
+    <string name="home_no_suggestions_offline_title">Không thể tải đề xuất</string>
+    <string name="home_no_suggestions_offline_message">Kiểm tra kết nối mạng rồi thử lại.</string>
+    <string name="home_empty_feed_title">Chưa có video</string>
+    <string name="home_empty_feed_message">YouTube chưa trả về video cho danh mục này. Kéo xuống để làm mới.</string>
+    <string name="home_empty_feed_offline_title">Không thể tải video</string>
+    <string name="home_empty_feed_offline_message">Kiểm tra kết nối mạng rồi thử lại.</string>
+
+    <!-- Thẻ video -->
+    <string name="video_options">Tùy chọn</string>
+    <string name="video_save_favorite">Lưu vào Yêu thích</string>
+    <string name="video_remove_favorite">Xóa khỏi Yêu thích</string>
+    <string name="video_save_watch_later">Lưu vào Xem sau</string>
+    <string name="video_remove_watch_later">Xóa khỏi Xem sau</string>
+    <string name="video_play_next">Phát tiếp theo</string>
+    <string name="video_add_queue">Thêm vào hàng đợi</string>
+    <string name="video_share">Chia sẻ</string>
+    <string name="video_share_chooser">Chia sẻ video</string>
+    <string name="video_remove_history">Xóa khỏi lịch sử</string>
 </resources>

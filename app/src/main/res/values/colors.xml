@@ -7,7 +7,10 @@
     <color name="pure_background">#FFFFFFFF</color>
     <color name="pure_surface">#FFFFFFFF</color>
     <color name="pure_surface_variant">#FFF2F2F2</color>
+    <color name="pure_surface_container">#FFF2F2F2</color>
     <color name="pure_surface_container_high">#FFE5E5E5</color>
+    <color name="pure_surface_container_highest">#FFD9D9D9</color>
+    <color name="pure_tertiary">#FF065FD4</color>
 
     <color name="pure_on_background">#FF0F0F0F</color>
     <color name="pure_on_surface">#FF0F0F0F</color>

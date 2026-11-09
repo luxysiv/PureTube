@@ -55,7 +55,16 @@ abstract class PageActivity : AppCompatActivity() {
     protected abstract val currentTab: AppTab
 
     /** Trả về nội dung Compose của trang; được giữ ổn định qua recomposition. */
-    protected abstract fun pageContent(): @Composable () -> Unit
+    protected open fun pageContent(): @Composable () -> Unit = {}
+
+    /**
+     * Trả về nội dung native của trang (View/XML).
+     *
+     * Khi khác null, [PageActivity] thêm View này vào khung trang và bỏ qua
+     * [pageContent]. Nhờ vậy từng màn hình có thể được chuyển sang XML mà không
+     * ảnh hưởng các màn còn lại.
+     */
+    protected open fun createPageView(): View? = null
 
     private lateinit var pageRoot: View
     private lateinit var pageMain: View
@@ -82,7 +91,7 @@ abstract class PageActivity : AppCompatActivity() {
         bindNavigation()
         applyResponsiveLayout()
         applyWindowInsets()
-        setUpComposeContent()
+        setUpPageContent()
         setUpMiniPlayer()
         collectUiState()
 
@@ -101,7 +110,17 @@ abstract class PageActivity : AppCompatActivity() {
         miniPlayer = findViewById(R.id.page_mini_player)
     }
 
-    private fun setUpComposeContent() {
+    private fun setUpPageContent() {
+        val nativeView = createPageView()
+        if (nativeView != null) {
+            contentContainer.addView(
+                nativeView,
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT
+            )
+            return
+        }
+
         val composeView = findViewById<ComposeView>(R.id.page_compose)
         composeView.setViewCompositionStrategy(
             ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed
