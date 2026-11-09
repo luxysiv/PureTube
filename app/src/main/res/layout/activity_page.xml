@@ -32,9 +32,15 @@
             android:visibility="gone" />
     </FrameLayout>
 
+    <!--
+        Dùng match_parent + weight (không dùng 0dp) để LinearLayout không đo
+        lượt đầu với kích thước UNSPECIFIED. ComposeView nằm bên trong sẽ nhận
+        max width/height vô hạn nếu dùng 0dp, làm các thành phần cuộn ngang/dọc
+        của Compose ném IllegalStateException ngay khi mở trang.
+    -->
     <LinearLayout
         android:id="@+id/page_main"
-        android:layout_width="0dp"
+        android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:layout_weight="1"
         android:orientation="vertical">
@@ -43,7 +49,7 @@
         <FrameLayout
             android:id="@+id/page_content_container"
             android:layout_width="match_parent"
-            android:layout_height="0dp"
+            android:layout_height="match_parent"
             android:layout_weight="1">
 
             <androidx.compose.ui.platform.ComposeView
