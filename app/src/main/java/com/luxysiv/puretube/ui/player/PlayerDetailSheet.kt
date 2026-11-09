@@ -75,10 +75,12 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -340,7 +342,14 @@ fun PlayerDetailSheet(
 
     val hasMix = mixPlaylist != null && mixQueue.isNotEmpty()
 
-    val playerContent: @Composable () -> Unit = {
+    // Trình phát phải giữ nguyên một composition khi bố cục đổi (thường ↔
+    // toàn màn hình, điện thoại ↔ tablet). Nếu đặt AndroidView trực tiếp
+    // trong từng nhánh layout, Compose sẽ huỷ PlayerView cũ rồi tạo
+    // PlayerView/TextureView mới; ExoPlayer đang phát có thể nhả surface mới
+    // theo view cũ, khiến hình đứng ở khung cuối (trông như thumbnail) dù
+    // âm thanh vẫn chạy. movableContentOf giữ nguyên AndroidView và chỉ
+    // chuyển nó sang vị trí mới.
+    val currentPlayerContent: @Composable () -> Unit = {
         PureVideoPlayerView(
             player = player,
             playerState = playerState,
@@ -403,6 +412,11 @@ fun PlayerDetailSheet(
                 }
             }
         )
+    }
+
+    val latestPlayerContent = rememberUpdatedState(currentPlayerContent)
+    val playerContent: @Composable () -> Unit = remember {
+        movableContentOf { latestPlayerContent.value() }
     }
 
     val infoSection: @Composable () -> Unit = {
