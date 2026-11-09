@@ -54,4 +54,52 @@
     <string name="video_share">Chia sẻ</string>
     <string name="video_share_chooser">Chia sẻ video</string>
     <string name="video_remove_history">Xóa khỏi lịch sử</string>
+
+    <!-- Tìm kiếm -->
+    <string name="search_hint">Tìm kiếm</string>
+    <string name="search_back">Quay lại</string>
+    <string name="search_clear">Xóa</string>
+    <string name="search_voice">Tìm bằng giọng nói</string>
+    <string name="search_voice_prompt">Nói nội dung bạn muốn tìm</string>
+    <string name="search_recent">Tìm kiếm gần đây</string>
+    <string name="search_clear_all">Xoá tất cả</string>
+    <string name="search_remove_history">Xoá khỏi lịch sử</string>
+    <string name="search_popular">Gợi ý cho bạn</string>
+    <string name="search_sort_relevance">Liên quan</string>
+    <string name="search_sort_newest">Mới nhất</string>
+    <string name="search_sort_views">Lượt xem</string>
+    <string name="search_no_results">Không tìm thấy kết quả cho \"%1$s\"</string>
+    <string name="search_no_results_hint">Hãy thử từ khóa khác hoặc kiểm tra chính tả.</string>
+    <string name="search_error_title">Không thể tìm kiếm</string>
+    <string name="search_error_message">Kiểm tra kết nối mạng rồi thử lại.</string>
+    <string name="search_retry">Thử lại</string>
+    <string name="search_query_fallback">Tìm \"%1$s\"</string>
+
+    <!-- Trang Bạn -->
+    <string name="library_title">Bạn</string>
+    <string name="library_clear_history">Xóa lịch sử</string>
+    <string name="library_profile_name">PureTube</string>
+    <string name="library_profile_subtitle">\@puretube • Kênh của bạn</string>
+    <string name="library_view_channel">Xem kênh</string>
+    <string name="library_tab_history">Lịch sử</string>
+    <string name="library_tab_favorites">Video đã thích</string>
+    <string name="library_tab_watch_later">Xem sau</string>
+    <string name="library_empty_history_title">Chưa có lịch sử xem</string>
+    <string name="library_empty_history_message">Video bạn xem sẽ xuất hiện ở đây cùng tiến độ.</string>
+    <string name="library_empty_favorites_title">Chưa có video yêu thích</string>
+    <string name="library_empty_favorites_message">Bấm Thích khi xem video để lưu vào đây.</string>
+    <string name="library_empty_watch_later_title">Chưa có video xem sau</string>
+    <string name="library_empty_watch_later_message">Bấm Xem sau khi xem video để lưu lại.</string>
+    <string name="library_clear_all_history">Xóa toàn bộ lịch sử xem</string>
+    <string name="library_clear_dialog_title">Xóa toàn bộ lịch sử xem?</string>
+    <string name="library_clear_dialog_message">Lịch sử và tiến độ xem sẽ bị xóa. Video trong Yêu thích / Xem sau vẫn được giữ.</string>
+    <string name="library_clear_dialog_confirm">Xóa hết</string>
+    <string name="library_clear_dialog_dismiss">Hủy</string>
+
+    <!-- Đăng ký -->
+    <string name="subscriptions_title">Đăng ký</string>
+    <string name="subscriptions_all">Tất cả</string>
+    <string name="subscriptions_empty_title">Chưa có kênh đăng ký</string>
+    <string name="subscriptions_empty_message">PureTube dùng các video bạn đã lưu làm nguồn feed Đăng ký. Hãy lưu vài video để xem tại đây.</string>
+    <string name="subscriptions_explore">Khám phá video</string>
 </resources>
