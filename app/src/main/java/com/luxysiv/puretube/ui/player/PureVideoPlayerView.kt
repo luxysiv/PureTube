@@ -508,8 +508,14 @@ fun PureVideoPlayerView(
                     }
                 },
                 onRelease = { playerView ->
-                    if (playerViewRef[0] === playerView) playerViewRef[0] = null
-                    playerView.player = null
+                    // Chỉ nhả khi đây vẫn là view đang hoạt động. Khi đổi
+                    // surfaceEpoch, view mới có thể đã gắn player trước; nếu
+                    // view cũ gọi player = null sau đó thì ExoPlayer sẽ nhả
+                    // luôn texture mới và hình lại đứng yên.
+                    if (playerViewRef[0] === playerView) {
+                        playerViewRef[0] = null
+                        playerView.player = null
+                    }
                 },
                 modifier = Modifier.fillMaxSize()
             )
