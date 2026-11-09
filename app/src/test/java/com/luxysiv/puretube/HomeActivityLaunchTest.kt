@@ -11,8 +11,8 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /**
- * Test tạm thời: khởi động HomeActivity giống lúc người dùng mở app để CI in
- * ra stack trace nếu màn hình đầu tiên crash. Có thể xoá sau Phase 1.
+ * Kiểm thử hồi quy: mở trang chủ phải không crash, bảo vệ luồng khởi động của
+ * ứng dụng sau khi chuyển toàn bộ giao diện sang XML View.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])

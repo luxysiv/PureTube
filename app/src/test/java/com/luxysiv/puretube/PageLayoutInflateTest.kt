@@ -11,8 +11,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * Test tạm thời để CI in ra stack trace nếu layout khung trang mới không
- * inflate được trên thiết bị. Có thể xoá sau khi Phase 1 ổn định.
+ * Kiểm thử hồi quy: khung trang và mini player phải inflate được với theme ứng
+ * dụng, tránh lỗi khởi động do layout.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])

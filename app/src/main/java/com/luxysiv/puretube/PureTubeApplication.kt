@@ -2,22 +2,12 @@ package com.luxysiv.puretube
 
 import android.app.Activity
 import android.app.Application
-import android.content.ContentValues
-import android.os.Build
 import android.os.Bundle
-import android.os.Environment
 import android.os.Handler
 import android.os.Looper
-import android.provider.MediaStore
 import com.luxysiv.puretube.player.PlaybackControllerProvider
 import com.luxysiv.puretube.ui.home.HomeActivity
 import com.luxysiv.puretube.ui.player.PlayerActivity
-import java.io.File
-import java.io.PrintWriter
-import java.io.StringWriter
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 /**
  * Ứng dụng theo dõi vòng đời Activity để quyết định khi nào **toàn bộ app**
@@ -42,67 +32,7 @@ class PureTubeApplication : Application(), Application.ActivityLifecycleCallback
 
     override fun onCreate() {
         super.onCreate()
-        installCrashLogger()
         registerActivityLifecycleCallbacks(this)
-    }
-
-    /**
-     * Ghi stack trace của lần crash gần nhất ra Downloads để có thể đọc lại
-     * khi không có adb/logcat. Chỉ chạy khi app thực sự crash nên không ảnh
-     * hưởng lúc dùng bình thường.
-     */
-    private fun installCrashLogger() {
-        val previous = Thread.getDefaultUncaughtExceptionHandler()
-        Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
-            runCatching { writeCrashLog(throwable) }
-            previous?.uncaughtException(thread, throwable)
-        }
-    }
-
-    private fun writeCrashLog(throwable: Throwable) {
-        val stack = StringWriter().also { writer ->
-            PrintWriter(writer).use { throwable.printStackTrace(it) }
-        }
-        val text = buildString {
-            appendLine("PureTube crash log")
-            appendLine(
-                "Time: " + SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
-            )
-            appendLine(
-                "Device: ${Build.MANUFACTURER} ${Build.MODEL}, " +
-                    "Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})"
-            )
-            appendLine("Version: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
-            appendLine()
-            append(stack)
-        }
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val resolver = contentResolver
-            resolver.delete(
-                MediaStore.Downloads.EXTERNAL_CONTENT_URI,
-                "${MediaStore.MediaColumns.DISPLAY_NAME}=?",
-                arrayOf(CRASH_FILE_NAME)
-            )
-            val values = ContentValues().apply {
-                put(MediaStore.MediaColumns.DISPLAY_NAME, CRASH_FILE_NAME)
-                put(MediaStore.MediaColumns.MIME_TYPE, "text/plain")
-                put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
-                put(MediaStore.MediaColumns.IS_PENDING, 1)
-            }
-            val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                ?: return
-            resolver.openOutputStream(uri)?.use { it.write(text.toByteArray()) }
-            resolver.update(
-                uri,
-                ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) },
-                null,
-                null
-            )
-        } else {
-            val dir = getExternalFilesDir(null) ?: filesDir
-            File(dir, CRASH_FILE_NAME).writeText(text)
-        }
     }
 
     override fun onActivityStarted(activity: Activity) {
@@ -144,6 +74,5 @@ class PureTubeApplication : Application(), Application.ActivityLifecycleCallback
 
     private companion object {
         const val APP_BACKGROUND_DEBOUNCE_MS = 700L
-        const val CRASH_FILE_NAME = "PureTube-crash.txt"
     }
 }
