@@ -1,7 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 
-    <style name="Theme.MyApplication" parent="android:Theme.DeviceDefault.NoActionBar" />
+    <!--
+        Theme XML dùng chung cho giao diện View. Các màu được khai báo trong
+        values/colors.xml và values-night/colors.xml để khớp với bảng màu
+        Compose hiện tại, nhờ vậy phần XML và phần Compose còn lại trông như
+        một ứng dụng duy nhất trong giai đoạn chuyển đổi.
+    -->
+    <style name="Theme.MyApplication" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/pure_primary</item>
+        <item name="colorOnPrimary">@color/pure_on_primary</item>
+        <item name="colorSurface">@color/pure_surface</item>
+        <item name="colorOnSurface">@color/pure_on_surface</item>
+        <item name="colorSurfaceVariant">@color/pure_surface_variant</item>
+        <item name="colorOnSurfaceVariant">@color/pure_on_surface_variant</item>
+        <item name="colorOutlineVariant">@color/pure_outline_variant</item>
+        <item name="android:colorBackground">@color/pure_background</item>
+        <item name="android:windowBackground">@color/pure_background</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
 
     <!--
         Trang xem là một lớp nổi trên các trang khác: cửa sổ trong suốt để

@@ -70,6 +70,8 @@ android {
   buildFeatures {
     compose = true
     buildConfig = true
+    // Bật ViewBinding để các màn hình XML mới không phải dùng findViewById.
+    viewBinding = true
   }
   testOptions {
     unitTests {
@@ -92,6 +94,12 @@ if (System.getenv("CI") == "true") {
 
 dependencies {
   implementation(platform(libs.androidx.compose.bom))
+  // Hạ tầng XML View: AppCompat/Material cho theme, widget và Snackbar native.
+  implementation(libs.androidx.appcompat)
+  implementation(libs.material)
+  implementation(libs.androidx.constraintlayout)
+  implementation(libs.androidx.recyclerview)
+  implementation(libs.androidx.lifecycle.runtime.ktx)
   implementation(libs.androidx.activity.compose)
   implementation(libs.androidx.compose.material.icons.core)
   implementation(libs.androidx.compose.material.icons.extended)

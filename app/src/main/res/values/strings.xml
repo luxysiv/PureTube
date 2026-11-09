@@ -1,3 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">PureTube</string>
+
+    <!-- Thanh điều hướng -->
+    <string name="nav_home">Trang chủ</string>
+    <string name="nav_subscriptions">Đăng ký</string>
+    <string name="nav_library">Bạn</string>
+    <string name="nav_settings">Cài đặt</string>
+    <string name="brand_name">YouTube</string>
+    <string name="brand_footer">PureTube • giao diện YouTube</string>
+
+    <!-- Mini player -->
+    <string name="mini_player_expand">Mở trình phát</string>
+    <string name="mini_player_play">Phát</string>
+    <string name="mini_player_pause">Tạm dừng</string>
+    <string name="mini_player_next">Video tiếp theo</string>
+    <string name="mini_player_close">Đóng</string>
 </resources>
