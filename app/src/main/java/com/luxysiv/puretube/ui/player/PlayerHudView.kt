@@ -685,7 +685,7 @@ class PlayerHudView @JvmOverloads constructor(
     private fun updateTracks(tracks: Tracks) {
         captionTracks = tracks.toCaptionTracks()
         selectedCaptionLanguage = tracks.selectedCaptionLanguage().orEmpty()
-        activeVideoHeight = tracks.selectedVideoHeight()
+        activeVideoHeight = tracks.selectedVideoTrackHeight()
         captionsButton.visibility = if (captionTracks.isNotEmpty()) View.VISIBLE else View.GONE
         onTracksChanged?.invoke()
     }
@@ -740,7 +740,7 @@ class PlayerHudView @JvmOverloads constructor(
 }
 
 /** Một ngôn ngữ phụ đề lấy từ track text thật của Media3. */
-internal data class PlayerCaptionTrack(
+data class PlayerCaptionTrack(
     val languageTag: String,
     val label: String
 )
@@ -769,7 +769,7 @@ internal fun Tracks.selectedCaptionLanguage(): String? {
     return group.getTrackFormat(index).captionKey().takeIf { it.isNotBlank() }
 }
 
-internal fun Tracks.selectedVideoHeight(): Int? {
+internal fun Tracks.selectedVideoTrackHeight(): Int? {
     val group = groups.firstOrNull { it.type == C.TRACK_TYPE_VIDEO && it.isSelected }
         ?: return null
     val index = (0 until group.length).firstOrNull { group.isTrackSelected(it) }
