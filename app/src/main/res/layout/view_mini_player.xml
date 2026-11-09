@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
     Video sống trong mini player. Dùng TextureView thay vì SurfaceView để bo
-    góc và hiệu ứng thu nhỏ hoạt động đúng trong Compose.
+    góc và hiệu ứng thu nhỏ hoạt động đúng.
 -->
 <androidx.media3.ui.PlayerView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"

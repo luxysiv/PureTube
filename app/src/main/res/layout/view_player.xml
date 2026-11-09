@@ -2,7 +2,7 @@
 <!--
     Video của trang xem. Dùng TextureView thay vì SurfaceView mặc định để
     tránh màn hình đen sau khi tắt/mở khoá màn hình hoặc khi chuyển đổi
-    toàn màn hình trong Compose. Mini player cũng dùng TextureView.
+    toàn màn hình. Mini player cũng dùng TextureView.
 -->
 <androidx.media3.ui.PlayerView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"

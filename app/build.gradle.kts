@@ -1,6 +1,5 @@
 plugins {
   alias(libs.plugins.android.application)
-  alias(libs.plugins.kotlin.compose)
   alias(libs.plugins.google.devtools.ksp)
 }
 
@@ -68,8 +67,9 @@ android {
     targetCompatibility = JavaVersion.VERSION_11
   }
   buildFeatures {
-    compose = true
     buildConfig = true
+    // Bật ViewBinding để các màn hình XML mới không phải dùng findViewById.
+    viewBinding = true
   }
   testOptions {
     unitTests {
@@ -82,6 +82,17 @@ android {
   }
 }
 
+// In đầy đủ stack trace khi unit test thất bại để log CI có đủ nguyên nhân.
+tasks.withType<Test>().configureEach {
+  testLogging {
+    events("failed")
+    exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+    showStackTraces = true
+    showCauses = true
+    showExceptions = true
+  }
+}
+
 // GitHub Actions chạy unit test trước khi đóng gói APK. Việc này cũng giúp
 // phát hiện sớm lỗi ở tầng trích xuất/parse dù workflow chưa có bước riêng.
 if (System.getenv("CI") == "true") {
@@ -91,17 +102,18 @@ if (System.getenv("CI") == "true") {
 }
 
 dependencies {
-  implementation(platform(libs.androidx.compose.bom))
-  implementation(libs.androidx.activity.compose)
-  implementation(libs.androidx.compose.material.icons.core)
-  implementation(libs.androidx.compose.material.icons.extended)
-  implementation(libs.androidx.compose.material3)
-  implementation(libs.androidx.compose.ui)
+  // Hạ tầng XML View: AppCompat/Material cho theme, widget và Snackbar native.
+  implementation(libs.androidx.appcompat)
+  implementation(libs.material)
+  implementation(libs.androidx.constraintlayout)
+  implementation(libs.androidx.recyclerview)
+  implementation(libs.androidx.swiperefreshlayout)
+  implementation(libs.coil.view)
+  implementation(libs.androidx.lifecycle.runtime.ktx)
+  implementation(libs.androidx.lifecycle.viewmodel.ktx)
+  implementation(libs.androidx.activity.ktx)
   implementation(libs.androidx.core.ktx)
-  implementation(libs.androidx.lifecycle.runtime.compose)
-  implementation(libs.androidx.lifecycle.viewmodel.compose)
   implementation(libs.androidx.room.runtime)
-  implementation(libs.coil.compose)
   implementation(libs.kotlinx.coroutines.android)
   implementation(libs.okhttp)
   // Trình phát video: Media3 ExoPlayer (thay WebView) + DASH/HLS adaptive

@@ -42,6 +42,7 @@ PureTube lấy dữ liệu công khai từ YouTube qua InnerTube (giao thức we
 
 ## Giao diện kiểu YouTube
 
+- Toàn bộ giao diện dùng XML View native (AppCompat + Material Components) với RecyclerView và ViewBinding; không còn phụ thuộc Jetpack Compose.
 - Toàn bộ giao diện được thiết kế lại theo bố cục ứng dụng YouTube: thanh logo và hành động trên cùng, dải chip danh mục, feed thumbnail tràn viền, thẻ video kèm avatar kênh, mini player phẳng với vạch tiến độ đỏ.
 - Trang chủ tách thành hai tab **Thịnh hành** và **Dành cho bạn** ngay dưới thanh logo; mỗi tab giữ vị trí cuộn riêng.
   - **Thịnh hành** gồm dải chip danh mục và feed thịnh hành. Đây là tab mặc định khi chưa có lịch sử xem.
@@ -146,7 +147,7 @@ PlayerActivity ───────── PlayerViewModel
 
 - Mỗi trang là một `Activity` + `ViewModel` riêng; chuyển trang dùng `PageNavigator` (reorder-to-front) nên trạng thái cuộn của từng trang được giữ lại.
 - `PlaybackEngine` sở hữu một `ExoPlayer` duy nhất cho toàn bộ tiến trình. UI không tạo/giải phóng player, nên việc chuyển trang, thu nhỏ hay xoay màn hình không làm mất audio.
-- Tiến độ phát nằm trong `PlaybackPosition` tách khỏi `PurePlayerState`, nên ticker 500 ms chỉ recompose phần HUD/mini player.
+- Tiến độ phát nằm trong `PlaybackPosition` tách khỏi `PurePlayerState`, nên ticker 500 ms chỉ cập nhật phần HUD/mini player.
 - Không còn phụ thuộc Firebase, Retrofit, Moshi hay plugin secrets.
 
 ## Quyền riêng tư

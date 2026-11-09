@@ -1,8 +1,5 @@
 package com.luxysiv.puretube.ui.adaptive
 
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.platform.LocalConfiguration
-
 /**
  * Ba lớp kích thước theo Material 3 window size class:
  * - Compact  (< 600dp)  : điện thoại dọc.
@@ -28,10 +25,3 @@ internal fun videoGridColumnsForWidth(widthDp: Int): Int = when {
     widthDp < 1240 -> 3
     else -> 4
 }
-
-@Composable
-fun rememberWindowWidthClass(): WindowWidthClass =
-    windowWidthClassForWidth(LocalConfiguration.current.screenWidthDp)
-
-@Composable
-fun rememberWindowWidthDp(): Int = LocalConfiguration.current.screenWidthDp
