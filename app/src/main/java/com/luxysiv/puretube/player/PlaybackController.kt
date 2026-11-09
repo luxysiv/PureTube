@@ -57,6 +57,8 @@ class PlaybackController(context: Context) {
 
     fun onAppBackgrounded() = coordinator.onAppBackgrounded()
 
+    fun onAppForegrounded() = coordinator.onAppForegrounded()
+
     fun seekTo(seconds: Float) = coordinator.seekTo(seconds)
 
     fun forward10Seconds() = coordinator.forward10Seconds()

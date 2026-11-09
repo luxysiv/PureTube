@@ -38,6 +38,11 @@ class PureTubeApplication : Application(), Application.ActivityLifecycleCallback
     override fun onActivityStarted(activity: Activity) {
         startedActivities++
         handler.removeCallbacks(handleBackground)
+        // App vừa quay lại foreground: bảo đảm ticker vị trí còn sống để
+        // thanh tiến trình tiếp tục chạy sau khi mở khoá màn hình.
+        if (startedActivities == 1) {
+            PlaybackControllerProvider.peek()?.onAppForegrounded()
+        }
     }
 
     override fun onActivityStopped(activity: Activity) {

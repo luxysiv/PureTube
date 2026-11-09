@@ -9,6 +9,7 @@ package com.luxysiv.puretube.ui.player
 import android.graphics.Typeface
 import android.util.TypedValue
 import android.view.LayoutInflater
+import android.view.TextureView
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -113,6 +114,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.C
 import androidx.media3.common.Player
@@ -214,6 +218,24 @@ fun PureVideoPlayerView(
         )
     }
     val playerViewRef = remember { arrayOfNulls<PlayerView>(1) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    // ExoPlayer chỉ nhớ một TextureView cho mỗi player. Sau khi tắt/mở màn
+    // hình (hoặc quay lại từ mini player), texture của trang xem có thể không
+    // tự được gắn lại: âm thanh vẫn phát nhưng khung hình đứng yên ở frame
+    // cuối. Gắn lại texture mỗi lần Activity resume, giống mini player.
+    DisposableEffect(lifecycleOwner, player) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                val view = playerViewRef[0] ?: return@LifecycleEventObserver
+                val textureView = view.videoSurfaceView as? TextureView
+                    ?: return@LifecycleEventObserver
+                player.setVideoTextureView(textureView)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     var controlsVisible by remember { mutableStateOf(true) }
     var interactionTick by remember { mutableStateOf(0) }

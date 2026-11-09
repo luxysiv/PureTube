@@ -12,8 +12,8 @@ android {
     applicationId = "com.luxysiv.puretube"
     minSdk = 24
     targetSdk = 36
-    versionCode = 32
-    versionName = "1.8.1"
+    versionCode = 33
+    versionName = "1.8.2"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

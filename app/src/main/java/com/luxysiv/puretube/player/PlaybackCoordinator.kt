@@ -19,6 +19,7 @@ import com.luxysiv.puretube.data.model.VideoDetails
 import com.luxysiv.puretube.data.model.VideoItem
 import com.luxysiv.puretube.data.repository.SponsorBlockDataSource
 import com.luxysiv.puretube.data.repository.YouTubeDataRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -1103,38 +1104,71 @@ class PlaybackCoordinator(
         tickerJob = scope.launch {
             while (isActive) {
                 val video = currentVideo ?: break
-                val positionMs = engine.currentPositionMs()
-                lastKnownPositionMs = positionMs
-                val durationMs = engine.durationMs()
-                val bufferedFraction = if (durationMs > 0L) {
-                    (engine.bufferedPositionMs().toFloat() / durationMs).coerceIn(0f, 1f)
-                } else {
-                    0f
+                // Một lỗi lẻ (ghi lịch sử, SponsorBlock, ...) không được phép
+                // giết cả ticker. Nếu ticker chết, thanh tiến trình và thời
+                // gian phát đứng yên vĩnh viễn dù âm thanh vẫn chạy.
+                try {
+                    publishPosition(video)
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
+                } catch (_: Throwable) {
+                    // Bỏ qua nhịp lỗi, ticker tiếp tục ở nhịp sau.
                 }
-
-                _position.value = PlaybackPosition(
-                    currentSeconds = positionMs / 1000f,
-                    durationSeconds = if (durationMs > 0L) {
-                        durationMs / 1000f
-                    } else {
-                        _position.value.durationSeconds
-                    },
-                    bufferedFraction = bufferedFraction
-                )
-                if (_playback.value.durationMs != durationMs) {
-                    _playback.update { it.copy(durationMs = durationMs) }
-                }
-
-                sponsor.onPosition(positionMs, engine.player.isPlaying)
-
-                val now = System.currentTimeMillis()
-                if (positionMs > 5_000L && now - lastHistorySaveAt > HISTORY_SAVE_INTERVAL_MS) {
-                    lastHistorySaveAt = now
-                    history.saveProgress(video.id, positionMs)
-                    queueStore.saveNowPlaying(video, positionMs)
-                }
-
                 delay(TICKER_INTERVAL_MS)
+            }
+        }
+    }
+
+    /** Đẩy vị trí hiện tại của player lên [position] và lưu lịch sử định kỳ. */
+    private suspend fun publishPosition(video: VideoItem) {
+        val positionMs = engine.currentPositionMs()
+        lastKnownPositionMs = positionMs
+        val durationMs = engine.durationMs()
+        val bufferedFraction = if (durationMs > 0L) {
+            (engine.bufferedPositionMs().toFloat() / durationMs).coerceIn(0f, 1f)
+        } else {
+            0f
+        }
+
+        _position.value = PlaybackPosition(
+            currentSeconds = positionMs / 1000f,
+            durationSeconds = if (durationMs > 0L) {
+                durationMs / 1000f
+            } else {
+                _position.value.durationSeconds
+            },
+            bufferedFraction = bufferedFraction
+        )
+        if (_playback.value.durationMs != durationMs) {
+            _playback.update { it.copy(durationMs = durationMs) }
+        }
+
+        sponsor.onPosition(positionMs, engine.player.isPlaying)
+
+        val now = System.currentTimeMillis()
+        if (positionMs > 5_000L && now - lastHistorySaveAt > HISTORY_SAVE_INTERVAL_MS) {
+            lastHistorySaveAt = now
+            history.saveProgress(video.id, positionMs)
+            queueStore.saveNowPlaying(video, positionMs)
+        }
+    }
+
+    /**
+     * App quay lại foreground (mở khoá màn hình, quay lại từ recents...).
+     * Khởi động lại ticker nếu nó từng chết và đẩy ngay vị trí hiện tại để
+     * thanh tiến trình không đứng ở giá trị cũ.
+     */
+    fun onAppForegrounded() {
+        val video = currentVideo ?: return
+        if (tickerJob?.isActive != true) startTicker()
+        // Không chờ nhịp tick kế tiếp: cập nhật ngay vị trí sau khi resume.
+        scope.launch {
+            try {
+                publishPosition(video)
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (_: Throwable) {
+                // Không để lỗi cập nhật vị trí làm hỏng luồng resume.
             }
         }
     }
