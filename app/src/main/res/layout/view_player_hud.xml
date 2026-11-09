@@ -1,0 +1,408 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/player_hud_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <View
+        android:id="@+id/hud_top_gradient"
+        android:layout_width="match_parent"
+        android:layout_height="112dp"
+        android:layout_gravity="top"
+        android:background="@drawable/bg_player_top_gradient" />
+
+    <View
+        android:id="@+id/hud_bottom_gradient"
+        android:layout_width="match_parent"
+        android:layout_height="168dp"
+        android:layout_gravity="bottom"
+        android:background="@drawable/bg_player_bottom_gradient" />
+
+    <!-- Hàng trên: thu nhỏ • tiêu đề/kênh • tự động phát • PiP -->
+    <LinearLayout
+        android:id="@+id/hud_top_bar"
+        android:layout_width="match_parent"
+        android:layout_height="56dp"
+        android:layout_gravity="top"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="4dp"
+        android:paddingEnd="4dp">
+
+        <ImageButton
+            android:id="@+id/hud_close"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Thu nhỏ trình phát"
+            android:padding="9dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_expand_more"
+            android:tint="#FFFFFFFF" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:layout_marginEnd="6dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/hud_title"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:fontFamily="sans-serif-medium"
+                android:maxLines="1"
+                android:textColor="#FFFFFFFF"
+                android:textSize="15sp" />
+
+            <TextView
+                android:id="@+id/hud_channel"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textColor="#BFFFFFFF"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <ImageButton
+            android:id="@+id/hud_autoplay"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Tự động phát"
+            android:padding="8dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_autorenew"
+            android:tint="#FFFFFFFF" />
+
+        <ImageButton
+            android:id="@+id/hud_pip"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Hình trong hình"
+            android:padding="8dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_picture_in_picture"
+            android:tint="#FFFFFFFF" />
+    </LinearLayout>
+
+    <!-- Cụm giữa: video trước • phát/tạm dừng • video kế tiếp -->
+    <LinearLayout
+        android:id="@+id/hud_center_controls"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <ImageButton
+            android:id="@+id/hud_previous"
+            android:layout_width="52dp"
+            android:layout_height="52dp"
+            android:layout_marginEnd="20dp"
+            android:background="@drawable/bg_player_icon_button"
+            android:contentDescription="Video trước"
+            android:padding="9dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_skip_next"
+            android:scaleX="-1"
+            android:tint="#FFFFFFFF" />
+
+        <ImageButton
+            android:id="@+id/hud_play_pause"
+            android:layout_width="72dp"
+            android:layout_height="72dp"
+            android:background="@drawable/bg_player_center_button"
+            android:contentDescription="Phát hoặc tạm dừng"
+            android:padding="16dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_play_arrow"
+            android:tint="#FFFFFFFF" />
+
+        <ImageButton
+            android:id="@+id/hud_next"
+            android:layout_width="52dp"
+            android:layout_height="52dp"
+            android:layout_marginStart="20dp"
+            android:background="@drawable/bg_player_icon_button"
+            android:contentDescription="Video tiếp theo"
+            android:padding="9dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_skip_next"
+            android:tint="#FFFFFFFF" />
+    </LinearLayout>
+
+    <!-- Cụm dưới: thời gian • thanh tua • hàng nút -->
+    <LinearLayout
+        android:id="@+id/hud_bottom_controls"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:orientation="vertical">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp">
+
+            <TextView
+                android:id="@+id/hud_time_current"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="sans-serif-medium"
+                android:text="00:00"
+                android:textColor="#FFFFFFFF"
+                android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/hud_time_total"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text=" / 00:00"
+                android:textColor="#A3FFFFFF"
+                android:textSize="12sp" />
+
+            <Space
+                android:layout_width="0dp"
+                android:layout_height="1dp"
+                android:layout_weight="1" />
+
+            <TextView
+                android:id="@+id/hud_time_remaining"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="-00:00"
+                android:textColor="#A3FFFFFF"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <com.luxysiv.puretube.ui.player.PlayerSeekBar
+            android:id="@+id/hud_seek"
+            android:layout_width="match_parent"
+            android:layout_height="24dp"
+            android:layout_marginStart="12dp"
+            android:layout_marginEnd="12dp"
+            android:max="1000"
+            android:progress="0"
+            android:progressDrawable="@drawable/progress_player_seek"
+            android:splitTrack="false"
+            android:thumb="@drawable/thumb_player_seek" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="8dp"
+            android:paddingEnd="8dp">
+
+            <ImageButton
+                android:id="@+id/hud_mix"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Danh sách kết hợp"
+                android:padding="8dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_playlist_play"
+                android:tint="#FFFFFFFF"
+                android:visibility="gone" />
+
+            <ImageButton
+                android:id="@+id/hud_rewind"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Tua lại 10 giây"
+                android:padding="8dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_replay_10"
+                android:tint="#FFFFFFFF"
+                android:visibility="gone" />
+
+            <ImageButton
+                android:id="@+id/hud_forward"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Tua tới 10 giây"
+                android:padding="8dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_forward_10"
+                android:tint="#FFFFFFFF"
+                android:visibility="gone" />
+
+            <Space
+                android:layout_width="0dp"
+                android:layout_height="1dp"
+                android:layout_weight="1" />
+
+            <ImageButton
+                android:id="@+id/hud_captions"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Phụ đề"
+                android:padding="8dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_subtitles"
+                android:tint="#FFFFFFFF"
+                android:visibility="gone" />
+
+            <ImageButton
+                android:id="@+id/hud_settings"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Cài đặt trình phát"
+                android:padding="8dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_settings"
+                android:tint="#FFFFFFFF" />
+
+            <ImageButton
+                android:id="@+id/hud_fullscreen"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Toàn màn hình"
+                android:padding="8dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_fullscreen"
+                android:tint="#FFFFFFFF" />
+        </LinearLayout>
+
+        <Space
+            android:layout_width="match_parent"
+            android:layout_height="4dp" />
+    </LinearLayout>
+
+    <ProgressBar
+        android:id="@+id/hud_buffering"
+        android:layout_width="44dp"
+        android:layout_height="44dp"
+        android:layout_gravity="center"
+        android:indeterminate="true"
+        android:indeterminateTint="#FFFFFFFF"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/hud_sponsor_skip"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|end"
+        android:layout_marginEnd="16dp"
+        android:layout_marginBottom="96dp"
+        android:background="@drawable/bg_player_skip"
+        android:fontFamily="sans-serif-medium"
+        android:paddingStart="14dp"
+        android:paddingTop="9dp"
+        android:paddingEnd="14dp"
+        android:paddingBottom="9dp"
+        android:text="Bỏ qua đoạn"
+        android:textColor="#FF000000"
+        android:textSize="13sp"
+        android:visibility="gone" />
+
+    <ImageButton
+        android:id="@+id/hud_lock"
+        android:layout_width="40dp"
+        android:layout_height="40dp"
+        android:layout_gravity="bottom|start"
+        android:layout_marginStart="16dp"
+        android:layout_marginBottom="88dp"
+        android:background="@drawable/bg_player_icon_button"
+        android:contentDescription="Khóa điều khiển"
+        android:padding="10dp"
+        android:scaleType="centerInside"
+        android:src="@drawable/ic_lock"
+        android:tint="#FFFFFFFF"
+        android:visibility="gone" />
+
+    <ImageButton
+        android:id="@+id/hud_unlock"
+        android:layout_width="44dp"
+        android:layout_height="44dp"
+        android:layout_gravity="bottom|start"
+        android:layout_marginStart="16dp"
+        android:layout_marginBottom="20dp"
+        android:background="@drawable/bg_player_icon_button"
+        android:contentDescription="Mở khóa điều khiển"
+        android:padding="11dp"
+        android:scaleType="centerInside"
+        android:src="@drawable/ic_lock_open"
+        android:tint="#FFFFFFFF"
+        android:visibility="gone" />
+
+    <LinearLayout
+        android:id="@+id/hud_error"
+        android:layout_width="300dp"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:background="@drawable/bg_player_error"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:padding="20dp"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/hud_error_title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:fontFamily="sans-serif-medium"
+            android:gravity="center"
+            android:text="Không phát được video"
+            android:textColor="#FFFFFFFF"
+            android:textSize="16sp" />
+
+        <TextView
+            android:id="@+id/hud_error_detail"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:gravity="center"
+            android:textColor="#B3FFFFFF"
+            android:textSize="12sp"
+            android:visibility="gone" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/hud_error_retry"
+            style="@style/Widget.Material3.Button"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="@string/player_retry"
+            android:textAllCaps="false" />
+    </LinearLayout>
+
+    <FrameLayout
+        android:id="@+id/hud_flash"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#38000000"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/hud_flash_text"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:background="#66000000"
+            android:fontFamily="sans-serif-medium"
+            android:gravity="center"
+            android:paddingStart="22dp"
+            android:paddingTop="14dp"
+            android:paddingEnd="22dp"
+            android:paddingBottom="14dp"
+            android:textColor="#FFFFFFFF"
+            android:textSize="20sp" />
+    </FrameLayout>
+</FrameLayout>

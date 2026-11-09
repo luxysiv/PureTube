@@ -1,212 +1,337 @@
 package com.luxysiv.puretube.ui.player
 
 import android.app.PictureInPictureParams
+import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.util.Rational
 import android.view.WindowManager
-import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.viewModels
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
+import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import com.google.android.material.snackbar.Snackbar
+import com.luxysiv.puretube.data.model.CommentItem
+import com.luxysiv.puretube.data.model.PlaybackPlan
+import com.luxysiv.puretube.data.model.VideoDetails
+import com.luxysiv.puretube.data.model.VideoItem
 import com.luxysiv.puretube.player.AutoPlayMode
+import com.luxysiv.puretube.player.PlaybackPosition
+import com.luxysiv.puretube.player.PurePlayerState
+import com.luxysiv.puretube.player.QueueUiState
 import com.luxysiv.puretube.player.RepeatMode
-import com.luxysiv.puretube.ui.base.ProvideQueueActions
 import com.luxysiv.puretube.ui.components.watchProgressMap
-import com.luxysiv.puretube.ui.theme.MyApplicationTheme
+import kotlinx.coroutines.launch
 
 /**
  * Trang xem video - Activity riêng với [PlayerViewModel].
  *
- * Activity này sở hữu toàn bộ hành vi đặc thù của trình phát: toàn màn hình
- * (xoay ngang, ẩn thanh hệ thống), giữ màn hình sáng và PiP. Các trang khác chỉ
- * hiển thị mini player và mở lại Activity này khi người dùng chạm vào video.
+ * Giao diện là XML View native ([PlayerNativeView] + [PlayerHudView]); Activity
+ * chỉ quan sát StateFlow của ViewModel, chuyển thao tác người dùng thành lời gọi
+ * ViewModel và xử lý các hành vi đặc thù: toàn màn hình, giữ màn hình sáng, PiP.
  */
-class PlayerActivity : ComponentActivity() {
+class PlayerActivity : AppCompatActivity() {
 
     private val viewModel: PlayerViewModel by viewModels()
 
-    private var isInPiP by mutableStateOf(false)
+    private lateinit var playerView: PlayerNativeView
+
+    private var currentState = PurePlayerState()
+    private var currentPosition = PlaybackPosition()
+    private var currentPlan: PlaybackPlan? = null
+    private var currentQueue = QueueUiState()
+    private var currentDetails: VideoDetails? = null
+
+    private var playbackFailed = false
+    private var failureDetail: String? = null
+
+    private var favoriteIds: Set<String> = emptySet()
+    private var watchLaterIds: Set<String> = emptySet()
+    private var watchProgress: Map<String, Float> = emptyMap()
+
+    private var comments: List<CommentItem> = emptyList()
+    private var commentsLoading = false
+    private var commentsHasMore = false
+    private var commentsTotal = 0
+    private var commentsDisabled = false
+    private var commentsError = false
+    private var commentReplies: Map<String, List<CommentItem>> = emptyMap()
+    private var replyLoading: Set<String> = emptySet()
+    private var replyHasMore: Set<String> = emptySet()
+    private var replyError: Set<String> = emptySet()
+
+    private var isInPiP = false
+    private var lastFullscreen = false
 
     /** Đã yêu cầu vào PiP nhưng callback trạng thái chưa kịp bắn. */
     private var pipRequested = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
 
-        // Trang xem là một lớp nổi: cửa sổ hoàn toàn trong suốt để trang
-        // phía sau còn hiển thị, không bị Activity dim đen. Phần nền tối và
-        // tấm xem được vẽ bên trong Compose.
+        // Trang xem là một lớp nổi: cửa sổ trong suốt để trang phía sau còn
+        // hiển thị, không bị Activity dim đen.
         window.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
         window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
 
-        setContent {
-            MyApplicationTheme {
-                val playerState by viewModel.playerState.collectAsStateWithLifecycle()
-                val history by viewModel.history.collectAsStateWithLifecycle(
-                    initialValue = emptyList()
-                )
-                val comments by viewModel.comments.collectAsStateWithLifecycle()
-                val commentsLoading by viewModel.commentsLoading.collectAsStateWithLifecycle()
-                val commentsHasMore by viewModel.commentsHasMore.collectAsStateWithLifecycle()
-                val commentsTotal by viewModel.commentsTotal.collectAsStateWithLifecycle()
-                val commentsDisabled by viewModel.commentsDisabled.collectAsStateWithLifecycle()
-                val commentsError by viewModel.commentsError.collectAsStateWithLifecycle()
-                val commentReplies by viewModel.commentReplies.collectAsStateWithLifecycle()
-                val replyLoading by viewModel.replyLoading.collectAsStateWithLifecycle()
-                val replyHasMore by viewModel.replyHasMore.collectAsStateWithLifecycle()
-                val replyError by viewModel.replyError.collectAsStateWithLifecycle()
-                val videoDetails by viewModel.videoDetails.collectAsStateWithLifecycle()
-                val playbackPlan by viewModel.playbackPlan.collectAsStateWithLifecycle()
-                val playbackFailed by viewModel.playbackFailed.collectAsStateWithLifecycle()
-                val failureDetail by viewModel.playbackFailureDetail.collectAsStateWithLifecycle()
-                val favoriteIds by viewModel.favoriteIds.collectAsStateWithLifecycle(
-                    initialValue = emptySet()
-                )
-                val watchLaterIds by viewModel.watchLaterIds.collectAsStateWithLifecycle(
-                    initialValue = emptySet()
-                )
-                val queueState by viewModel.queueState.collectAsStateWithLifecycle()
-                val message by viewModel.message.collectAsStateWithLifecycle()
-                val snackbarHostState = remember { SnackbarHostState() }
-                val watchProgress = remember(history) { watchProgressMap(history) }
+        playerView = PlayerNativeView(this)
+        setContentView(playerView)
 
-                LaunchedEffect(message) {
-                    val text = message ?: return@LaunchedEffect
-                    snackbarHostState.showSnackbar(text)
-                    viewModel.consumeMessage()
-                }
+        bindCallbacks()
+        registerBackNavigation()
+        observeState()
+    }
 
-                // Hàng đợi + mix + related do trình phát sở hữu; UI chỉ đọc lại.
-                val relatedVideos = queueState.related
-                val mixPlaylist = queueState.mix
-                // Chế độ tự động phát gộp từ cài đặt autoNext và chế độ lặp của
-                // hàng đợi để nút trong HUD hiển thị đúng lựa chọn hiện tại.
-                val autoPlayMode = when {
-                    queueState.repeatMode == RepeatMode.ONE -> AutoPlayMode.ONE
-                    playerState.isAutoNextEnabled -> AutoPlayMode.NEXT
-                    else -> AutoPlayMode.OFF
-                }
+    private fun bindCallbacks() {
+        playerView.onTogglePlayPause = viewModel::togglePlayPause
+        playerView.onSeekTo = viewModel::seekTo
+        playerView.onForward10 = viewModel::forward10Seconds
+        playerView.onRewind10 = viewModel::rewind10Seconds
+        playerView.onToggleFullscreen = viewModel::toggleFullscreen
+        playerView.onSkipSponsor = viewModel::skipCurrentSponsorSegment
+        playerView.onUnskipSponsor = viewModel::unskipCurrentSponsorSegment
+        playerView.onClose = { finish() }
+        playerView.onEnterPiP = { enterPiPMode() }
+        playerView.onPrevious = viewModel::playPreviousVideo
+        playerView.onNext = { viewModel.playNextVideo(force = true) }
+        playerView.onRetry = viewModel::retryPlayback
+        playerView.onSetAutoPlayMode = viewModel::setAutoPlayMode
 
-                // Không còn video (đã đóng từ nơi khác) thì rời trang xem.
-                LaunchedEffect(playerState.currentVideo?.id) {
-                    if (playerState.currentVideo == null) finish()
-                }
+        playerView.onToggleFavorite = viewModel::toggleFavorite
+        playerView.onToggleWatchLater = viewModel::toggleWatchLater
+        playerView.onPlayNext = viewModel::playNextInQueue
+        playerView.onAddToQueue = viewModel::addToQueue
+        playerView.onToggleBackgroundPlay = viewModel::toggleBackgroundPlay
+        playerView.onShowSleepTimer = { showSleepTimerDialog() }
+        playerView.onSetSleepTimer = viewModel::setSleepTimer
+        playerView.onSelectVideo = { video -> viewModel.playVideo(video) }
 
-                // Giữ màn hình sáng khi đang xem video trong trình phát/PiP.
-                LaunchedEffect(playerState.isPlaying, playerState.isFullscreen, isInPiP) {
-                    applyKeepScreenOn()
-                }
+        playerView.onLoadMoreComments = viewModel::loadMoreComments
+        playerView.onRetryComments = viewModel::retryComments
+        playerView.onLoadReplies = viewModel::loadReplies
+        playerView.onRetryReplies = viewModel::retryReplies
+        playerView.onOpenCommentsOnYouTube = { commentId ->
+            openOnYouTube(commentId)
+        }
 
-                // Thanh hệ thống + xoay ngang khi toàn màn hình
-                LaunchedEffect(playerState.isFullscreen) {
-                    val controller = WindowCompat.getInsetsController(window, window.decorView)
-                    if (playerState.isFullscreen) {
-                        controller.hide(WindowInsetsCompat.Type.systemBars())
-                        controller.systemBarsBehavior =
-                            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-                        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-                    } else {
-                        controller.show(WindowInsetsCompat.Type.systemBars())
-                        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        playerView.onSetPlaybackSpeed = viewModel::setPlaybackSpeed
+        playerView.onSetPlaybackPitch = viewModel::setPlaybackPitch
+        playerView.onToggleSkipSilence = viewModel::toggleSkipSilence
+        playerView.onResetPlaybackParameters = viewModel::resetPlaybackParameters
+        playerView.onSetQuality = viewModel::setQuality
+        playerView.onToggleCaptions = viewModel::toggleCaptions
+        playerView.onSelectCaptionLanguage = viewModel::setCaptionLanguage
+    }
+
+    // ------------------------------------------------------------------
+    // Quan sát trạng thái
+    // ------------------------------------------------------------------
+
+    private fun observeState() {
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch {
+                    viewModel.playerState.collect { state ->
+                        currentState = state
+                        // Player có thể được tạo lại khi engine khởi động.
+                        playerView.bindPlayer(viewModel.player)
+                        if (state.currentVideo == null) {
+                            finish()
+                            return@collect
+                        }
+                        renderPlayer()
+                        applyKeepScreenOn()
+                        applyFullscreenUi(state.isFullscreen)
                     }
                 }
-
-                ProvideQueueActions(viewModel) {
-                Box(
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    if (playerState.currentVideo != null) {
-                        PlayerDetailSheet(
-                            player = viewModel.player,
-                            playerState = if (isInPiP) {
-                                playerState.copy(isFullscreen = true)
-                            } else {
-                                playerState
-                            },
-                            positionFlow = viewModel.position,
-                            relatedVideos = relatedVideos,
-                            mixPlaylist = mixPlaylist,
-                            hasPrevious = queueState.hasPrevious,
-                            videoDetails = videoDetails,
-                            comments = comments,
-                            commentsLoading = commentsLoading,
-                            commentsHasMore = commentsHasMore,
-                            commentsTotal = commentsTotal,
-                            commentsDisabled = commentsDisabled,
-                            commentsError = commentsError,
-                            commentReplies = commentReplies,
-                            replyLoading = replyLoading,
-                            replyHasMore = replyHasMore,
-                            replyError = replyError,
-                            onLoadMoreComments = viewModel::loadMoreComments,
-                            onRetryComments = viewModel::retryComments,
-                            onLoadReplies = viewModel::loadReplies,
-                            onRetryReplies = viewModel::retryReplies,
-                            autoPlayMode = autoPlayMode,
-                            onSetAutoPlayMode = viewModel::setAutoPlayMode,
-                            playbackPlan = playbackPlan,
-                            playbackFailed = playbackFailed,
-                            failureDetail = failureDetail,
+                launch {
+                    viewModel.position.collect { position ->
+                        currentPosition = position
+                        playerView.updatePosition(position)
+                    }
+                }
+                launch {
+                    viewModel.playbackPlan.collect { plan ->
+                        currentPlan = plan
+                        renderPlayer()
+                    }
+                }
+                launch {
+                    viewModel.playbackFailed.collect { failed ->
+                        playbackFailed = failed
+                        renderPlayer()
+                    }
+                }
+                launch {
+                    viewModel.playbackFailureDetail.collect { detail ->
+                        failureDetail = detail
+                        renderPlayer()
+                    }
+                }
+                launch {
+                    viewModel.queueState.collect { queue ->
+                        currentQueue = queue
+                        playerView.updateQueue(
+                            queue = queue,
                             favoriteIds = favoriteIds,
                             watchLaterIds = watchLaterIds,
-                            watchProgress = watchProgress,
-                            onTogglePlayPause = viewModel::togglePlayPause,
-                            onSeekTo = viewModel::seekTo,
-                            onForward10 = viewModel::forward10Seconds,
-                            onRewind10 = viewModel::rewind10Seconds,
-                            onSetPlaybackSpeed = viewModel::setPlaybackSpeed,
-                            onToggleSkipSilence = viewModel::toggleSkipSilence,
-                            onResetPlaybackParameters = viewModel::resetPlaybackParameters,
-                            onSetQuality = viewModel::setQuality,
-                            onToggleCaptions = viewModel::toggleCaptions,
-                            onSelectCaptionLanguage = viewModel::setCaptionLanguage,
-                            onToggleFullscreen = viewModel::toggleFullscreen,
-                            onMinimize = { finish() },
-                            onEnterPiP = { enterPiPMode() },
-                            onPrevious = viewModel::playPreviousVideo,
-                            onNext = { viewModel.playNextVideo(force = true) },
-                            onSkipSponsor = viewModel::skipCurrentSponsorSegment,
-                            onUnskipSponsor = viewModel::unskipCurrentSponsorSegment,
-                            onRetry = viewModel::retryPlayback,
-                            onToggleFavorite = viewModel::toggleFavorite,
-                            onToggleWatchLater = viewModel::toggleWatchLater,
-                            onToggleBackgroundPlay = viewModel::toggleBackgroundPlay,
-                            onSetSleepTimer = viewModel::setSleepTimer,
-                            onSelectRelatedVideo = { rel -> viewModel.playVideo(rel) }
+                            watchProgress = watchProgress
                         )
                     }
-
-                    SnackbarHost(
-                        hostState = snackbarHostState,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .navigationBarsPadding()
-                    )
                 }
+                launch {
+                    viewModel.videoDetails.collect { details ->
+                        currentDetails = details
+                        playerView.updateDetails(details)
+                    }
+                }
+                launch {
+                    viewModel.favoriteIds.collect { ids ->
+                        favoriteIds = ids
+                        syncLibraryState()
+                    }
+                }
+                launch {
+                    viewModel.watchLaterIds.collect { ids ->
+                        watchLaterIds = ids
+                        syncLibraryState()
+                    }
+                }
+                launch {
+                    viewModel.history.collect { history ->
+                        watchProgress = watchProgressMap(history)
+                        syncLibraryState()
+                    }
+                }
+                launch { viewModel.comments.collect { comments = it; renderComments() } }
+                launch { viewModel.commentsLoading.collect { commentsLoading = it; renderComments() } }
+                launch { viewModel.commentsHasMore.collect { commentsHasMore = it; renderComments() } }
+                launch { viewModel.commentsTotal.collect { commentsTotal = it; renderComments() } }
+                launch { viewModel.commentsDisabled.collect { commentsDisabled = it; renderComments() } }
+                launch { viewModel.commentsError.collect { commentsError = it; renderComments() } }
+                launch { viewModel.commentReplies.collect { commentReplies = it; renderComments() } }
+                launch { viewModel.replyLoading.collect { replyLoading = it; renderComments() } }
+                launch { viewModel.replyHasMore.collect { replyHasMore = it; renderComments() } }
+                launch { viewModel.replyError.collect { replyError = it; renderComments() } }
+                launch {
+                    viewModel.message.collect { text ->
+                        if (text != null) {
+                            Snackbar.make(playerView, text, Snackbar.LENGTH_SHORT).show()
+                            viewModel.consumeMessage()
+                        }
+                    }
                 }
             }
+        }
+    }
+
+    private fun renderPlayer() {
+        playerView.updatePlayerState(
+            state = currentState,
+            position = currentPosition,
+            plan = currentPlan,
+            playbackFailed = playbackFailed,
+            failureDetail = failureDetail
+        )
+    }
+
+    private fun syncLibraryState() {
+        playerView.updateQueue(
+            queue = currentQueue,
+            favoriteIds = favoriteIds,
+            watchLaterIds = watchLaterIds,
+            watchProgress = watchProgress
+        )
+    }
+
+    private fun renderComments() {
+        playerView.updateComments(
+            comments = comments,
+            loading = commentsLoading,
+            hasMore = commentsHasMore,
+            total = commentsTotal,
+            disabled = commentsDisabled,
+            error = commentsError,
+            replies = commentReplies,
+            replyLoading = replyLoading,
+            replyHasMore = replyHasMore,
+            replyError = replyError
+        )
+    }
+
+    // ------------------------------------------------------------------
+    // Hộp thoại
+    // ------------------------------------------------------------------
+
+    private fun showSleepTimerDialog() {
+        val options = listOf(
+            0 to getString(R.string.settings_off),
+            15 to "15 phút",
+            30 to "30 phút",
+            45 to "45 phút",
+            60 to "60 phút"
+        )
+        val selected = options.indexOfFirst { it.first == currentState.sleepTimerMinutes }
+            .coerceAtLeast(0)
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.settings_sleep_title)
+            .setSingleChoiceItems(
+                options.map { it.second }.toTypedArray(),
+                selected
+            ) { dialog, which ->
+                viewModel.setSleepTimer(options[which].first)
+                dialog.dismiss()
+            }
+            .setNegativeButton(R.string.settings_close, null)
+            .show()
+    }
+
+    private fun openOnYouTube(commentId: String?) {
+        val video = currentState.currentVideo ?: return
+        val url = if (commentId.isNullOrBlank()) {
+            video.shareUrl
+        } else {
+            "${video.shareUrl}&lc=$commentId"
+        }
+        runCatching {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Toàn màn hình / PiP / giữ màn hình sáng
+    // ------------------------------------------------------------------
+
+    private fun applyFullscreenUi(fullscreen: Boolean) {
+        if (fullscreen == lastFullscreen) return
+        lastFullscreen = fullscreen
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        if (fullscreen) {
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+            controller.systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        } else {
+            controller.show(WindowInsetsCompat.Type.systemBars())
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
+    }
+
+    private fun applyKeepScreenOn() {
+        if (currentState.isPlaying) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
     }
 
@@ -231,6 +356,7 @@ class PlayerActivity : ComponentActivity() {
         isInPiP = isInPictureInPictureMode
         isInPipMode = isInPictureInPictureMode
         pipRequested = false
+        playerView.setPipMode(isInPictureInPictureMode)
     }
 
     override fun onUserLeaveHint() {
@@ -244,9 +370,15 @@ class PlayerActivity : ComponentActivity() {
         }
     }
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        playerView.updateLayoutMetrics()
+    }
+
     override fun onStart() {
         super.onStart()
         applyKeepScreenOn()
+        playerView.onResume()
     }
 
     override fun onStop() {
@@ -255,18 +387,24 @@ class PlayerActivity : ComponentActivity() {
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
 
-    /**
-     * Giữ màn hình sáng khi đang phát video trong trình phát hoặc PiP
-     * (giống YouTube), tránh màn hình tự tắt giữa chừng.
-     */
-    private fun applyKeepScreenOn() {
-        val state = viewModel.playerState.value
-        val keepOn = state.isPlaying
-        if (keepOn) {
-            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        } else {
-            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        }
+    override fun onDestroy() {
+        playerView.release()
+        super.onDestroy()
+    }
+
+    private fun registerBackNavigation() {
+        onBackPressedDispatcher.addCallback(
+            this,
+            object : OnBackPressedCallback(true) {
+                override fun handleOnBackPressed() {
+                    if (currentState.isFullscreen) {
+                        viewModel.toggleFullscreen()
+                    } else {
+                        finish()
+                    }
+                }
+            }
+        )
     }
 
     companion object {
