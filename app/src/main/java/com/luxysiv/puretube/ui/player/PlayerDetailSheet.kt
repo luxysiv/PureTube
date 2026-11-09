@@ -75,12 +75,10 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -342,14 +340,7 @@ fun PlayerDetailSheet(
 
     val hasMix = mixPlaylist != null && mixQueue.isNotEmpty()
 
-    // Trình phát phải giữ nguyên một composition khi bố cục đổi (thường ↔
-    // toàn màn hình, điện thoại ↔ tablet). Nếu đặt AndroidView trực tiếp
-    // trong từng nhánh layout, Compose sẽ huỷ PlayerView cũ rồi tạo
-    // PlayerView/TextureView mới; ExoPlayer đang phát có thể nhả surface mới
-    // theo view cũ, khiến hình đứng ở khung cuối (trông như thumbnail) dù
-    // âm thanh vẫn chạy. movableContentOf giữ nguyên AndroidView và chỉ
-    // chuyển nó sang vị trí mới.
-    val currentPlayerContent: @Composable () -> Unit = {
+    val playerContent: @Composable () -> Unit = {
         PureVideoPlayerView(
             player = player,
             playerState = playerState,
@@ -414,11 +405,6 @@ fun PlayerDetailSheet(
         )
     }
 
-    val latestPlayerContent = rememberUpdatedState(currentPlayerContent)
-    val playerContent: @Composable () -> Unit = remember {
-        movableContentOf { latestPlayerContent.value() }
-    }
-
     val infoSection: @Composable () -> Unit = {
         VideoInfoSection(
             video = video,
@@ -463,23 +449,25 @@ fun PlayerDetailSheet(
     BoxWithConstraints(
         modifier = modifier.fillMaxSize()
     ) {
-        if (playerState.isFullscreen) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black)
-            ) {
-                playerContent()
-            }
-            return@BoxWithConstraints
-        }
+        val fullscreen = playerState.isFullscreen
 
         // Tablet/desktop: hai cột. Điện thoại nằm ngang cũng tách cột để
         // trình phát 16:9 không chiếm hết chiều cao màn hình. Tính ở phạm vi
         // BoxWithConstraints vì bên trong Box lồng nhau không đọc được
         // maxWidth/maxHeight qua implicit receiver.
-        val splitLayout = maxWidth >= 840.dp ||
-            (maxWidth >= 600.dp && maxWidth > maxHeight)
+        val splitLayout = !fullscreen && (
+            maxWidth >= 840.dp ||
+                (maxWidth >= 600.dp && maxWidth > maxHeight)
+            )
+
+        // Bề rộng cột trái khi chia hai cột; cột phải chiếm phần còn lại sau
+        // vạch chia 1dp. Nếu đã ẩn video liên quan thì cột trái chiếm cả bề
+        // ngang, nên trình phát cũng phải rộng bằng màn hình.
+        val leftColumnWidth = if (playerState.hideRelated) {
+            maxWidth
+        } else {
+            (maxWidth - 1.dp) * (1.65f / 2.65f)
+        }
 
         // Lớp phủ tối giữa trang bên dưới và tấm xem. Cửa sổ của
         // PlayerActivity trong suốt nên lớp này làm tối chính trang phía sau;
@@ -490,202 +478,236 @@ fun PlayerDetailSheet(
                 .graphicsLayer {
                     val ratio = (swipeOffsetPx / (swipeScreenHeightPx * 0.55f))
                         .coerceIn(0f, 1f)
-                    alpha = 0.55f * (1f - ratio) * entranceProgress
+                    alpha = if (fullscreen) {
+                        1f
+                    } else {
+                        0.55f * (1f - ratio) * entranceProgress
+                    }
                 }
                 .background(Color.Black)
         )
 
         // Tấm xem nổi: trượt lên khi mở, đi theo ngón tay khi vuốt xuống,
-        // bo góc trên và thu nhỏ nhẹ để lộ trang phía sau.
+        // bo góc trên và thu nhỏ nhẹ để lộ trang phía sau. Khi toàn màn hình
+        // thì phủ kín, không bo góc và không chạy hiệu ứng thu nhỏ.
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .graphicsLayer {
-                    val ratio = (swipeOffsetPx / (swipeScreenHeightPx * 0.55f))
-                        .coerceIn(0f, 1f)
-                    translationY = swipeOffsetPx +
-                        (1f - entranceProgress) * swipeScreenHeightPx * 0.25f
-                    val shrink = 1f - 0.035f * ratio
-                    scaleX = shrink
-                    scaleY = shrink
-                    transformOrigin = TransformOrigin(0.5f, 0f)
-                }
-                .clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
-                .background(colorScheme.background)
+                .then(
+                    if (fullscreen) {
+                        Modifier.background(Color.Black)
+                    } else {
+                        Modifier
+                            .graphicsLayer {
+                                val ratio = (swipeOffsetPx / (swipeScreenHeightPx * 0.55f))
+                                    .coerceIn(0f, 1f)
+                                translationY = swipeOffsetPx +
+                                    (1f - entranceProgress) * swipeScreenHeightPx * 0.25f
+                                val shrink = 1f - 0.035f * ratio
+                                scaleX = shrink
+                                scaleY = shrink
+                                transformOrigin = TransformOrigin(0.5f, 0f)
+                            }
+                            .clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
+                            .background(colorScheme.background)
+                    }
+                )
         ) {
-
-        if (splitLayout) {
-            Row(
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
+                    .then(if (fullscreen) Modifier else Modifier.statusBarsPadding())
             ) {
-                Column(
-                    modifier = Modifier
-                        .weight(1.65f)
-                        .fillMaxHeight()
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .aspectRatio(16f / 9f)
-                            .background(Color.Black)
-                    ) {
-                        playerContent()
-                    }
-
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f),
-                        contentPadding = PaddingValues(
-                            start = 24.dp,
-                            end = 24.dp,
-                            top = 16.dp,
-                            bottom = 24.dp
-                        )
-                    ) {
-                        item(key = "info") { infoSection() }
-                        if (!playerState.hideDescription) {
-                            item(key = "description") {
-                                Spacer(modifier = Modifier.height(12.dp))
-                                descriptionSection()
-                            }
-                        }
-                        if (!playerState.hideComments) {
-                            item(key = "comments") {
-                                Spacer(modifier = Modifier.height(8.dp))
-                                HorizontalDivider(
-                                    color = colorScheme.outlineVariant.copy(alpha = 0.6f)
+                if (!fullscreen) {
+                    if (splitLayout) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .navigationBarsPadding()
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .weight(1.65f)
+                                    .fillMaxHeight()
+                            ) {
+                                // Chừa đúng chỗ cho trình phát phủ lên trên.
+                                Spacer(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .aspectRatio(16f / 9f)
                                 )
-                                commentSection()
+
+                                LazyColumn(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .weight(1f),
+                                    contentPadding = PaddingValues(
+                                        start = 24.dp,
+                                        end = 24.dp,
+                                        top = 16.dp,
+                                        bottom = 24.dp
+                                    )
+                                ) {
+                                    item(key = "info") { infoSection() }
+                                    if (!playerState.hideDescription) {
+                                        item(key = "description") {
+                                            Spacer(modifier = Modifier.height(12.dp))
+                                            descriptionSection()
+                                        }
+                                    }
+                                    if (!playerState.hideComments) {
+                                        item(key = "comments") {
+                                            Spacer(modifier = Modifier.height(8.dp))
+                                            HorizontalDivider(
+                                                color = colorScheme.outlineVariant.copy(alpha = 0.6f)
+                                            )
+                                            commentSection()
+                                        }
+                                    }
+                                }
+                            }
+
+                            if (!playerState.hideRelated) {
+                                Box(
+                                    modifier = Modifier
+                                        .width(1.dp)
+                                        .fillMaxHeight()
+                                        .background(colorScheme.outlineVariant.copy(alpha = 0.5f))
+                                )
+
+                                LazyColumn(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight(),
+                                    contentPadding = PaddingValues(
+                                        start = 0.dp,
+                                        end = 0.dp,
+                                        top = 8.dp,
+                                        bottom = 24.dp
+                                    )
+                                ) {
+                                    upNextSection(
+                                        related = related,
+                                        favoriteIds = favoriteIds,
+                                        watchLaterIds = watchLaterIds,
+                                        watchProgress = watchProgress,
+                                        onSelectVideo = onSelectRelatedVideo,
+                                        onToggleFavorite = onToggleFavorite,
+                                        onToggleWatchLater = onToggleWatchLater,
+                                        showTopDivider = false
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                        ) {
+                            // Chừa đúng chỗ cho trình phát phủ lên trên.
+                            Spacer(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .aspectRatio(16f / 9f)
+                            )
+
+                            val phoneListState = rememberLazyListState()
+                            LaunchedEffect(video.id) {
+                                phoneListState.scrollToItem(0)
+                            }
+
+                            LazyColumn(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f)
+                                    .navigationBarsPadding(),
+                                state = phoneListState,
+                                contentPadding = PaddingValues(
+                                    start = 0.dp,
+                                    end = 0.dp,
+                                    top = 0.dp,
+                                    bottom = 24.dp
+                                )
+                            ) {
+                                item(key = "info") {
+                                    Column(
+                                        modifier = Modifier.padding(
+                                            start = 16.dp,
+                                            end = 16.dp,
+                                            top = 12.dp,
+                                            bottom = 8.dp
+                                        )
+                                    ) {
+                                        infoSection()
+                                    }
+                                }
+
+                                // Hai thẻ chồng lớp: vuốt ngang để trượt thẻ trên đi và lộ
+                                // thẻ dưới; chạm vào thẻ nào thì mở bottom sheet của thẻ đó
+                                // (giống YouTube, lớp phủ đè lên toàn bộ giao diện).
+                                if (!playerState.hideDescription || !playerState.hideComments) {
+                                    item(key = "meta_cards") {
+                                        Column {
+                                            Spacer(modifier = Modifier.height(4.dp))
+                                            DescriptionCommentsStack(
+                                                videoId = video.id,
+                                                video = video,
+                                                details = videoDetails,
+                                                comments = comments,
+                                                totalCount = commentsTotal,
+                                                commentsLoading = commentsLoading,
+                                                commentsDisabled = commentsDisabled,
+                                                commentsError = commentsError,
+                                                showDescription = !playerState.hideDescription,
+                                                showComments = !playerState.hideComments,
+                                                onExpand = { expandedCard = it }
+                                            )
+                                        }
+                                    }
+                                }
+
+                                if (!playerState.hideRelated && (mixQueue.isNotEmpty() || related.isNotEmpty())) {
+                                    upNextSection(
+                                        related = related,
+                                        favoriteIds = favoriteIds,
+                                        watchLaterIds = watchLaterIds,
+                                        watchProgress = watchProgress,
+                                        onSelectVideo = onSelectRelatedVideo,
+                                        onToggleFavorite = onToggleFavorite,
+                                        onToggleWatchLater = onToggleWatchLater,
+                                        showTopDivider = true
+                                    )
+                                }
+
+                                item(key = "bottom_spacer") {
+                                    Spacer(modifier = Modifier.height(20.dp))
+                                }
                             }
                         }
                     }
                 }
 
-                if (!playerState.hideRelated) {
-                    Box(
-                        modifier = Modifier
-                            .width(1.dp)
-                            .fillMaxHeight()
-                            .background(colorScheme.outlineVariant.copy(alpha = 0.5f))
-                    )
-
-                    LazyColumn(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight(),
-                        contentPadding = PaddingValues(
-                            start = 0.dp,
-                            end = 0.dp,
-                            top = 8.dp,
-                            bottom = 24.dp
-                        )
-                    ) {
-                        upNextSection(
-                            related = related,
-                            favoriteIds = favoriteIds,
-                            watchLaterIds = watchLaterIds,
-                            watchProgress = watchProgress,
-                            onSelectVideo = onSelectRelatedVideo,
-                            onToggleFavorite = onToggleFavorite,
-                            onToggleWatchLater = onToggleWatchLater,
-                            showTopDivider = false
-                        )
-                    }
-                }
-            }
-        } else {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .statusBarsPadding()
-            ) {
-                Box(
-                    modifier = Modifier
+                // Trình phát luôn được gọi ở cùng một call-site cho mọi bố
+                // cục. Khi vào/ra toàn màn hình chỉ modifier kích thước và vị
+                // trí thay đổi, nên Compose giữ nguyên PlayerView/TextureView
+                // thay vì huỷ rồi tạo lại (tránh mất surface của ExoPlayer).
+                val playerModifier = when {
+                    fullscreen -> Modifier.fillMaxSize()
+                    splitLayout -> Modifier
+                        .align(Alignment.TopStart)
+                        .width(leftColumnWidth)
+                        .aspectRatio(16f / 9f)
+                    else -> Modifier
+                        .align(Alignment.TopCenter)
                         .fillMaxWidth()
                         .aspectRatio(16f / 9f)
-                        .background(Color.Black)
+                }
+                Box(
+                    modifier = playerModifier.background(Color.Black)
                 ) {
                     playerContent()
                 }
-
-                val phoneListState = rememberLazyListState()
-                LaunchedEffect(video.id) {
-                    phoneListState.scrollToItem(0)
-                }
-
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .navigationBarsPadding(),
-                    state = phoneListState,
-                    contentPadding = PaddingValues(
-                        start = 0.dp,
-                        end = 0.dp,
-                        top = 0.dp,
-                        bottom = 24.dp
-                    )
-                ) {
-                    item(key = "info") {
-                        Column(
-                            modifier = Modifier.padding(
-                                start = 16.dp,
-                                end = 16.dp,
-                                top = 12.dp,
-                                bottom = 8.dp
-                            )
-                        ) {
-                            infoSection()
-                        }
-                    }
-
-                    // Hai thẻ chồng lớp: vuốt ngang để trượt thẻ trên đi và lộ
-                    // thẻ dưới; chạm vào thẻ nào thì mở bottom sheet của thẻ đó
-                    // (giống YouTube, lớp phủ đè lên toàn bộ giao diện).
-                    if (!playerState.hideDescription || !playerState.hideComments) {
-                        item(key = "meta_cards") {
-                            Column {
-                                Spacer(modifier = Modifier.height(4.dp))
-                                DescriptionCommentsStack(
-                                    videoId = video.id,
-                                    video = video,
-                                    details = videoDetails,
-                                    comments = comments,
-                                    totalCount = commentsTotal,
-                                    commentsLoading = commentsLoading,
-                                    commentsDisabled = commentsDisabled,
-                                    commentsError = commentsError,
-                                    showDescription = !playerState.hideDescription,
-                                    showComments = !playerState.hideComments,
-                                    onExpand = { expandedCard = it }
-                                )
-                            }
-                        }
-                    }
-
-                    if (!playerState.hideRelated && (mixQueue.isNotEmpty() || related.isNotEmpty())) {
-                        upNextSection(
-                            related = related,
-                            favoriteIds = favoriteIds,
-                            watchLaterIds = watchLaterIds,
-                            watchProgress = watchProgress,
-                            onSelectVideo = onSelectRelatedVideo,
-                            onToggleFavorite = onToggleFavorite,
-                            onToggleWatchLater = onToggleWatchLater,
-                            showTopDivider = true
-                        )
-                    }
-
-                    item(key = "bottom_spacer") {
-                        Spacer(modifier = Modifier.height(20.dp))
-                    }
-                }
             }
-        }
         }
     }
 }
