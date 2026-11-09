@@ -496,7 +496,8 @@ class SettingsNativeView @JvmOverloads constructor(
 
         fun bind(row: SettingsRow.Toggle) {
             icon.setImageResource(row.iconRes)
-            icon.setColorFilter(
+            androidx.core.widget.ImageViewCompat.setImageTintList(
+                icon,
                 android.content.res.ColorStateList.valueOf(
                     androidx.core.content.ContextCompat.getColor(
                         itemView.context,
