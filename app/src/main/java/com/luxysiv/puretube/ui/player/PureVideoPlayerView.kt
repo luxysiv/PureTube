@@ -257,6 +257,23 @@ fun PureVideoPlayerView(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
+    // Đổi toàn màn hình làm cửa sổ xoay/đổi kích thước, và texture có thể bị
+    // tái tạo. Gắn lại texture sau khi layout ổn định để trình phát chính luôn
+    // giữ surface, kể cả khi mini player ở Activity phía sau từng giành mất.
+    val configuration = LocalConfiguration.current
+    LaunchedEffect(
+        playerState.isFullscreen,
+        configuration.orientation,
+        configuration.screenWidthDp,
+        configuration.screenHeightDp
+    ) {
+        val view = playerViewRef[0] ?: return@LaunchedEffect
+        view.post {
+            val textureView = view.videoSurfaceView as? TextureView
+            if (textureView != null) player.setVideoTextureView(textureView)
+        }
+    }
+
     var controlsVisible by remember { mutableStateOf(true) }
     var interactionTick by remember { mutableStateOf(0) }
     var settingsOpen by remember { mutableStateOf(false) }

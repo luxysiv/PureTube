@@ -78,18 +78,31 @@ fun MiniPlayerBar(
     val lifecycleOwner = LocalLifecycleOwner.current
     val playerViewRef = remember { arrayOfNulls<PlayerView>(1) }
 
-    // Khi trang này hiện lại (đóng trình phát toàn màn hình hoặc quay lại tab
-    // đã mở trước đó), ExoPlayer vẫn nhớ TextureView của lần gắn gần nhất, còn
-    // texture của mini player thì không tự được gắn lại. Hệ quả: âm thanh vẫn
-    // phát nhưng khung hình đứng yên ở frame cuối. Gắn lại texture mỗi lần
-    // Activity resume để mini player luôn nhận khung hình mới.
+    // ExoPlayer chỉ giữ MỘT video surface. Mini player nằm ở Activity phía sau
+    // (ví dụ khi mở trang xem hoặc PiP) nhưng vẫn còn composition, nên nếu nó
+    // tiếp tục giữ surface thì khi xoay/đổi fullscreen nó có thể giành lại
+    // surface từ trình phát chính: âm thanh vẫn chạy nhưng hình đứng ở frame
+    // cuối. Vì vậy chỉ gắn player khi Activity thực sự ở foreground, và nhả ra
+    // ngay khi Activity pause/stop. Khi quay lại, gắn lại texture để mini player
+    // nhận khung hình mới.
     DisposableEffect(lifecycleOwner, mediaPlayer) {
+        fun attach() {
+            val view = playerViewRef[0] ?: return
+            if (view.player !== mediaPlayer) view.player = mediaPlayer
+            val textureView = view.videoSurfaceView as? TextureView ?: return
+            mediaPlayer.setVideoTextureView(textureView)
+        }
+
+        fun detach() {
+            val view = playerViewRef[0] ?: return
+            if (view.player === mediaPlayer) view.player = null
+        }
+
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                val view = playerViewRef[0] ?: return@LifecycleEventObserver
-                val textureView = view.videoSurfaceView as? TextureView
-                    ?: return@LifecycleEventObserver
-                mediaPlayer.setVideoTextureView(textureView)
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> attach()
+                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> detach()
+                else -> Unit
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
