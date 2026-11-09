@@ -16,10 +16,8 @@ import androidx.recyclerview.widget.RecyclerView
 import com.luxysiv.puretube.R
 import com.luxysiv.puretube.data.database.VideoEntity
 import com.luxysiv.puretube.data.model.VideoItem
+import com.luxysiv.puretube.ui.components.dayLabel
 import com.luxysiv.puretube.ui.components.watchProgressFraction
-import java.text.SimpleDateFormat
-import java.util.Calendar
-import java.util.Locale
 
 /**
  * Nội dung trang "Bạn" native.
@@ -140,29 +138,6 @@ class LibraryNativeView @JvmOverloads constructor(
             rows += LibraryRow.ClearAction
         }
         return rows
-    }
-
-    private fun dayLabel(timestamp: Long): String {
-        if (timestamp <= 0L) return "Trước đó"
-
-        val now = Calendar.getInstance()
-        val then = Calendar.getInstance().apply { timeInMillis = timestamp }
-
-        val sameYear = now.get(Calendar.YEAR) == then.get(Calendar.YEAR)
-        if (sameYear && now.get(Calendar.DAY_OF_YEAR) == then.get(Calendar.DAY_OF_YEAR)) {
-            return "Hôm nay"
-        }
-
-        val yesterday = (now.clone() as Calendar).apply {
-            add(Calendar.DAY_OF_YEAR, -1)
-        }
-        if (sameYear && yesterday.get(Calendar.YEAR) == then.get(Calendar.YEAR) &&
-            yesterday.get(Calendar.DAY_OF_YEAR) == then.get(Calendar.DAY_OF_YEAR)
-        ) {
-            return "Hôm qua"
-        }
-
-        return SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(then.time)
     }
 
     fun clearHistoryDialogNeeded(): Boolean = selectedTabIndex == 0 && history.isNotEmpty()

@@ -17,7 +17,7 @@ import com.luxysiv.puretube.data.model.VideoItem
  * Thẻ video đầy đủ native (thumbnail 16:9 phía trên, thông tin kênh bên dưới).
  *
  * Dùng cho lưới Trang chủ, Tìm kiếm, Đăng ký và các kệ ngang. Cùng dữ liệu và
- * menu với [com.luxysiv.puretube.ui.components.VideoCard] bản Compose.
+ * menu với thẻ video của bản Compose trước đây.
  */
 class VideoCardView @JvmOverloads constructor(
     context: Context,

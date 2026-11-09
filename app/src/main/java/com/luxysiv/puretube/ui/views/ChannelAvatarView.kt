@@ -13,7 +13,7 @@ import com.luxysiv.puretube.R
 
 /**
  * Avatar kênh native: nền màu ổn định theo tên, chữ cái dự phòng và ảnh thật
- * (nếu YouTube trả về) phủ lên trên. Giống hệt [ChannelAvatar] bên Compose.
+ * (nếu YouTube trả về) phủ lên trên.
  */
 class ChannelAvatarView @JvmOverloads constructor(
     context: Context,

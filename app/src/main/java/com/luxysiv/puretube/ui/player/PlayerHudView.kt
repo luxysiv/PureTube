@@ -37,7 +37,7 @@ import kotlin.math.roundToInt
 /**
  * Trình phát native: PlayerView (TextureView) + lớp HUD điều khiển.
  *
- * Lớp này thay cho [PureVideoPlayerView] của Compose. Toàn bộ logic phát vẫn
+ * Lớp này thay cho trình phát Compose cũ. Toàn bộ logic phát vẫn
  * nằm ở `PlaybackController`; view chỉ hiển thị trạng thái và chuyển thao tác
  * người dùng thành callback cho Activity.
  */

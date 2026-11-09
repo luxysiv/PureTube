@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    Khung trang dùng View/XML. Nội dung từng màn hình Compose hiện tại được
-    nhúng trong ComposeView ở giữa; các phần dùng chung (thanh điều hướng,
-    rail/drawer, mini player) đã là View native.
+    Khung trang dùng View/XML. Nội dung từng màn hình do Activity cung cấp qua
+    createPageView() và được thêm vào page_content_container; các phần dùng
+    chung (thanh điều hướng, rail/drawer, mini player) là View native.
 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/page_root"
@@ -34,9 +34,8 @@
 
     <!--
         Dùng match_parent + weight (không dùng 0dp) để LinearLayout không đo
-        lượt đầu với kích thước UNSPECIFIED. ComposeView nằm bên trong sẽ nhận
-        max width/height vô hạn nếu dùng 0dp, làm các thành phần cuộn ngang/dọc
-        của Compose ném IllegalStateException ngay khi mở trang.
+        lượt đầu với kích thước UNSPECIFIED; nội dung trang cần biên rõ ràng
+        để các thành phần cuộn ngang/dọc hoạt động đúng.
     -->
     <LinearLayout
         android:id="@+id/page_main"
@@ -50,13 +49,7 @@
             android:id="@+id/page_content_container"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:layout_weight="1">
-
-            <androidx.compose.ui.platform.ComposeView
-                android:id="@+id/page_compose"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent" />
-        </FrameLayout>
+            android:layout_weight="1" />
 
         <com.luxysiv.puretube.ui.scaffold.MiniPlayerView
             android:id="@+id/page_mini_player"

@@ -1,6 +1,5 @@
 plugins {
   alias(libs.plugins.android.application)
-  alias(libs.plugins.kotlin.compose)
   alias(libs.plugins.google.devtools.ksp)
 }
 
@@ -68,7 +67,6 @@ android {
     targetCompatibility = JavaVersion.VERSION_11
   }
   buildFeatures {
-    compose = true
     buildConfig = true
     // Bật ViewBinding để các màn hình XML mới không phải dùng findViewById.
     viewBinding = true
@@ -104,7 +102,6 @@ if (System.getenv("CI") == "true") {
 }
 
 dependencies {
-  implementation(platform(libs.androidx.compose.bom))
   // Hạ tầng XML View: AppCompat/Material cho theme, widget và Snackbar native.
   implementation(libs.androidx.appcompat)
   implementation(libs.material)
@@ -113,16 +110,10 @@ dependencies {
   implementation(libs.androidx.swiperefreshlayout)
   implementation(libs.coil.view)
   implementation(libs.androidx.lifecycle.runtime.ktx)
-  implementation(libs.androidx.activity.compose)
-  implementation(libs.androidx.compose.material.icons.core)
-  implementation(libs.androidx.compose.material.icons.extended)
-  implementation(libs.androidx.compose.material3)
-  implementation(libs.androidx.compose.ui)
+  implementation(libs.androidx.lifecycle.viewmodel.ktx)
+  implementation(libs.androidx.activity.ktx)
   implementation(libs.androidx.core.ktx)
-  implementation(libs.androidx.lifecycle.runtime.compose)
-  implementation(libs.androidx.lifecycle.viewmodel.compose)
   implementation(libs.androidx.room.runtime)
-  implementation(libs.coil.compose)
   implementation(libs.kotlinx.coroutines.android)
   implementation(libs.okhttp)
   // Trình phát video: Media3 ExoPlayer (thay WebView) + DASH/HLS adaptive

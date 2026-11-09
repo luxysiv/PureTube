@@ -1,4 +1,4 @@
-package com.luxysiv.puretube.ui.screens
+package com.luxysiv.puretube.ui.components
 
 import java.util.Calendar
 import org.junit.Assert.assertEquals

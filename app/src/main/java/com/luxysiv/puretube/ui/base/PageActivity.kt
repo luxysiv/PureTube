@@ -13,10 +13,6 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
-import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -33,7 +29,6 @@ import com.luxysiv.puretube.ui.adaptive.windowWidthClassForWidth
 import com.luxysiv.puretube.ui.navigation.AppTab
 import com.luxysiv.puretube.ui.navigation.PageNavigator
 import com.luxysiv.puretube.ui.scaffold.MiniPlayerView
-import com.luxysiv.puretube.ui.theme.MyApplicationTheme
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -43,10 +38,9 @@ import kotlin.math.roundToInt
  * Mỗi trang vẫn là một Activity riêng với ViewModel riêng; lớp này chỉ chứa
  * phần giao diện lặp lại (snackbar, mini player, bottom bar/rail/drawer).
  *
- * Giai đoạn 1 của quá trình chuyển sang XML View: khung trang và mini player
- * đã là View native, còn nội dung riêng của từng trang vẫn được nhúng qua
- * [ComposeView]. Nhờ vậy app vẫn build và dùng được trong khi các màn hình
- * được chuyển dần ở các giai đoạn sau.
+ * Giai đoạn 6 của quá trình chuyển sang XML View: toàn bộ giao diện đã là View
+ * native, khung trang chỉ còn thanh điều hướng, snackbar và mini player dùng
+ * chung; mỗi trang tự cung cấp nội dung qua [createPageView].
  */
 abstract class PageActivity : AppCompatActivity() {
 
@@ -54,17 +48,8 @@ abstract class PageActivity : AppCompatActivity() {
 
     protected abstract val currentTab: AppTab
 
-    /** Trả về nội dung Compose của trang; được giữ ổn định qua recomposition. */
-    protected open fun pageContent(): @Composable () -> Unit = {}
-
-    /**
-     * Trả về nội dung native của trang (View/XML).
-     *
-     * Khi khác null, [PageActivity] thêm View này vào khung trang và bỏ qua
-     * [pageContent]. Nhờ vậy từng màn hình có thể được chuyển sang XML mà không
-     * ảnh hưởng các màn còn lại.
-     */
-    protected open fun createPageView(): View? = null
+    /** Trả về nội dung native của trang (View/XML). */
+    protected abstract fun createPageView(): View
 
     private lateinit var pageRoot: View
     private lateinit var pageMain: View
@@ -112,27 +97,11 @@ abstract class PageActivity : AppCompatActivity() {
 
     private fun setUpPageContent() {
         val nativeView = createPageView()
-        if (nativeView != null) {
-            contentContainer.addView(
-                nativeView,
-                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-                android.view.ViewGroup.LayoutParams.MATCH_PARENT
-            )
-            return
-        }
-
-        val composeView = findViewById<ComposeView>(R.id.page_compose)
-        composeView.setViewCompositionStrategy(
-            ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed
+        contentContainer.addView(
+            nativeView,
+            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+            android.view.ViewGroup.LayoutParams.MATCH_PARENT
         )
-        composeView.setContent {
-            MyApplicationTheme {
-                ProvideQueueActions(viewModel) {
-                    val content = remember { pageContent() }
-                    content()
-                }
-            }
-        }
     }
 
     private fun setUpMiniPlayer() {

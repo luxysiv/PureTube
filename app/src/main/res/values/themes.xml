@@ -3,9 +3,8 @@
 
     <!--
         Theme XML dùng chung cho giao diện View. Các màu được khai báo trong
-        values/colors.xml và values-night/colors.xml để khớp với bảng màu
-        Compose hiện tại, nhờ vậy phần XML và phần Compose còn lại trông như
-        một ứng dụng duy nhất trong giai đoạn chuyển đổi.
+        values/colors.xml và values-night/colors.xml, nhờ vậy giao diện sáng/tối
+        giữ được cùng một bảng màu trên toàn ứng dụng.
     -->
     <style name="Theme.MyApplication" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="colorPrimary">@color/pure_primary</item>
@@ -23,8 +22,7 @@
 
     <!--
         Trang xem là một lớp nổi trên các trang khác: cửa sổ trong suốt để
-        trang phía sau vẫn hiển thị, không bị dim đen, và không có animation
-        hệ thống để hiệu ứng trượt của Compose là duy nhất.
+        trang phía sau vẫn hiển thị và không bị dim đen.
     -->
     <style name="Theme.MyApplication.Player" parent="@style/Theme.MyApplication">
         <item name="android:windowIsTranslucent">true</item>
