@@ -84,6 +84,17 @@ android {
   }
 }
 
+// In đầy đủ stack trace khi unit test thất bại để log CI có đủ nguyên nhân.
+tasks.withType<Test>().configureEach {
+  testLogging {
+    events("failed")
+    exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+    showStackTraces = true
+    showCauses = true
+    showExceptions = true
+  }
+}
+
 // GitHub Actions chạy unit test trước khi đóng gói APK. Việc này cũng giúp
 // phát hiện sớm lỗi ở tầng trích xuất/parse dù workflow chưa có bước riêng.
 if (System.getenv("CI") == "true") {
