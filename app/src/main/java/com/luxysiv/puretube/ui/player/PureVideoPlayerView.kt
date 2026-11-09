@@ -8,6 +8,7 @@ package com.luxysiv.puretube.ui.player
 
 import android.graphics.Typeface
 import android.util.TypedValue
+import android.view.LayoutInflater
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -121,6 +122,7 @@ import androidx.media3.common.text.CueGroup
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
+import com.luxysiv.puretube.R
 import com.luxysiv.puretube.data.model.SponsorSegment
 import com.luxysiv.puretube.player.AutoPlayMode
 import com.luxysiv.puretube.player.PlaybackPosition
@@ -429,7 +431,13 @@ fun PureVideoPlayerView(
         // ------------------------------------------------------------------
         AndroidView(
             factory = { ctx ->
-                PlayerView(ctx).apply {
+                // TextureView (khai báo trong view_player.xml) thay cho
+                // SurfaceView mặc định: SurfaceView có thể mất surface khi tắt
+                // màn hình và không gắn lại sau khi mở khoá, khiến video đen dù
+                // âm thanh vẫn phát.
+                val view = LayoutInflater.from(ctx)
+                    .inflate(R.layout.view_player, null) as PlayerView
+                view.apply {
                     useController = false
                     resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                     setBackgroundColor(android.graphics.Color.BLACK)
