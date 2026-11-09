@@ -102,4 +102,47 @@
     <string name="subscriptions_empty_title">Chưa có kênh đăng ký</string>
     <string name="subscriptions_empty_message">PureTube dùng các video bạn đã lưu làm nguồn feed Đăng ký. Hãy lưu vài video để xem tại đây.</string>
     <string name="subscriptions_explore">Khám phá video</string>
+
+    <!-- Cài đặt -->
+    <string name="settings_about_description">Phát video bằng luồng trực tiếp từ YouTube qua InnerTube. Dự án mã nguồn mở theo giấy phép GPL-3.0.</string>
+    <string name="settings_source">Mã nguồn</string>
+    <string name="settings_license">GPL-3.0</string>
+    <string name="settings_disclaimer">Dữ liệu công khai lấy trực tiếp từ YouTube. PureTube không liên kết với YouTube.</string>
+    <string name="settings_sponsor_api_message">Địa chỉ API skipSegments. Để trống để dùng máy chủ chính thức sponsor.ajay.app.</string>
+    <string name="settings_sponsor_api_hint">API URL</string>
+    <string name="settings_account_subtitle">Tài khoản của bạn • v%1$s</string>
+    <string name="settings_about_title">PureTube Android v%1$s</string>
+    <string name="settings_section_playback">PHÁT VIDEO</string>
+    <string name="settings_section_sponsor">SPONSORBLOCK</string>
+    <string name="settings_section_sponsor_categories">XỬ LÝ THEO DANH MỤC</string>
+    <string name="settings_section_content">NỘI DUNG TRANG XEM</string>
+    <string name="settings_section_data">DỮ LIỆU &amp; LỊCH SỬ</string>
+    <string name="settings_section_about">VỀ PURETUBE</string>
+    <string name="settings_auto">Tự động</string>
+    <string name="settings_default">Mặc định</string>
+    <string name="settings_custom">Tùy chỉnh</string>
+    <string name="settings_empty">Trống</string>
+    <string name="settings_k_channel">%1$d kênh</string>
+    <string name="settings_off">Tắt</string>
+    <string name="settings_minutes_short">%1$dp</string>
+    <string name="settings_delete">Xóa</string>
+    <string name="settings_export">Xuất</string>
+    <string name="settings_import">Chọn tệp</string>
+    <string name="settings_confirm">Xác nhận</string>
+    <string name="settings_cancel">Hủy</string>
+    <string name="settings_close">Đóng</string>
+    <string name="settings_save">Lưu</string>
+    <string name="settings_clear_history_title">Xóa toàn bộ lịch sử xem?</string>
+    <string name="settings_clear_history_message">Lịch sử và tiến độ xem sẽ bị xóa. Video trong Yêu thích / Xem sau vẫn được giữ.</string>
+    <string name="settings_clear_search_title">Xóa lịch sử tìm kiếm?</string>
+    <string name="settings_clear_search_message">Các từ khóa đã tìm sẽ bị xóa khỏi thiết bị.</string>
+    <string name="settings_clear_whitelist_title">Xoá danh sách miễn trừ?</string>
+    <string name="settings_clear_whitelist_message">SponsorBlock sẽ áp dụng lại cho tất cả kênh đã miễn trừ.</string>
+    <string name="settings_sleep_title">Hẹn giờ tắt ứng dụng</string>
+    <string name="settings_wifi_quality">Chất lượng trên Wi-Fi</string>
+    <string name="settings_mobile_quality">Chất lượng trên dữ liệu di động</string>
+    <string name="settings_speed">Tốc độ phát</string>
+    <string name="settings_pitch">Cao độ</string>
+    <string name="settings_sponsor_api_title">Máy chủ SponsorBlock</string>
+    <string name="settings_clear_history_confirm">Xóa hết</string>
 </resources>
