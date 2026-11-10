@@ -84,6 +84,12 @@ android {
 
 // In đầy đủ stack trace khi unit test thất bại để log CI có đủ nguyên nhân.
 tasks.withType<Test>().configureEach {
+  // Robolectric tải sẵn gói android-all từ Maven Central lúc chạy test. IP dùng chung
+  // trên CI đôi khi bị chặn 429, nên lấy qua mirror chính thức của Google.
+  systemProperty(
+    "robolectric.dependency.repo.url",
+    "https://maven-central.storage-download.googleapis.com/maven2",
+  )
   testLogging {
     events("failed")
     exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
