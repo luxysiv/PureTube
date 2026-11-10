@@ -30,6 +30,8 @@ data class PlaybackUiState(
     val isAutoNextEnabled: Boolean = true,
     val isResumeEnabled: Boolean = true,
     val sleepTimerMinutes: Int = 0,
+    /** Số giây còn lại của hẹn giờ ngủ (0 = không đếm ngược). */
+    val sleepTimerRemainingSeconds: Int = 0,
     val failure: PlaybackFailure? = null
 )
 

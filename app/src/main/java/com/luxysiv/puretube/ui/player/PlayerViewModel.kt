@@ -13,6 +13,26 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
+ * Trạng thái bình luận gộp thành một khối.
+ *
+ * Trước đây mỗi trường là một `StateFlow` riêng, khiến Activity phải mở 10
+ * collector và dựng lại sheet bình luận 10 lần cho mỗi thay đổi nhỏ. Một state
+ * duy nhất cho phép so sánh/diff và chỉ render một lần.
+ */
+data class CommentsUiState(
+    val comments: List<CommentItem> = emptyList(),
+    val loading: Boolean = false,
+    val hasMore: Boolean = false,
+    val total: Int = 0,
+    val disabled: Boolean = false,
+    val error: Boolean = false,
+    val replies: Map<String, List<CommentItem>> = emptyMap(),
+    val replyLoading: Set<String> = emptySet(),
+    val replyHasMore: Set<String> = emptySet(),
+    val replyError: Set<String> = emptySet()
+)
+
+/**
  * ViewModel riêng cho trang xem video.
  *
  * Trạng thái phát/kế hoạch/hàng đợi dùng chung nằm ở [PureTubeViewModel]; lớp
@@ -21,38 +41,8 @@ import kotlinx.coroutines.launch
 class PlayerViewModel(application: Application) : PureTubeViewModel(application) {
 
     // Bình luận thật của video đang xem (phân trang qua CommentsExtractor)
-    private val _comments = MutableStateFlow<List<CommentItem>>(emptyList())
-    val comments: StateFlow<List<CommentItem>> = _comments.asStateFlow()
-
-    private val _commentsLoading = MutableStateFlow(false)
-    val commentsLoading: StateFlow<Boolean> = _commentsLoading.asStateFlow()
-
-    private val _commentsHasMore = MutableStateFlow(false)
-    val commentsHasMore: StateFlow<Boolean> = _commentsHasMore.asStateFlow()
-
-    private val _commentsTotal = MutableStateFlow(0)
-    val commentsTotal: StateFlow<Int> = _commentsTotal.asStateFlow()
-
-    private val _commentsDisabled = MutableStateFlow(false)
-    val commentsDisabled: StateFlow<Boolean> = _commentsDisabled.asStateFlow()
-
-    private val _commentsError = MutableStateFlow(false)
-    val commentsError: StateFlow<Boolean> = _commentsError.asStateFlow()
-
-    /** Phản hồi thật theo id bình luận cha; chỉ chứa mục đã tải. */
-    private val _commentReplies =
-        MutableStateFlow<Map<String, List<CommentItem>>>(emptyMap())
-    val commentReplies: StateFlow<Map<String, List<CommentItem>>> =
-        _commentReplies.asStateFlow()
-
-    private val _replyLoading = MutableStateFlow<Set<String>>(emptySet())
-    val replyLoading: StateFlow<Set<String>> = _replyLoading.asStateFlow()
-
-    private val _replyHasMore = MutableStateFlow<Set<String>>(emptySet())
-    val replyHasMore: StateFlow<Set<String>> = _replyHasMore.asStateFlow()
-
-    private val _replyError = MutableStateFlow<Set<String>>(emptySet())
-    val replyError: StateFlow<Set<String>> = _replyError.asStateFlow()
+    private val _commentsState = MutableStateFlow(CommentsUiState())
+    val commentsState: StateFlow<CommentsUiState> = _commentsState.asStateFlow()
 
     // Job tải bình luận + video id đang sở hữu kết quả (chống ghi đè khi đổi video nhanh)
     private var commentsJob: Job? = null
@@ -72,25 +62,29 @@ class PlayerViewModel(application: Application) : PureTubeViewModel(application)
         }
     }
 
-    /** Tải trang bình luận kế tiếp (nút "Xem thêm bình luận"). */
+    /** Tải trang bình luận kế tiếp (nút "Xem thêm bình luận" hoặc cuộn tới cuối). */
     fun loadMoreComments() {
-        if (_commentsLoading.value || !_commentsHasMore.value) return
+        val state = _commentsState.value
+        if (state.loading || !state.hasMore) return
         val videoId = commentsVideoId ?: return
-        _commentsLoading.value = true
-        _commentsError.value = false
+        _commentsState.update { it.copy(loading = true, error = false) }
         commentsJob = viewModelScope.launch {
             val page = YouTubeDataRepository.getComments(videoId, loadMore = true)
             if (commentsVideoId != videoId) return@launch
             if (page == null) {
-                _commentsError.value = true
+                _commentsState.update { it.copy(error = true, loading = false) }
             } else {
-                val existingIds = _comments.value.mapTo(mutableSetOf()) { it.id }
-                _comments.value = _comments.value +
-                    page.comments.filter { it.id !in existingIds }
-                _commentsHasMore.value = page.hasMore
-                if (page.totalCount > 0) _commentsTotal.value = page.totalCount
+                _commentsState.update { current ->
+                    val existingIds = current.comments.mapTo(mutableSetOf()) { it.id }
+                    current.copy(
+                        comments = current.comments +
+                            page.comments.filter { it.id !in existingIds },
+                        hasMore = page.hasMore,
+                        total = if (page.totalCount > 0) page.totalCount else current.total,
+                        loading = false
+                    )
+                }
             }
-            _commentsLoading.value = false
         }
     }
 
@@ -105,12 +99,17 @@ class PlayerViewModel(application: Application) : PureTubeViewModel(application)
      */
     fun loadReplies(commentId: String) {
         val videoId = commentsVideoId ?: return
-        if (commentId in _replyLoading.value) return
-        val alreadyLoaded = _commentReplies.value.containsKey(commentId)
-        if (alreadyLoaded && commentId !in _replyHasMore.value) return
+        val state = _commentsState.value
+        if (commentId in state.replyLoading) return
+        val alreadyLoaded = state.replies.containsKey(commentId)
+        if (alreadyLoaded && commentId !in state.replyHasMore) return
 
-        _replyError.update { it - commentId }
-        _replyLoading.update { it + commentId }
+        _commentsState.update {
+            it.copy(
+                replyError = it.replyError - commentId,
+                replyLoading = it.replyLoading + commentId
+            )
+        }
         val job = viewModelScope.launch {
             val page = YouTubeDataRepository.getCommentReplies(
                 videoId = videoId,
@@ -119,21 +118,32 @@ class PlayerViewModel(application: Application) : PureTubeViewModel(application)
             )
             if (commentsVideoId != videoId) return@launch
             if (page == null) {
-                _replyError.update { it + commentId }
-            } else {
-                val previous = _commentReplies.value[commentId].orEmpty()
-                val merged = if (alreadyLoaded) {
-                    val existingIds = previous.mapTo(mutableSetOf()) { it.id }
-                    previous + page.comments.filter { it.id !in existingIds }
-                } else {
-                    page.comments
+                _commentsState.update {
+                    it.copy(
+                        replyError = it.replyError + commentId,
+                        replyLoading = it.replyLoading - commentId
+                    )
                 }
-                _commentReplies.update { it + (commentId to merged) }
-                _replyHasMore.update {
-                    if (page.hasMore) it + commentId else it - commentId
+            } else {
+                _commentsState.update { current ->
+                    val previous = current.replies[commentId].orEmpty()
+                    val merged = if (alreadyLoaded) {
+                        val existingIds = previous.mapTo(mutableSetOf()) { it.id }
+                        previous + page.comments.filter { it.id !in existingIds }
+                    } else {
+                        page.comments
+                    }
+                    current.copy(
+                        replies = current.replies + (commentId to merged),
+                        replyHasMore = if (page.hasMore) {
+                            current.replyHasMore + commentId
+                        } else {
+                            current.replyHasMore - commentId
+                        },
+                        replyLoading = current.replyLoading - commentId
+                    )
                 }
             }
-            _replyLoading.update { it - commentId }
             replyJobs.remove(commentId)
         }
         replyJobs[commentId] = job
@@ -148,8 +158,8 @@ class PlayerViewModel(application: Application) : PureTubeViewModel(application)
         if (enabled) {
             // Không tải bình luận khi người dùng đã ẩn để tiết kiệm dữ liệu.
             commentsJob?.cancel()
-            _commentsLoading.value = false
-        } else if (_comments.value.isEmpty()) {
+            _commentsState.update { it.copy(loading = false) }
+        } else if (_commentsState.value.comments.isEmpty()) {
             // Bật lại sau khi ẩn: nạp bình luận cho video đang xem.
             playerState.value.currentVideo?.let { startComments(it.id) }
         }
@@ -161,33 +171,28 @@ class PlayerViewModel(application: Application) : PureTubeViewModel(application)
         replyJobs.values.forEach { it.cancel() }
         replyJobs.clear()
         commentsVideoId = videoId
-        _comments.value = emptyList()
-        _commentsTotal.value = 0
-        _commentsHasMore.value = false
-        _commentsDisabled.value = false
-        _commentsError.value = false
-        _replyError.value = emptySet()
-        _replyLoading.value = emptySet()
-        _replyHasMore.value = emptySet()
-        _commentReplies.value = emptyMap()
+        _commentsState.value = CommentsUiState()
         if (settings.hideComments) {
             // Người dùng đã ẩn bình luận: không gọi mạng.
-            _commentsLoading.value = false
             return
         }
-        _commentsLoading.value = true
+        _commentsState.update { it.copy(loading = true) }
         commentsJob = viewModelScope.launch {
             val page = YouTubeDataRepository.getComments(videoId, loadMore = false)
             if (commentsVideoId != videoId) return@launch
             if (page == null) {
-                _commentsError.value = true
+                _commentsState.update { it.copy(error = true, loading = false) }
             } else {
-                _comments.value = page.comments
-                _commentsHasMore.value = page.hasMore
-                _commentsTotal.value = page.totalCount
-                _commentsDisabled.value = page.isDisabled
+                _commentsState.update {
+                    it.copy(
+                        comments = page.comments,
+                        hasMore = page.hasMore,
+                        total = page.totalCount,
+                        disabled = page.isDisabled,
+                        loading = false
+                    )
+                }
             }
-            _commentsLoading.value = false
         }
     }
 
@@ -196,16 +201,7 @@ class PlayerViewModel(application: Application) : PureTubeViewModel(application)
         replyJobs.values.forEach { it.cancel() }
         replyJobs.clear()
         commentsVideoId = null
-        _comments.value = emptyList()
-        _commentsLoading.value = false
-        _commentsHasMore.value = false
-        _commentsTotal.value = 0
-        _commentsDisabled.value = false
-        _commentsError.value = false
-        _replyError.value = emptySet()
-        _replyLoading.value = emptySet()
-        _replyHasMore.value = emptySet()
-        _commentReplies.value = emptyMap()
+        _commentsState.value = CommentsUiState()
     }
 
     override fun onCleared() {

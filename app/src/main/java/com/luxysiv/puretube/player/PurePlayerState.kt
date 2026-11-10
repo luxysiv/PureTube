@@ -48,6 +48,8 @@ data class PurePlayerState(
     /** Kênh của video hiện tại nằm trong danh sách miễn trừ. */
     val isCurrentChannelSponsorWhitelisted: Boolean = false,
     val sleepTimerMinutes: Int = 0,
+    /** Số giây còn lại của hẹn giờ ngủ (0 = không đếm ngược). */
+    val sleepTimerRemainingSeconds: Int = 0,
     val isFavorite: Boolean = false,
     val isWatchLater: Boolean = false,
     /** Nhãn chất lượng hiệu lực đang dùng, ví dụ "720p" hoặc "Tự động · 480p". */

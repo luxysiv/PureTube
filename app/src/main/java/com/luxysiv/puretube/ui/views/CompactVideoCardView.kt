@@ -33,11 +33,13 @@ class CompactVideoCardView @JvmOverloads constructor(
     private val metaView: TextView
     private val snippetHeaderView: TextView
     private val snippetBodyView: TextView
+    private val nowPlayingView: TextView
     private val menuButton: ImageButton
 
     private var video: VideoItem? = null
     private var isFavorite = false
     private var isWatchLater = false
+    private var isCurrent = false
     private var actions: VideoCardActions? = null
 
     init {
@@ -54,9 +56,11 @@ class CompactVideoCardView @JvmOverloads constructor(
         metaView = findViewById(R.id.card_meta)
         snippetHeaderView = findViewById(R.id.card_snippet_header)
         snippetBodyView = findViewById(R.id.card_snippet_body)
+        nowPlayingView = findViewById(R.id.card_now_playing)
         menuButton = findViewById(R.id.card_menu)
 
         setOnClickListener {
+            if (isCurrent) return@setOnClickListener
             video?.let { actions?.onClick?.invoke(it) }
         }
         menuButton.setOnClickListener {
@@ -79,11 +83,13 @@ class CompactVideoCardView @JvmOverloads constructor(
         isWatchLater: Boolean = false,
         progressFraction: Float = 0f,
         showSnippet: Boolean = false,
+        isCurrent: Boolean = false,
         actions: VideoCardActions
     ) {
         this.video = video
         this.isFavorite = isFavorite
         this.isWatchLater = isWatchLater
+        this.isCurrent = isCurrent
         this.actions = actions
 
         val configuration = resources.configuration
@@ -98,6 +104,7 @@ class CompactVideoCardView @JvmOverloads constructor(
         thumbnailContainer.layoutParams = params
 
         titleView.text = video.title
+        nowPlayingView.visibility = if (isCurrent) View.VISIBLE else View.GONE
 
         if (showSnippet) {
             channelView.visibility = View.GONE

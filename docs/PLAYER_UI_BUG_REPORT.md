@@ -3,7 +3,7 @@
 - **Phạm vi:** module trình phát (`ui/player`, `player/`, layout player). Không bao gồm feed, tìm kiếm, thư viện.
 - **Mốc mã nguồn:** `1242f79` (nhánh hiện tại), `versionName = 1.8.3`, `targetSdk = 36`.
 - **Phương pháp:** đọc mã nguồn + layout, đối chiếu với ý đồ thiết kế trong `docs/PLAYER_REDESIGN.md`. Mọi kết luận đều kèm `file:dòng`.
-- **Trạng thái:** đã sửa **đợt 1** (P0-2, P0-3, P1-3, P1-4, P1-5, P2-5, P2-6) và **đợt 2** (P0-1, P1-1, P1-2, P1-6, P2-7). Các mục còn lại chưa sửa.
+- **Trạng thái:** đã sửa **đợt 1** (P0-2, P0-3, P1-3, P1-4, P1-5, P2-5, P2-6), **đợt 2** (P0-1, P1-1, P1-2, P1-6, P2-7) và **đợt 3** (P2-1, P2-2, P2-3, P2-4, P2-8, P2-9, P2-10, P3-1…P3-5). Toàn bộ 24 mục đã được xử lý.
 
 ### Đợt 1 đã sửa
 
@@ -26,6 +26,23 @@
 | P1-2 | `PlayerHudView.render()` ẩn previous/next/rewind/forward và mix khi `isLive`; `onStopTrackingTouch()`/`finishDrag()` thêm guard `!isLive`. Seekbar + nhãn thời gian vẫn ẩn như cũ, chỉ còn badge "TRỰC TIẾP". |
 | P1-6 | `updateSubtitleLayout()` tính lại `bottomPaddingFraction` theo trạng thái điều khiển: chừa ~96dp khi HUD hiện, ~24dp khi ẩn; gọi lại mỗi khi `applyControlsVisibility()` đổi trạng thái. |
 | P2-7 | `selectedQualityLabel()` dùng `effectiveQualityHeight()`; khi Data Saver hạ trần 480p lúc để "Tự động", nhãn thành "Tự động · 480p" và dialog chất lượng có ghi chú. |
+
+### Đợt 3 đã sửa
+
+| ID | Thay đổi chính |
+|---|---|
+| P2-1 | Gom toàn bộ state bình luận vào `CommentsUiState` + một `StateFlow` (`PlayerViewModel.commentsState`), Activity chỉ còn một collector. Sheet bình luận chuyển sang `RecyclerView` + `CommentSheetAdapter`/`DiffUtil` (header là một dòng), phân trang bằng `addOnScrollListener`; preview vẫn 3 dòng nhưng dùng chung `bindCommentRow()`. |
+| P2-2 | `view_player_comment_row.xml` dùng `ChannelAvatarView` + ảnh thật (`avatarUrl`), tick xác minh (`ic_verified`), badge "Tác giả" và icon tim; `bindCommentRow()` bind đủ `isVerified`, `isChannelOwner`, `isHeartedByUploader`. |
+| P2-3 | `CompactVideoCardView.bind()` nhận `isCurrent`; mix sheet so `mixVideo.id == currentVideo.id`, hiện badge "Đang phát" và bấm video đang phát là no-op. |
+| P2-4 | `PlaybackUiState`/`PurePlayerState` thêm `sleepTimerRemainingSeconds`; `PlaybackCoordinator.setSleepTimer()` cập nhật mỗi giây, pill hiện "Còn mm:ss", hết giờ phát snackbar `player_sleep_finished`. |
+| P2-8 | PiP có `RemoteAction` play/pause/previous/next qua `PlayerPipActionReceiver` (broadcast tường minh), aspect lấy từ `PlayerHudView.videoAspectRatio` (fallback 16:9), `setAutoEnterEnabled` trên API 31+, đóng mọi sheet trước khi vào PiP. |
+| P2-9 | `PlayerNativeView.updateLayoutMetrics()` thêm bố cục 2 cột khi rộng ≥ 600dp (không fullscreen/PiP): video 60% bên trái, thông tin/bình luận/liên quan cuộn độc lập bên phải; inset trái được bỏ ở cột phải. |
+| P2-10 | `PlaybackCoordinator` thêm `isResolving` + `pendingPlayAfterResolve`; `togglePlayPause()` khi đang resolve chỉ ghi nhận ý định rồi áp dụng trong `finally` sau khi nạp xong, không phát lại video cũ. |
+| P3-1 | Resource hoá chuỗi player/HUD/bình luận/hàng đợi/chất lượng/hẹn giờ trong `strings.xml`; `view_player_hud.xml` dùng `@string/...` cho toàn bộ `contentDescription`/`text`. |
+| P3-2 | `PlayerNativeView` không còn so sánh literal `"Tự động"`; nhãn chất lượng lấy từ state có cấu trúc và resource. |
+| P3-3 | `PlayerNativeView` kế thừa `CoordinatorLayout` để `Snackbar` neo đúng và không đè lên điều khiển. |
+| P3-4 | `PlayerSeekBar.onDraw()` vẽ marker SponsorBlock **sau** `super.onDraw()` để không bị lớp progress phủ. |
+| P3-5 | Xoá `progressFromFraction`, `commentsSheetContainer`/`rebuildCommentsSheet`, `currentDetails`, `isInPiP`, `pipRequested` và các import chết. |
 
 ## Thang mức độ
 
@@ -251,7 +268,7 @@ Khi điều khiển hiện (3.5s sau thao tác), phụ đề nằm ngay dưới/
 
 ## P2 — Trung bình
 
-### P2-1. Sheet bình luận dựng lại toàn bộ, dùng `ScrollView`
+### P2-1. Sheet bình luận dựng lại toàn bộ, dùng `ScrollView` — ✅ đã sửa (đợt 3)
 
 **Bằng chứng**
 - `PlayerNativeView.kt:647-660` — `showCommentsSheet()` dùng `ScrollView` + `LinearLayout`, không `RecyclerView`.
@@ -267,7 +284,7 @@ Mỗi thay đổi nhỏ (ví dụ đang tải thêm reply) xoá và dựng lại
 - Dùng `RecyclerView` + `ListAdapter`/`DiffUtil` cho sheet và preview.
 - Phân trang bằng `addOnScrollListener` thay vì nút "Tải thêm".
 
-### P2-2. Bỏ qua avatar, tick xác minh, tim chủ kênh trong bình luận
+### P2-2. Bỏ qua avatar, tick xác minh, tim chủ kênh trong bình luận — ✅ đã sửa (đợt 3)
 
 **Bằng chứng**
 - `view_player_comment_row.xml` — `comment_avatar` là `TextView` 32dp, nền xám, chữ cái; không `ImageView`.
@@ -281,7 +298,7 @@ Bình luận trông "nghèo" so với YouTube; mất tín hiệu quan trọng (c
 - Thêm `ShapeableImageView` cho avatar, bind `avatarUrl` (fallback chữ cái như hiện tại).
 - Thêm icon verified cạnh tên; badge "Tác giả" cho `isChannelOwner`; icon tim cho `isHeartedByUploader`.
 
-### P2-3. Mix sheet không đánh dấu video đang phát
+### P2-3. Mix sheet không đánh dấu video đang phát — ✅ đã sửa (đợt 3)
 
 **Bằng chứng**
 - `PlayerNativeView.kt:888-900` — lặp `mix.videos`, `card.bind(...)` với `onClick = { sheet.dismiss(); onSelectVideo(it) }`; không truyền `isPlaying`/`isCurrent`.
@@ -293,7 +310,7 @@ Trong danh sách kết hợp, người dùng không biết mình đang ở video
 **Hướng sửa**
 - So sánh `mixVideo.id == state.currentVideo?.id`, thêm nền/viền nhấn + nhãn "Đang phát", và no-op khi bấm chính video đó.
 
-### P2-4. Đồng hồ ngủ không đếm ngược, nhãn mơ hồ
+### P2-4. Đồng hồ ngủ không đếm ngược, nhãn mơ hồ — ✅ đã sửa (đợt 3)
 
 **Bằng chứng**
 - `PlayerNativeView.kt:479-484` — pill hiển thị `"${state.sleepTimerMinutes} phút"` hoặc `settings_sleep_title`; không có thời gian còn lại.
@@ -345,7 +362,7 @@ Người dùng bật tiết kiệm dữ liệu, video phát 480p nhưng UI ghi "
 - `selectedQualityLabel` phản ánh `effectiveQualityHeight()` (hoặc thêm hậu tố "· tiết kiệm dữ liệu").
 - Trong dialog chất lượng, hiển thị dòng ghi chú khi data saver đang bật.
 
-### P2-8. PiP không có action, aspect cố định 16:9, không auto-enter
+### P2-8. PiP không có action, aspect cố định 16:9, không auto-enter — ✅ đã sửa (đợt 3)
 
 **Bằng chứng**
 - `PlayerActivity.kt:340-346` — `PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9))`, không `setActions(...)`.
@@ -360,7 +377,7 @@ Trong PiP không có nút play/pause/next; video dọc (Shorts) bị letterbox n
 - Tính aspect theo `videoSize` thực tế (fallback 16:9).
 - Dùng `setAutoEnterEnabled(true)` khi API >= 31; đóng mọi sheet trước khi vào PiP.
 
-### P2-9. Không có layout 2 cột cho tablet/landscape
+### P2-9. Không có layout 2 cột cho tablet/landscape — ✅ đã sửa (đợt 3)
 
 **Bằng chứng**
 - `PlayerNativeView.kt:379-403` — `updateLayoutMetrics()`: nếu không fullscreen thì `videoHeight = width * 9 / 16`, `detailsScroll` đặt `topMargin = videoHeight`, luôn 1 cột dọc.
@@ -373,7 +390,7 @@ Trên tablet/landscape, player chiếm toàn bộ chiều rộng với dải đe
 - Với `w >= 600dp` hoặc landscape: bố cục 2 cột — player bên trái (hoặc trên) + related/comments bên phải.
 - Dùng `ConstraintLayout`/`layout-sw600dp` thay vì tính `topMargin` thủ công.
 
-### P2-10. Race play/pause trong lúc resolve video mới
+### P2-10. Race play/pause trong lúc resolve video mới — ✅ đã sửa (đợt 3)
 
 **Bằng chứng**
 - `PlaybackCoordinator.kt:271-...` — `play()` resolve bất đồng bộ; trước khi resolve xong chỉ `engine.pause()` media cũ (không `clearMediaItems`).
@@ -391,7 +408,7 @@ Người dùng bấm video mới rồi nhanh tay bấm play → nghe/nhìn thoá
 
 ## P3 — Thấp
 
-### P3-1. Nhiều chuỗi tiếng Việt hardcode trong Kotlin
+### P3-1. Nhiều chuỗi tiếng Việt hardcode trong Kotlin — ✅ đã sửa (đợt 3)
 
 **Bằng chứng**
 - `PlayerHudView.kt:492-494` — "Tự động phát: tắt/bài kế tiếp/lặp một bài".
@@ -406,7 +423,7 @@ Không thể bản địa hoá; không nhất quán với `strings.xml` (một s
 **Hướng sửa**
 - Chuyển toàn bộ sang `strings.xml` với placeholder (`%1$d`, `%1$s`).
 
-### P3-2. So sánh chuỗi `"Tự động"` dễ vỡ khi đổi ngôn ngữ
+### P3-2. So sánh chuỗi `"Tự động"` dễ vỡ khi đổi ngôn ngữ — ✅ đã sửa (đợt 3)
 
 **Bằng chứng**
 - `PlayerNativeView.kt:964` — `if (state.selectedQuality == "Tự động")`.
@@ -419,7 +436,7 @@ Nếu đổi ngôn ngữ/đổi chuỗi `player_auto`, so sánh hỏng → nhãn
 **Hướng sửa**
 - Dùng kiểu dữ liệu có cấu trúc (`QualitySelection.Auto` / `.Fixed(height)`) thay vì `String`; hoặc so sánh với `getString(R.string.player_auto)`.
 
-### P3-3. Snackbar không có `CoordinatorLayout`, đè lên điều khiển
+### P3-3. Snackbar không có `CoordinatorLayout`, đè lên điều khiển — ✅ đã sửa (đợt 3)
 
 **Bằng chứng**
 - `PlayerActivity.kt:230` — `Snackbar.make(playerView, text, Snackbar.LENGTH_SHORT).show()`; root là `PlayerNativeView` (FrameLayout), không phải `CoordinatorLayout`.
@@ -430,7 +447,7 @@ Snackbar neo đáy `playerView`, có thể đè lên thanh seek/hàng nút hoặ
 **Hướng sửa**
 - Bọc root trong `CoordinatorLayout`, hoặc đặt snackbar trên `hud_bottom_controls` với margin inset.
 
-### P3-4. Marker SponsorBlock có thể bị lớp progress vẽ đè
+### P3-4. Marker SponsorBlock có thể bị lớp progress vẽ đè — ✅ đã sửa (đợt 3)
 
 **Bằng chứng**
 - `PlayerSeekBar.kt:33-56` — `onDraw()` vẽ marker SponsorBlock **trước** `super.onDraw()` (dòng 56); `progressDrawable` (lớp progress) vẽ sau nên có thể phủ lên marker ở đoạn đã phát.
@@ -441,7 +458,7 @@ Marker đoạn tài trợ ở phần đã phát bị mờ/khuất, khó thấy.
 **Hướng sửa**
 - Vẽ marker **sau** `super.onDraw()` hoặc thêm lớp overlay riêng trên cùng.
 
-### P3-5. Trường/import/method chết
+### P3-5. Trường/import/method chết — ✅ đã sửa (đợt 3)
 
 **Bằng chứng**
 - `PlayerActivity.kt:33` — `import ...RepeatMode` không dùng.
@@ -471,7 +488,7 @@ Nợ kỹ thuật, dễ gây hiểu nhầm khi bảo trì.
 7. P1-2: chế độ live đúng.
 8. P1-6: đẩy phụ đề khi hiện điều khiển.
 
-**Đợt 3 (chất lượng & thẩm mỹ)**
+**Đợt 3 (chất lượng & thẩm mỹ) — ✅ đã hoàn tất**
 9. P2-1/P2-2: `RecyclerView` + avatar/badge bình luận.
 10. P2-3, P2-4, P2-8, P2-9, P2-10.
 11. P3-1…P3-5: resource hoá chuỗi, dọn mã chết.
@@ -481,4 +498,4 @@ Nợ kỹ thuật, dễ gây hiểu nhầm khi bảo trì.
 - Không tìm thấy bất kỳ tham chiếu UI nào tới `queue.queue`, `hasNext`, `shuffleQueue`, `clearQueue`, `cycleRepeatMode` trong `ui/` (chỉ ViewModel expose).
 - `docs/PLAYER_REDESIGN.md` ghi rõ giai đoạn 5 (tách UI/state) **chưa bắt đầu** và live nên ẩn next/previous — nhiều lỗi trên là hệ quả trực tiếp của việc này.
 - `targetSdk = 36` là nguyên nhân khiến P0-3 mang tính bắt buộc, không phải "nice to have".
-- Đợt 1 đã build xanh trên GitHub Actions (unit test + release APK). Đợt 2 mới được rà soát tĩnh trong môi trường không có JDK/Android SDK; cần chờ CI và kiểm tra thủ công queue sheet, chất lượng theo mạng/Data Saver, live stream và phụ đề khi HUD hiện trước khi phát hành.
+- Đợt 1 và đợt 2 đã build xanh trên GitHub Actions (unit test + release APK). Đợt 3 mới được rà soát tĩnh trong môi trường không có JDK/Android SDK; cần chờ CI và kiểm tra thủ công: sheet bình luận (cuộn phân trang, avatar/tick/tim), mix sheet (badge "Đang phát"), đếm ngược hẹn giờ + snackbar, PiP (aspect video dọc, nút điều khiển, auto-enter trên Android 12+), bố cục 2 cột trên tablet/landscape và thao tác play/pause ngay khi chuyển video trước khi phát hành.

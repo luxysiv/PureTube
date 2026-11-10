@@ -18,16 +18,17 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.widget.SwitchCompat
+import androidx.coordinatorlayout.widget.CoordinatorLayout
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.widget.ImageViewCompat
 import androidx.media3.common.Player
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.bottomsheet.BottomSheetDialog
-import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.luxysiv.puretube.R
 import com.luxysiv.puretube.data.model.CommentItem
-import com.luxysiv.puretube.data.model.MixPlaylist
 import com.luxysiv.puretube.data.model.PlaybackPlan
 import com.luxysiv.puretube.data.model.VideoDetails
 import com.luxysiv.puretube.data.model.VideoItem
@@ -55,7 +56,7 @@ class PlayerNativeView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
     defStyleAttr: Int = 0
-) : FrameLayout(context, attrs, defStyleAttr) {
+) : CoordinatorLayout(context, attrs, defStyleAttr) {
 
     val playerHud: PlayerHudView
 
@@ -162,6 +163,7 @@ class PlayerNativeView @JvmOverloads constructor(
 
     private var fullscreen = false
     private var inPip = false
+    private var twoColumn = false
 
     /** Chữ ký nội dung dưới trình phát, tránh dựng lại khi dữ liệu không đổi. */
     private var detailsSignature: DetailsSignature? = null
@@ -182,7 +184,7 @@ class PlayerNativeView @JvmOverloads constructor(
     )
 
     private var commentsDialog: BottomSheetDialog? = null
-    private var commentsSheetContainer: LinearLayout? = null
+    private var commentsAdapter: CommentSheetAdapter? = null
     private var settingsDialog: BottomSheetDialog? = null
     private var settingsSheetContainer: LinearLayout? = null
     private var mixDialog: BottomSheetDialog? = null
@@ -362,41 +364,39 @@ class PlayerNativeView @JvmOverloads constructor(
         renderDetails()
     }
 
-    fun updateComments(
-        comments: List<CommentItem>,
-        loading: Boolean,
-        hasMore: Boolean,
-        total: Int,
-        disabled: Boolean,
-        error: Boolean,
-        replies: Map<String, List<CommentItem>>,
-        replyLoading: Set<String>,
-        replyHasMore: Set<String>,
-        replyError: Set<String>
-    ) {
-        this.comments = comments
-        this.commentsLoading = loading
-        this.commentsHasMore = hasMore
-        this.commentsTotal = total
-        this.commentsDisabled = disabled
-        this.commentsError = error
-        this.commentReplies = replies
-        this.replyLoading = replyLoading
-        this.replyHasMore = replyHasMore
-        this.replyError = replyError
+    fun updateComments(state: CommentsUiState) {
+        this.comments = state.comments
+        this.commentsLoading = state.loading
+        this.commentsHasMore = state.hasMore
+        this.commentsTotal = state.total
+        this.commentsDisabled = state.disabled
+        this.commentsError = state.error
+        this.commentReplies = state.replies
+        this.replyLoading = state.replyLoading
+        this.replyHasMore = state.replyHasMore
+        this.replyError = state.replyError
         renderCommentsPreview()
-        rebuildCommentsSheet()
+        commentsAdapter?.submit(buildCommentSheetItems())
+    }
+
+    /** Tỉ lệ khung hình thật của video, dùng cho PiP; null khi chưa biết. */
+    val videoAspectRatio: Float?
+        get() = playerHud.videoAspectRatio
+
+    /** Đóng mọi sheet trước khi vào PiP để không còn dialog treo trên màn hình. */
+    fun dismissSheets() {
+        commentsDialog?.dismiss()
+        settingsDialog?.dismiss()
+        mixDialog?.dismiss()
+        queueDialog?.dismiss()
+        descriptionDialog?.dismiss()
     }
 
     fun onResume() = playerHud.onResume()
 
     fun release() {
         playerHud.release()
-        commentsDialog?.dismiss()
-        settingsDialog?.dismiss()
-        mixDialog?.dismiss()
-        queueDialog?.dismiss()
-        descriptionDialog?.dismiss()
+        dismissSheets()
     }
 
     fun setPipMode(inPip: Boolean) {
@@ -415,27 +415,65 @@ class PlayerNativeView @JvmOverloads constructor(
         val bars = insets.getInsets(
             WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
         )
-        detailsScroll.setPadding(bars.left, 0, bars.right, bars.bottom)
+        val screenWidth = if (width > 0) width else resources.displayMetrics.widthPixels
+        // Ở bố cục 2 cột, video đã nằm bên trái nên nội dung bên phải không cần
+        // chừa inset trái; chỉ chừa cạnh phải và đáy.
+        detailsScroll.setPadding(
+            if (isTwoColumnLayout(screenWidth)) 0 else bars.left,
+            0,
+            bars.right,
+            bars.bottom
+        )
         // Đáy HUD chỉ trùng đáy màn hình khi fullscreen/PiP hoặc khi vùng video
         // cao hơn màn hình (landscape không fullscreen). Lúc đó mới cần chừa
         // thanh điều hướng; ở portrait HUD kết thúc ngay dưới video.
         val screenHeight = if (height > 0) height else resources.displayMetrics.heightPixels
-        val screenWidth = if (width > 0) width else resources.displayMetrics.widthPixels
+        val videoWidth = if (isTwoColumnLayout(screenWidth)) {
+            (screenWidth * 0.6f).toInt()
+        } else {
+            screenWidth
+        }
         val hudAtScreenBottom = state.isFullscreen || inPip ||
-            (screenWidth * 9 / 16) >= screenHeight
+            (videoWidth * 9 / 16) >= screenHeight
         val hudBottom = if (hudAtScreenBottom) bars.bottom else 0
         playerHud.applyWindowInsets(bars.left, bars.top, bars.right, hudBottom)
+    }
+
+    private fun isTwoColumnLayout(widthPx: Int): Boolean {
+        val density = resources.displayMetrics.density.coerceAtLeast(1f)
+        return !state.isFullscreen && !inPip && widthPx / density >= 600f
     }
 
     fun updateLayoutMetrics() {
         fullscreen = state.isFullscreen
         val width = if (width > 0) width else resources.displayMetrics.widthPixels
+        val height = if (height > 0) height else resources.displayMetrics.heightPixels
+        twoColumn = isTwoColumnLayout(width)
         if (fullscreen || inPip) {
             videoContainer.layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT
             )
             detailsScroll.visibility = View.GONE
+            val lp = detailsScroll.layoutParams as FrameLayout.LayoutParams
+            lp.leftMargin = 0
+            lp.topMargin = 0
+            lp.width = FrameLayout.LayoutParams.MATCH_PARENT
+            lp.height = FrameLayout.LayoutParams.MATCH_PARENT
+            detailsScroll.layoutParams = lp
+        } else if (twoColumn) {
+            // Tablet/landscape: video bên trái, thông tin + bình luận + liên quan
+            // cuộn độc lập bên phải thay vì đẩy tất cả xuống dưới video.
+            val videoWidth = (width * 0.6f).toInt().coerceAtLeast(1)
+            val videoHeight = (videoWidth * 9 / 16).coerceAtMost(height)
+            videoContainer.layoutParams = FrameLayout.LayoutParams(videoWidth, videoHeight)
+            detailsScroll.visibility = View.VISIBLE
+            val lp = detailsScroll.layoutParams as FrameLayout.LayoutParams
+            lp.leftMargin = videoWidth
+            lp.topMargin = 0
+            lp.width = (width - videoWidth).coerceAtLeast(1)
+            lp.height = FrameLayout.LayoutParams.MATCH_PARENT
+            detailsScroll.layoutParams = lp
         } else {
             val videoHeight = (width * 9 / 16)
             videoContainer.layoutParams = FrameLayout.LayoutParams(
@@ -444,7 +482,9 @@ class PlayerNativeView @JvmOverloads constructor(
             )
             detailsScroll.visibility = View.VISIBLE
             val lp = detailsScroll.layoutParams as FrameLayout.LayoutParams
+            lp.leftMargin = 0
             lp.topMargin = videoHeight
+            lp.width = FrameLayout.LayoutParams.MATCH_PARENT
             lp.height = FrameLayout.LayoutParams.MATCH_PARENT
             detailsScroll.layoutParams = lp
         }
@@ -523,7 +563,7 @@ class PlayerNativeView @JvmOverloads constructor(
         infoTitle.text = video.title
         val views = details?.viewCount
             ?.takeIf { it > 0 }
-            ?.let { "${formatCompactCount(it)} lượt xem" }
+            ?.let { getString(R.string.player_views_count, formatCompactCount(it)) }
             ?: video.viewCount
         val published = details?.publishedTime?.takeIf { it.isNotBlank() }
             ?: video.publishedTime
@@ -542,12 +582,16 @@ class PlayerNativeView @JvmOverloads constructor(
         val subscriberCount = details?.subscriberCount ?: 0
         if (subscriberCount > 0) {
             infoSubscribers.visibility = View.VISIBLE
-            infoSubscribers.text = "${formatCompactCount(subscriberCount)} người đăng ký"
+            infoSubscribers.text = getString(
+                R.string.player_subscribers_count,
+                formatCompactCount(subscriberCount)
+            )
         } else {
             infoSubscribers.visibility = View.GONE
         }
 
-        val likeLabel = formatCompactCount(details?.likeCount ?: 0).ifBlank { "Thích" }
+        val likeLabel = formatCompactCount(details?.likeCount ?: 0)
+            .ifBlank { getString(R.string.player_like) }
         infoLikeText.text = likeLabel
         infoLikeIcon.setImageResource(R.drawable.ic_thumb_up)
         updatePill(infoLikePill, state.isFavorite)
@@ -555,17 +599,34 @@ class PlayerNativeView @JvmOverloads constructor(
         infoSaveIcon.setImageResource(
             if (state.isWatchLater) R.drawable.ic_bookmark else R.drawable.ic_bookmark_border
         )
-        infoSaveText.text = if (state.isWatchLater) "Đã lưu" else "Lưu"
+        infoSaveText.text = getString(
+            if (state.isWatchLater) R.string.player_saved else R.string.player_save
+        )
         updatePill(infoSavePill, state.isWatchLater)
 
         updatePill(infoBackgroundPill, state.isBackgroundPlayEnabled)
 
-        if (state.sleepTimerMinutes > 0) {
-            infoTimerText.text = "${state.sleepTimerMinutes} phút"
-        } else {
-            infoTimerText.setText(R.string.settings_sleep_title)
+        when {
+            state.sleepTimerRemainingSeconds > 0 -> {
+                infoTimerText.text = getString(
+                    R.string.player_sleep_remaining,
+                    PlaybackPosition.formatTime(state.sleepTimerRemainingSeconds.toLong())
+                )
+            }
+
+            state.sleepTimerMinutes > 0 -> {
+                infoTimerText.text = getString(
+                    R.string.player_sleep_minutes,
+                    state.sleepTimerMinutes
+                )
+            }
+
+            else -> infoTimerText.setText(R.string.settings_sleep_title)
         }
-        updatePill(infoTimerPill, state.sleepTimerMinutes > 0)
+        updatePill(
+            infoTimerPill,
+            state.sleepTimerMinutes > 0 || state.sleepTimerRemainingSeconds > 0
+        )
     }
 
     private fun updatePill(pill: View, active: Boolean) {
@@ -605,7 +666,7 @@ class PlayerNativeView @JvmOverloads constructor(
             val description = details?.description
                 ?.takeIf { it.isNotBlank() }
                 ?: video.description.takeIf { it.isNotBlank() }
-                ?: "Không có mô tả cho video này."
+                ?: getString(R.string.player_no_description)
             descriptionText.text = description
             detailsContainer.addView(descriptionCard, matchWrap(top = 12))
         }
@@ -650,7 +711,7 @@ class PlayerNativeView @JvmOverloads constructor(
     private fun renderCommentsPreview() {
         val count = if (commentsTotal > 0) commentsTotal else comments.size
         commentsTitle.text = if (count > 0) {
-            "Bình luận · ${formatCompactCount(count.toLong())}"
+            getString(R.string.player_comments_count, formatCompactCount(count.toLong()))
         } else {
             getString(R.string.player_comments)
         }
@@ -689,35 +750,7 @@ class PlayerNativeView @JvmOverloads constructor(
     private fun createCommentRow(comment: CommentItem): View {
         val row = LayoutInflater.from(context)
             .inflate(R.layout.view_player_comment_row, commentsContainer, false)
-        val avatar = row.findViewById<TextView>(R.id.comment_avatar)
-        val author = row.findViewById<TextView>(R.id.comment_author)
-        val time = row.findViewById<TextView>(R.id.comment_time)
-        val text = row.findViewById<TextView>(R.id.comment_text)
-        val likes = row.findViewById<TextView>(R.id.comment_likes)
-        val replies = row.findViewById<TextView>(R.id.comment_replies)
-
-        avatar.text = comment.author.trim().take(1).uppercase()
-        author.text = buildString {
-            append(comment.author)
-            if (comment.isPinned) append("  ·  Đã ghim")
-        }
-        time.text = comment.publishedTime
-        text.text = comment.text
-        likes.text = comment.likeText.ifBlank {
-            if (comment.likeCount > 0) comment.likeCount.toString() else ""
-        }
-        val hasReplies = comment.hasReplies || comment.replyCount > 0
-        if (hasReplies) {
-            replies.visibility = View.VISIBLE
-            replies.text = if (comment.replyCount > 0) {
-                "Xem ${comment.replyCount} câu trả lời"
-            } else {
-                "Xem câu trả lời"
-            }
-            replies.setOnClickListener { showCommentsSheet() }
-        } else {
-            replies.visibility = View.GONE
-        }
+        bindCommentRow(row, comment) { showCommentsSheet() }
         return row
     }
 
@@ -728,124 +761,167 @@ class PlayerNativeView @JvmOverloads constructor(
     private fun showCommentsSheet() {
         if (commentsDialog?.isShowing == true) return
         val sheet = BottomSheetDialog(context)
-        val scroll = ScrollView(context)
-        val container = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(context.dp(16f), context.dp(8f), context.dp(16f), context.dp(32f))
+        val recycler = RecyclerView(context).apply {
+            layoutManager = LinearLayoutManager(context)
+            setPadding(0, 0, 0, context.dp(24f))
+            clipToPadding = false
+            itemAnimator = null
         }
-        scroll.addView(container)
-        sheet.setContentView(scroll)
+        val adapter = CommentSheetAdapter(
+            onAction = ::handleCommentAction,
+            onClose = { sheet.dismiss() }
+        )
+        recycler.adapter = adapter
+        recycler.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) {
+                if (dy <= 0) return
+                val layoutManager = rv.layoutManager as? LinearLayoutManager ?: return
+                val last = layoutManager.findLastVisibleItemPosition()
+                if (last >= rv.adapter?.itemCount?.minus(3) ?: 0) {
+                    if (commentsHasMore && !commentsLoading) onLoadMoreComments()
+                }
+            }
+        })
+        sheet.setContentView(recycler)
         commentsDialog = sheet
-        commentsSheetContainer = container
+        commentsAdapter = adapter
         sheet.setOnDismissListener {
             commentsDialog = null
-            commentsSheetContainer = null
+            commentsAdapter = null
         }
+        adapter.submit(buildCommentSheetItems())
         sheet.show()
-        rebuildCommentsSheet()
     }
 
-    private fun rebuildCommentsSheet() {
-        val container = commentsSheetContainer ?: return
-        if (commentsDialog?.isShowing != true) return
-        container.removeAllViews()
+    private fun handleCommentAction(action: CommentAction, commentId: String) {
+        when (action) {
+            CommentAction.NONE -> Unit
+            CommentAction.LOAD_MORE -> onLoadMoreComments()
+            CommentAction.RETRY_COMMENTS -> onRetryComments()
+            CommentAction.OPEN_YOUTUBE -> onOpenCommentsOnYouTube(null)
+            CommentAction.LOAD_REPLIES -> onLoadReplies(commentId)
+            CommentAction.RETRY_REPLIES -> onRetryReplies(commentId)
+            CommentAction.LOAD_MORE_REPLIES -> onLoadReplies(commentId)
+        }
+    }
 
-        val header = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        val title = TextView(context).apply {
-            text = getString(R.string.player_comments)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
-            setTextColor(ContextCompat.getColor(context, R.color.pure_on_surface))
-        }
-        header.addView(title, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        val count = if (commentsTotal > 0) commentsTotal else comments.size
-        if (count > 0) {
-            header.addView(TextView(context).apply {
-                text = formatCompactCount(count.toLong())
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-                setTextColor(ContextCompat.getColor(context, R.color.pure_on_surface_variant))
-            }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
-                marginStart = context.dp(8f)
-            })
-        }
-        header.addView(closeButton())
-        container.addView(header, matchWrap(top = 0))
+    /**
+     * Chuyển state bình luận thành danh sách dòng phẳng cho [CommentSheetAdapter].
+     *
+     * Header nằm trong danh sách để cuộn cùng nội dung, tránh một lớp View lồng
+     * nhau và giữ DiffUtil so sánh được toàn bộ danh sách.
+     */
+    private fun buildCommentSheetItems(): List<CommentSheetItem> {
+        val items = mutableListOf<CommentSheetItem>()
+        items += CommentSheetItem(
+            key = "header",
+            kind = CommentSheetItem.Kind.HEADER,
+            count = if (commentsTotal > 0) commentsTotal else comments.size
+        )
 
         if (commentsLoading && comments.isEmpty()) {
-            container.addView(sheetHint(getString(R.string.player_comments_loading)), matchWrap(top = 16))
+            items += statusItem("loading", getString(R.string.player_comments_loading))
         }
         if (commentsDisabled) {
-            container.addView(sheetHint(getString(R.string.player_comments_disabled)), matchWrap(top = 16))
+            items += statusItem("disabled", getString(R.string.player_comments_disabled))
         }
         if (commentsError) {
-            container.addView(sheetHint(getString(R.string.player_comments_error)), matchWrap(top = 16))
-            container.addView(textAction(getString(R.string.player_retry_comments)) {
-                onRetryComments()
-            }, matchWrap(top = 8))
+            items += statusItem("error", getString(R.string.player_comments_error))
+            items += actionItem(
+                key = "retry-comments",
+                label = getString(R.string.player_retry_comments),
+                action = CommentAction.RETRY_COMMENTS
+            )
         }
         if (!commentsLoading && !commentsDisabled && !commentsError && comments.isEmpty()) {
-            container.addView(sheetHint(getString(R.string.player_comments_empty)), matchWrap(top = 16))
+            items += statusItem("empty", getString(R.string.player_comments_empty))
         }
 
-        container.addView(textAction("Thêm bình luận trên YouTube") {
-            onOpenCommentsOnYouTube(null)
-        }, matchWrap(top = 8))
+        items += actionItem(
+            key = "open-youtube",
+            label = getString(R.string.player_comment_on_youtube),
+            action = CommentAction.OPEN_YOUTUBE
+        )
 
         comments.forEach { comment ->
-            container.addView(createCommentRow(comment), matchWrap(top = 4))
-            val replies = commentReplies[comment.id]
+            items += CommentSheetItem(
+                key = "comment-${comment.id}",
+                kind = CommentSheetItem.Kind.COMMENT,
+                comment = comment
+            )
+            commentReplies[comment.id].orEmpty().forEach { reply ->
+                items += CommentSheetItem(
+                    key = "reply-${comment.id}-${reply.id}",
+                    kind = CommentSheetItem.Kind.COMMENT,
+                    comment = reply,
+                    indent = true
+                )
+            }
             val hasReplies = comment.hasReplies || comment.replyCount > 0
-            if (hasReplies || !replies.isNullOrEmpty()) {
-                val replyBlock = LinearLayout(context).apply {
-                    orientation = LinearLayout.VERTICAL
-                    setPadding(context.dp(42f), 0, 0, 0)
-                }
-                replies.orEmpty().forEach { reply ->
-                    replyBlock.addView(createCommentRow(reply))
-                }
-                when {
-                    comment.id in replyLoading -> {
-                        replyBlock.addView(sheetHint("Đang tải phản hồi…"))
-                    }
+            when {
+                comment.id in replyLoading -> items += statusItem(
+                    "replies-loading-${comment.id}",
+                    getString(R.string.player_replies_loading)
+                )
 
-                    comment.id in replyError -> {
-                        replyBlock.addView(textAction(getString(R.string.player_retry_comments)) {
-                            onRetryReplies(comment.id)
-                        })
-                    }
+                comment.id in replyError -> items += actionItem(
+                    key = "replies-retry-${comment.id}",
+                    label = getString(R.string.player_retry_comments),
+                    action = CommentAction.RETRY_REPLIES,
+                    commentId = comment.id
+                )
 
-                    comment.id in replyHasMore -> {
-                        replyBlock.addView(textAction("Xem thêm phản hồi") {
-                            onLoadReplies(comment.id)
-                        })
-                    }
+                comment.id in replyHasMore -> items += actionItem(
+                    key = "replies-more-${comment.id}",
+                    label = getString(R.string.player_replies_more),
+                    action = CommentAction.LOAD_MORE_REPLIES,
+                    commentId = comment.id
+                )
 
-                    replies.isNullOrEmpty() -> {
-                        replyBlock.addView(textAction(
-                            if (comment.replyCount > 0) {
-                                "Xem ${comment.replyCount} câu trả lời"
-                            } else {
-                                "Xem câu trả lời"
-                            }
-                        ) { onLoadReplies(comment.id) })
-                    }
-                }
-                container.addView(replyBlock)
+                hasReplies && commentReplies[comment.id].isNullOrEmpty() -> items += actionItem(
+                    key = "replies-show-${comment.id}",
+                    label = if (comment.replyCount > 0) {
+                        getString(R.string.player_reply_count, comment.replyCount)
+                    } else {
+                        getString(R.string.player_reply_show)
+                    },
+                    action = CommentAction.LOAD_REPLIES,
+                    commentId = comment.id
+                )
             }
         }
 
         if (commentsHasMore && !commentsLoading) {
-            container.addView(textAction(getString(R.string.player_load_more)) {
-                onLoadMoreComments()
-            }, matchWrap(top = 12))
+            items += actionItem(
+                key = "load-more",
+                label = getString(R.string.player_load_more),
+                action = CommentAction.LOAD_MORE
+            )
         }
         if (commentsLoading && comments.isNotEmpty()) {
-            container.addView(sheetHint(getString(R.string.player_comments_loading)), matchWrap(top = 12))
+            items += statusItem("loading-more", getString(R.string.player_comments_loading))
         }
+        return items
     }
+
+    private fun statusItem(key: String, label: String) = CommentSheetItem(
+        key = key,
+        kind = CommentSheetItem.Kind.STATUS,
+        label = label
+    )
+
+    private fun actionItem(
+        key: String,
+        label: String,
+        action: CommentAction,
+        commentId: String = ""
+    ) = CommentSheetItem(
+        key = key,
+        kind = CommentSheetItem.Kind.ACTION,
+        label = label,
+        action = action,
+        actionCommentId = commentId
+    )
 
     // ------------------------------------------------------------------
     // Sheet mô tả
@@ -881,14 +957,14 @@ class PlayerNativeView @JvmOverloads constructor(
         })
         val views = details?.viewCount
             ?.takeIf { it > 0 }
-            ?.let { "${formatCompactCount(it)} lượt xem" }
+            ?.let { getString(R.string.player_views_count, formatCompactCount(it)) }
             ?: video.viewCount
         val meta = listOfNotNull(
             views.takeIf { it.isNotBlank() },
             (details?.publishedTime ?: video.publishedTime).takeIf { it.isNotBlank() },
             details?.likeCount
                 ?.takeIf { it > 0 }
-                ?.let { "${formatCompactCount(it)} lượt thích" }
+                ?.let { getString(R.string.player_likes_count, formatCompactCount(it)) }
         ).joinToString(" • ")
         if (meta.isNotBlank()) {
             titles.addView(TextView(context).apply {
@@ -908,7 +984,7 @@ class PlayerNativeView @JvmOverloads constructor(
         val description = details?.description
             ?.takeIf { it.isNotBlank() }
             ?: video.description.takeIf { it.isNotBlank() }
-            ?: "Không có mô tả cho video này."
+            ?: getString(R.string.player_no_description)
         container.addView(TextView(context).apply {
             text = description
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
@@ -958,7 +1034,7 @@ class PlayerNativeView @JvmOverloads constructor(
             setTextColor(ContextCompat.getColor(context, R.color.pure_on_surface))
         })
         titles.addView(TextView(context).apply {
-            text = "Danh sách kết hợp • ${mix.videos.size} video"
+            text = getString(R.string.player_mix_count, mix.videos.size)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             setTextColor(ContextCompat.getColor(context, R.color.pure_on_surface_variant))
         })
@@ -976,6 +1052,7 @@ class PlayerNativeView @JvmOverloads constructor(
                 isFavorite = favoriteIds.contains(mixVideo.id),
                 isWatchLater = watchLaterIds.contains(mixVideo.id),
                 progressFraction = watchProgress[mixVideo.id] ?: 0f,
+                isCurrent = mixVideo.id == video?.id,
                 actions = VideoCardActions(
                     onClick = {
                         sheet.dismiss()
@@ -1038,14 +1115,14 @@ class PlayerNativeView @JvmOverloads constructor(
             gravity = Gravity.CENTER_VERTICAL
         }
         header.addView(TextView(context).apply {
-            text = "Hàng đợi"
+            text = getString(R.string.player_queue)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
             setTypeface(typeface, android.graphics.Typeface.BOLD)
             setTextColor(ContextCompat.getColor(context, R.color.pure_on_surface))
         }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         if (queue.queue.isNotEmpty()) {
             header.addView(TextView(context).apply {
-                text = "${queue.queue.size} video"
+                text = getString(R.string.player_queue_count, queue.queue.size)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
                 setTextColor(ContextCompat.getColor(context, R.color.pure_on_surface_variant))
             }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
@@ -1057,7 +1134,7 @@ class PlayerNativeView @JvmOverloads constructor(
 
         state.currentVideo?.let { current ->
             container.addView(TextView(context).apply {
-                text = "Đang phát · ${current.title}"
+                text = getString(R.string.player_queue_now_playing, current.title)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
                 setTextColor(ContextCompat.getColor(context, R.color.pure_tertiary))
                 maxLines = 1
@@ -1068,7 +1145,7 @@ class PlayerNativeView @JvmOverloads constructor(
 
         if (queue.queue.isEmpty()) {
             container.addView(sheetHint(
-                "Hàng đợi trống. Thêm video bằng “Phát tiếp theo” hoặc “Thêm vào hàng đợi”."
+                getString(R.string.player_queue_empty)
             ), matchWrap(top = 16))
             return
         }
@@ -1077,9 +1154,9 @@ class PlayerNativeView @JvmOverloads constructor(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        actions.addView(textAction("Xáo trộn") { onShuffleQueue() },
+        actions.addView(textAction(getString(R.string.player_shuffle)) { onShuffleQueue() },
             LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        actions.addView(textAction("Xoá tất cả") { onClearQueue() })
+        actions.addView(textAction(getString(R.string.player_clear_queue)) { onClearQueue() })
         container.addView(actions, matchWrap(top = 4))
         container.addView(divider(), matchWrap(top = 4))
 
@@ -1126,16 +1203,16 @@ class PlayerNativeView @JvmOverloads constructor(
         })
 
         if (index > 0) {
-            row.addView(iconAction(R.drawable.ic_arrow_upward, "Đưa lên") {
+            row.addView(iconAction(R.drawable.ic_arrow_upward, getString(R.string.player_move_up)) {
                 onMoveQueueItem(index, index - 1)
             })
         }
         if (index < queue.queue.lastIndex) {
-            row.addView(iconAction(R.drawable.ic_arrow_downward, "Đưa xuống") {
+            row.addView(iconAction(R.drawable.ic_arrow_downward, getString(R.string.player_move_down)) {
                 onMoveQueueItem(index, index + 1)
             })
         }
-        row.addView(iconAction(R.drawable.ic_close, "Xoá khỏi hàng đợi") {
+        row.addView(iconAction(R.drawable.ic_close, getString(R.string.player_remove_from_queue)) {
             onRemoveQueueItem(index)
         })
         return row
@@ -1221,11 +1298,14 @@ class PlayerNativeView @JvmOverloads constructor(
         header.addView(closeButton { settingsDialog?.dismiss() })
         container.addView(header)
 
-        val qualityLabel = if (state.qualityPreferenceHeight <= 0 &&
-            state.selectedQuality == "Tự động"
-        ) {
-            val height = playerHud.currentVideoHeight
-            if (height != null) "Tự động · ${height}p" else "Tự động"
+        val autoLabel = getString(R.string.player_auto)
+        val qualityLabel = if (state.qualityPreferenceHeight <= 0) {
+            if (state.selectedQuality != autoLabel) {
+                state.selectedQuality
+            } else {
+                val height = playerHud.currentVideoHeight
+                if (height != null) "$autoLabel · ${height}p" else autoLabel
+            }
         } else {
             state.selectedQuality
         }
@@ -1286,13 +1366,15 @@ class PlayerNativeView @JvmOverloads constructor(
             .filter { it > 0 }
             .distinct()
             .sortedDescending()
-        val autoLabel = if (state.selectedQuality.startsWith("Tự động · ")) {
+        val autoLabel = getString(R.string.player_auto)
+        val selectedAuto = state.qualityPreferenceHeight <= 0
+        val autoDisplay = if (selectedAuto && state.selectedQuality != autoLabel) {
             state.selectedQuality
         } else {
-            getString(R.string.player_auto)
+            autoLabel
         }
         val options = buildList {
-            add(autoLabel to (null as Int?))
+            add(autoDisplay to (null as Int?))
             heights.forEach { add("${it}p" to it) }
         }
         val selected = if (state.qualityPreferenceHeight <= 0) {
@@ -1314,7 +1396,7 @@ class PlayerNativeView @JvmOverloads constructor(
         if (state.isDataSaverEnabled && state.isMeteredNetwork &&
             state.qualityPreferenceHeight <= 0
         ) {
-            builder.setMessage("Data Saver đang giới hạn chất lượng khi dùng dữ liệu di động.")
+            builder.setMessage(R.string.player_quality_data_saver_note)
         }
         builder.show()
     }

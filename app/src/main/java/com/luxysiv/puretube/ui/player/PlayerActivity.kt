@@ -1,11 +1,14 @@
 package com.luxysiv.puretube.ui.player
 
+import android.app.PendingIntent
 import android.app.PictureInPictureParams
+import android.app.RemoteAction
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -14,6 +17,7 @@ import android.view.WindowManager
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.annotation.RequiresApi
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -24,17 +28,14 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.google.android.material.snackbar.Snackbar
 import com.luxysiv.puretube.R
-import com.luxysiv.puretube.data.model.CommentItem
 import com.luxysiv.puretube.data.model.PlaybackPlan
-import com.luxysiv.puretube.data.model.VideoDetails
-import com.luxysiv.puretube.data.model.VideoItem
-import com.luxysiv.puretube.player.AutoPlayMode
 import com.luxysiv.puretube.player.PlaybackPosition
+import com.luxysiv.puretube.player.PlayerPipActionReceiver
 import com.luxysiv.puretube.player.PurePlayerState
 import com.luxysiv.puretube.player.QueueUiState
-import com.luxysiv.puretube.player.RepeatMode
 import com.luxysiv.puretube.ui.components.watchProgressMap
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 /**
  * Trang xem video - Activity riêng với [PlayerViewModel].
@@ -53,7 +54,6 @@ class PlayerActivity : AppCompatActivity() {
     private var currentPosition = PlaybackPosition()
     private var currentPlan: PlaybackPlan? = null
     private var currentQueue = QueueUiState()
-    private var currentDetails: VideoDetails? = null
 
     private var playbackFailed = false
     private var failureDetail: String? = null
@@ -62,22 +62,7 @@ class PlayerActivity : AppCompatActivity() {
     private var watchLaterIds: Set<String> = emptySet()
     private var watchProgress: Map<String, Float> = emptyMap()
 
-    private var comments: List<CommentItem> = emptyList()
-    private var commentsLoading = false
-    private var commentsHasMore = false
-    private var commentsTotal = 0
-    private var commentsDisabled = false
-    private var commentsError = false
-    private var commentReplies: Map<String, List<CommentItem>> = emptyMap()
-    private var replyLoading: Set<String> = emptySet()
-    private var replyHasMore: Set<String> = emptySet()
-    private var replyError: Set<String> = emptySet()
-
-    private var isInPiP = false
     private var lastFullscreen = false
-
-    /** Đã yêu cầu vào PiP nhưng callback trạng thái chưa kịp bắn. */
-    private var pipRequested = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -222,7 +207,6 @@ class PlayerActivity : AppCompatActivity() {
                 }
                 launch {
                     viewModel.videoDetails.collect { details ->
-                        currentDetails = details
                         playerView.updateDetails(details)
                     }
                 }
@@ -244,16 +228,11 @@ class PlayerActivity : AppCompatActivity() {
                         syncLibraryState()
                     }
                 }
-                launch { viewModel.comments.collect { comments = it; renderComments() } }
-                launch { viewModel.commentsLoading.collect { commentsLoading = it; renderComments() } }
-                launch { viewModel.commentsHasMore.collect { commentsHasMore = it; renderComments() } }
-                launch { viewModel.commentsTotal.collect { commentsTotal = it; renderComments() } }
-                launch { viewModel.commentsDisabled.collect { commentsDisabled = it; renderComments() } }
-                launch { viewModel.commentsError.collect { commentsError = it; renderComments() } }
-                launch { viewModel.commentReplies.collect { commentReplies = it; renderComments() } }
-                launch { viewModel.replyLoading.collect { replyLoading = it; renderComments() } }
-                launch { viewModel.replyHasMore.collect { replyHasMore = it; renderComments() } }
-                launch { viewModel.replyError.collect { replyError = it; renderComments() } }
+                launch {
+                    viewModel.commentsState.collect { state ->
+                        playerView.updateComments(state)
+                    }
+                }
                 launch {
                     viewModel.message.collect { text ->
                         if (text != null) {
@@ -274,6 +253,7 @@ class PlayerActivity : AppCompatActivity() {
             playbackFailed = playbackFailed,
             failureDetail = failureDetail
         )
+        updatePipParams()
     }
 
     private fun syncLibraryState() {
@@ -285,21 +265,6 @@ class PlayerActivity : AppCompatActivity() {
         )
     }
 
-    private fun renderComments() {
-        playerView.updateComments(
-            comments = comments,
-            loading = commentsLoading,
-            hasMore = commentsHasMore,
-            total = commentsTotal,
-            disabled = commentsDisabled,
-            error = commentsError,
-            replies = commentReplies,
-            replyLoading = replyLoading,
-            replyHasMore = replyHasMore,
-            replyError = replyError
-        )
-    }
-
     // ------------------------------------------------------------------
     // Hộp thoại
     // ------------------------------------------------------------------
@@ -307,10 +272,10 @@ class PlayerActivity : AppCompatActivity() {
     private fun showSleepTimerDialog() {
         val options = listOf(
             0 to getString(R.string.settings_off),
-            15 to "15 phút",
-            30 to "30 phút",
-            45 to "45 phút",
-            60 to "60 phút"
+            15 to getString(R.string.player_minutes, 15),
+            30 to getString(R.string.player_minutes, 30),
+            45 to getString(R.string.player_minutes, 45),
+            60 to getString(R.string.player_minutes, 60)
         )
         val selected = options.indexOfFirst { it.first == currentState.sleepTimerMinutes }
             .coerceAtLeast(0)
@@ -367,16 +332,85 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     private fun enterPiPMode() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !isInPictureInPictureMode) {
-            pipRequested = true
-            val entered = runCatching {
-                val params = PictureInPictureParams.Builder()
-                    .setAspectRatio(Rational(16, 9))
-                    .build()
-                enterPictureInPictureMode(params)
-            }.getOrDefault(false)
-            if (!entered) pipRequested = false
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || isInPictureInPictureMode) return
+        playerView.dismissSheets()
+        runCatching {
+            enterPictureInPictureMode(buildPipParams(autoEnter = false))
         }
+    }
+
+    /** Cập nhật tham số PiP (tỉ lệ thật, nút điều khiển, tự động vào PiP). */
+    private fun updatePipParams() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || isInPictureInPictureMode) return
+        runCatching {
+            setPictureInPictureParams(
+                buildPipParams(autoEnter = currentState.isPlaying && viewModel.shouldAutoEnterPiP())
+            )
+        }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.O)
+    private fun buildPipParams(autoEnter: Boolean): PictureInPictureParams {
+        val builder = PictureInPictureParams.Builder()
+            .setAspectRatio(pipAspectRatio())
+            .setActions(pipActions())
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            builder.setAutoEnterEnabled(autoEnter)
+        }
+        return builder.build()
+    }
+
+    private fun pipAspectRatio(): Rational {
+        val ratio = playerView.videoAspectRatio
+            ?.takeIf { it.isFinite() && it > 0f }
+            ?: (16f / 9f)
+        // PiP chỉ chấp nhận tỉ lệ trong khoảng 0.42–2.39.
+        val milli = (ratio * 1000f).roundToInt().coerceIn(420, 2390)
+        return Rational(milli, 1000)
+    }
+
+    @RequiresApi(Build.VERSION_CODES.O)
+    private fun pipActions(): List<RemoteAction> {
+        val toggleIcon = if (currentState.isPlaying) {
+            R.drawable.ic_pause
+        } else {
+            R.drawable.ic_play_arrow
+        }
+        val toggleLabel = if (currentState.isPlaying) {
+            R.string.player_pause
+        } else {
+            R.string.player_play
+        }
+        return listOf(
+            pipAction(toggleIcon, toggleLabel, PlayerPipActionReceiver.ACTION_TOGGLE_PLAY, 1),
+            pipAction(
+                R.drawable.ic_skip_previous,
+                R.string.player_previous,
+                PlayerPipActionReceiver.ACTION_PREVIOUS,
+                2
+            ),
+            pipAction(
+                R.drawable.ic_skip_next,
+                R.string.player_next,
+                PlayerPipActionReceiver.ACTION_NEXT,
+                3
+            )
+        )
+    }
+
+    @RequiresApi(Build.VERSION_CODES.O)
+    private fun pipAction(iconRes: Int, labelRes: Int, action: String, requestCode: Int): RemoteAction {
+        val label = getString(labelRes)
+        val intent = Intent(this, PlayerPipActionReceiver::class.java).setAction(action)
+        val pending = PendingIntent.getBroadcast(
+            this,
+            requestCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        // PiP hiển thị icon trên nền tối: tô trắng để không bị chìm.
+        val icon = Icon.createWithResource(this, iconRes).apply { setTint(Color.WHITE) }
+        return RemoteAction(icon, label, label, pending)
     }
 
     override fun onPictureInPictureModeChanged(
@@ -384,19 +418,21 @@ class PlayerActivity : AppCompatActivity() {
         newConfig: Configuration
     ) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
-        isInPiP = isInPictureInPictureMode
         isInPipMode = isInPictureInPictureMode
-        pipRequested = false
         playerView.setPipMode(isInPictureInPictureMode)
     }
 
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
 
+        // API 31+ tự vào PiP qua setAutoEnterEnabled; chỉ cần đường thủ công
+        // cho các bản Android cũ hơn.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) return
+
         val playing = viewModel.playerState.value.isPlaying &&
             viewModel.playerState.value.currentVideo != null
 
-        if (playing && viewModel.shouldAutoEnterPiP() && !isInPiP) {
+        if (playing && viewModel.shouldAutoEnterPiP() && !isInPictureInPictureMode) {
             enterPiPMode()
         }
     }

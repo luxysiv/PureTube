@@ -12,7 +12,6 @@ import android.view.MotionEvent
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.ImageButton
-import android.widget.ImageView
 import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.core.content.ContextCompat
@@ -21,12 +20,12 @@ import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
+import androidx.media3.common.VideoSize
 import androidx.media3.common.text.Cue
 import androidx.media3.common.text.CueGroup
 import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
 import com.luxysiv.puretube.R
-import com.luxysiv.puretube.data.model.SponsorSegment
 import com.luxysiv.puretube.player.AutoPlayMode
 import com.luxysiv.puretube.player.PlaybackPosition
 import com.luxysiv.puretube.player.PurePlayerState
@@ -121,11 +120,15 @@ class PlayerHudView @JvmOverloads constructor(
     private var captionTracks: List<PlayerCaptionTrack> = emptyList()
     private var selectedCaptionLanguage: String = ""
     private var activeVideoHeight: Int? = null
+    private var activeAspectRatio: Float? = null
 
     /** Ngôn ngữ phụ đề thật của Media3, dùng cho sheet cài đặt. */
     val captionOptions: List<PlayerCaptionTrack> get() = captionTracks
     val currentCaptionLanguage: String get() = selectedCaptionLanguage
     val currentVideoHeight: Int? get() = activeVideoHeight
+
+    /** Tỉ lệ rộng/cao thật của video, dùng cho cửa sổ PiP; null khi chưa có. */
+    val videoAspectRatio: Float? get() = activeAspectRatio
     val hasCaptions: Boolean get() = captionTracks.isNotEmpty()
 
     private val hideRunnable = Runnable {
@@ -332,13 +335,13 @@ class PlayerHudView @JvmOverloads constructor(
                 when {
                     e.x < third && !isLive -> {
                         onRewind10()
-                        showFlash("‹‹ 10 giây")
+                        showFlash(getString(R.string.player_replay_10_flash))
                         showControls()
                     }
 
                     e.x > third * 2 && !isLive -> {
                         onForward10()
-                        showFlash("10 giây ››")
+                        showFlash(getString(R.string.player_forward_10_flash))
                         showControls()
                     }
 
@@ -439,6 +442,12 @@ class PlayerHudView @JvmOverloads constructor(
         playerView.player = player
         player.addListener(playerListener)
         updateTracks(player.currentTracks)
+        player.videoSize.let { size ->
+            if (size.width > 0 && size.height > 0) {
+                activeAspectRatio =
+                    size.width * size.pixelWidthHeightRatio / size.height
+            }
+        }
         if (player.isCommandAvailable(Player.COMMAND_GET_TEXT)) {
             playerView.subtitleView?.setCues(player.currentCues.cues.centerCues())
         }
@@ -472,13 +481,14 @@ class PlayerHudView @JvmOverloads constructor(
         failureDetail: String?
     ) {
         val previousPlaying = this.state?.isPlaying
+        val previousVideoId = this.state?.currentVideo?.id
         this.state = state
         this.autoPlayMode = autoPlayMode
         this.hasMix = hasMix
         this.isLive = isLive
         this.playbackFailed = playbackFailed
 
-        titleView.text = state.currentVideo?.title ?: "Đang phát"
+        titleView.text = state.currentVideo?.title ?: getString(R.string.player_now_playing)
         channelView.text = state.currentVideo?.channelTitle.orEmpty()
         channelView.visibility =
             if (channelView.text.isNullOrBlank()) View.GONE else View.VISIBLE
@@ -487,7 +497,7 @@ class PlayerHudView @JvmOverloads constructor(
             if (state.isPlaying) R.drawable.ic_pause else R.drawable.ic_play_arrow
         )
         playPauseButton.contentDescription =
-            if (state.isPlaying) "Tạm dừng" else "Phát"
+            if (state.isPlaying) getString(R.string.player_pause) else getString(R.string.player_play)
 
         autoPlayButton.setImageResource(
             when (autoPlayMode) {
@@ -511,10 +521,10 @@ class PlayerHudView @JvmOverloads constructor(
             )
         )
         autoPlayButton.contentDescription = when (autoPlayMode) {
-            AutoPlayMode.OFF -> "Tự động phát: tắt"
-            AutoPlayMode.NEXT -> "Tự động phát: bài kế tiếp"
-            AutoPlayMode.ALL -> "Tự động phát: lặp tất cả"
-            AutoPlayMode.ONE -> "Tự động phát: lặp một bài"
+            AutoPlayMode.OFF -> getString(R.string.player_autoplay_off)
+            AutoPlayMode.NEXT -> getString(R.string.player_autoplay_next)
+            AutoPlayMode.ALL -> getString(R.string.player_autoplay_all)
+            AutoPlayMode.ONE -> getString(R.string.player_autoplay_one)
         }
 
         // Luôn bật nút "Video trước": coordinator sẽ tua về đầu video hiện tại
@@ -534,7 +544,11 @@ class PlayerHudView @JvmOverloads constructor(
             }
         )
         fullscreenButton.contentDescription =
-            if (state.isFullscreen) "Thoát toàn màn hình" else "Toàn màn hình"
+            if (state.isFullscreen) {
+                getString(R.string.player_exit_fullscreen)
+            } else {
+                getString(R.string.player_fullscreen)
+            }
 
         rewindButton.visibility =
             if (state.isFullscreen && !isLive) View.VISIBLE else View.GONE
@@ -566,7 +580,7 @@ class PlayerHudView @JvmOverloads constructor(
         errorView.visibility = if (playbackFailed) View.VISIBLE else View.GONE
         if (playbackFailed) {
             if (state.isWaitingForNetwork) {
-                errorTitle.text = "Đang chờ mạng"
+                errorTitle.setText(R.string.player_waiting_network)
             } else {
                 errorTitle.setText(R.string.player_error_title)
             }
@@ -581,10 +595,11 @@ class PlayerHudView @JvmOverloads constructor(
         updateSponsorButton(state)
         applyControlsVisibility()
         updateSeekBarMode()
-        if (state.isPlaying != previousPlaying) {
+        // Chỉ đặt lại hẹn giờ ẩn khi trạng thái phát hoặc video đổi. Nếu đặt
+        // lại ở mọi lần render, bộ đếm ngược hẹn giờ ngủ (cập nhật mỗi giây)
+        // sẽ khiến thanh điều khiển không bao giờ tự ẩn.
+        if (state.isPlaying != previousPlaying || state.currentVideo?.id != previousVideoId) {
             if (state.isPlaying) scheduleAutoHide() else showControls()
-        } else {
-            scheduleAutoHide()
         }
     }
 
@@ -682,11 +697,14 @@ class PlayerHudView @JvmOverloads constructor(
         val action = when {
             isLocked || playbackFailed -> null
             !state.sponsorShowSkipButton -> null
-            state.sponsorCanUnskip -> "Hoàn tác" to onUnskipSponsor
+            state.sponsorCanUnskip -> getString(R.string.player_undo) to onUnskipSponsor
             state.sponsorManualSegment != null -> {
                 val label = state.sponsorManualSegment?.categoryInfo?.label
-                (if (label.isNullOrBlank()) "Bỏ qua đoạn" else "Bỏ qua $label") to
-                    onSkipSponsor
+                (if (label.isNullOrBlank()) {
+                    getString(R.string.player_skip_segment)
+                } else {
+                    getString(R.string.player_skip_segment_label, label)
+                }) to onSkipSponsor
             }
 
             else -> null
@@ -748,7 +766,7 @@ class PlayerHudView @JvmOverloads constructor(
     var onToggleCaptions: () -> Unit = {}
 
     private fun updateTracks(tracks: Tracks) {
-        captionTracks = tracks.toCaptionTracks()
+        captionTracks = tracks.toCaptionTracks(getString(R.string.player_captions))
         selectedCaptionLanguage = tracks.selectedCaptionLanguage().orEmpty()
         activeVideoHeight = tracks.selectedVideoTrackHeight()
         captionsButton.visibility = if (captionTracks.isNotEmpty()) View.VISIBLE else View.GONE
@@ -761,6 +779,14 @@ class PlayerHudView @JvmOverloads constructor(
     private val playerListener = object : Player.Listener {
         override fun onTracksChanged(tracks: Tracks) {
             updateTracks(tracks)
+        }
+
+        override fun onVideoSizeChanged(videoSize: VideoSize) {
+            activeAspectRatio = if (videoSize.width > 0 && videoSize.height > 0) {
+                videoSize.width * videoSize.pixelWidthHeightRatio / videoSize.height
+            } else {
+                null
+            }
         }
 
         override fun onCues(cueGroup: CueGroup) {
@@ -823,7 +849,7 @@ data class PlayerCaptionTrack(
     val label: String
 )
 
-internal fun Tracks.toCaptionTracks(): List<PlayerCaptionTrack> {
+internal fun Tracks.toCaptionTracks(fallbackLabel: String): List<PlayerCaptionTrack> {
     val options = mutableListOf<PlayerCaptionTrack>()
     groups.filter { it.type == C.TRACK_TYPE_TEXT && it.isSupported }.forEach { group ->
         val index = (0 until group.length).firstOrNull { group.isTrackSupported(it) }
@@ -833,7 +859,7 @@ internal fun Tracks.toCaptionTracks(): List<PlayerCaptionTrack> {
         if (tag.isBlank() || options.any { it.languageTag == tag }) return@forEach
         val label = format.label?.toString()?.takeIf { it.isNotBlank() }
             ?: format.language?.takeIf { it.isNotBlank() }?.uppercase()
-            ?: "Phụ đề"
+            ?: fallbackLabel
         options += PlayerCaptionTrack(tag, label)
     }
     return options

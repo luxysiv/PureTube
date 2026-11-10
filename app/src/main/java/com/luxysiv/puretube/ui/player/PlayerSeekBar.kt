@@ -6,7 +6,6 @@ import android.graphics.Paint
 import android.util.AttributeSet
 import androidx.appcompat.widget.AppCompatSeekBar
 import com.luxysiv.puretube.data.model.SponsorSegment
-import kotlin.math.roundToInt
 
 /**
  * Thanh tua có vạch màu các đoạn SponsorBlock, giống thanh tiến trình YouTube.
@@ -31,6 +30,7 @@ class PlayerSeekBar @JvmOverloads constructor(
     }
 
     override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
         if (segments.isNotEmpty() && durationSeconds > 0f) {
             val left = paddingLeft.toFloat()
             val right = (width - paddingRight).toFloat()
@@ -53,9 +53,5 @@ class PlayerSeekBar @JvmOverloads constructor(
                 )
             }
         }
-        super.onDraw(canvas)
     }
-
-    fun progressFromFraction(fraction: Float): Int =
-        (fraction.coerceIn(0f, 1f) * max).roundToInt()
 }

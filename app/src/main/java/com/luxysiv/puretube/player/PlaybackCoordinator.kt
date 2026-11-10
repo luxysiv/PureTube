@@ -6,6 +6,7 @@ import android.content.Context
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import com.luxysiv.puretube.R
 import com.luxysiv.puretube.data.database.AppDatabase
 import com.luxysiv.puretube.data.database.VideoDao
 import com.luxysiv.puretube.data.local.AppSettings
@@ -115,6 +116,15 @@ class PlaybackCoordinator(
 
     private var generation = 0
     private var resolveJob: Job? = null
+    private var isResolving = false
+    /**
+     * Ý định phát/dừng của người dùng trong lúc đang resolve video mới.
+     *
+     * `null` = chưa bấm gì; `true` = muốn phát; `false` = muốn dừng. Được áp
+     * dụng ngay sau khi `queueManager` nạp xong media, tránh việc cú bấm bị
+     * nuốt mất và trạng thái UI nhảy về "đang phát".
+     */
+    private var pendingPlayAfterResolve: Boolean? = null
     private var prefetchJob: Job? = null
     private var mixJob: Job? = null
     private var mixMoreJob: Job? = null
@@ -291,6 +301,8 @@ class PlaybackCoordinator(
         suppressAutoAdvance = false
         generation += 1
         val requestGeneration = generation
+        isResolving = true
+        pendingPlayAfterResolve = null
 
         if (clearFailure) {
             _playback.update {
@@ -331,102 +343,115 @@ class PlaybackCoordinator(
         currentResolved = null
 
         resolveJob = scope.launch {
-            val start = history.onStarted(video)
-            if (generation != requestGeneration) return@launch
+            try {
+                val start = history.onStarted(video)
+                if (generation != requestGeneration) return@launch
 
-            _libraryFlags.value = LibraryFlags(
-                isFavorite = start.isFavorite,
-                isWatchLater = start.isWatchLater,
-                watchProgressSeconds = start.resumeSeconds
-            )
-            _position.value = PlaybackPosition(
-                currentSeconds = start.resumeSeconds.toFloat()
-            )
-
-            val resumeMs = startPositionMs ?: (start.resumeSeconds * 1000L)
-            sponsor.reset(video)
-            sponsor.load(video)
-            if (mixNeedsLoad) startMixLoad(video.id, requestGeneration)
-
-            if (!networkMonitor.isNetworkAvailable()) {
-                engine.stop()
-                onFailure(
-                    message = "Không có kết nối mạng",
-                    detail = null,
-                    waitingForNetwork = true
+                _libraryFlags.value = LibraryFlags(
+                    isFavorite = start.isFavorite,
+                    isWatchLater = start.isWatchLater,
+                    watchProgressSeconds = start.resumeSeconds
                 )
-                return@launch
-            }
-
-            val resolution = resolver.resolve(video)
-            if (generation != requestGeneration) return@launch
-
-            val plan = resolution?.plan
-            if (resolution == null || plan == null) {
-                engine.stop()
-                _plan.value = null
-                _details.value = resolution?.details
-                queue.setRelated(resolution?.related.orEmpty())
-                onFailure(
-                    message = "Không lấy được link phát từ YouTube",
-                    detail = if (networkMonitor.isNetworkAvailable()) {
-                        null
-                    } else {
-                        "Không có kết nối mạng"
-                    },
-                    waitingForNetwork = !networkMonitor.isNetworkAvailable()
+                _position.value = PlaybackPosition(
+                    currentSeconds = start.resumeSeconds.toFloat()
                 )
-                return@launch
-            }
 
-            _plan.value = plan
-            _details.value = resolution.details
-            queue.setRelated(resolution.related)
-            _playback.update {
-                it.copy(
-                    isLive = plan.isLive,
-                    availableQualities = plan.qualities
-                        .filter { height -> height > 0 }
-                        .distinct()
-                        .sortedDescending(),
-                    selectedQuality = selectedQualityLabel(plan)
+                val resumeMs = startPositionMs ?: (start.resumeSeconds * 1000L)
+                sponsor.reset(video)
+                sponsor.load(video)
+                if (mixNeedsLoad) startMixLoad(video.id, requestGeneration)
+
+                if (!networkMonitor.isNetworkAvailable()) {
+                    engine.stop()
+                    onFailure(
+                        message = "Không có kết nối mạng",
+                        detail = null,
+                        waitingForNetwork = true
+                    )
+                    return@launch
+                }
+
+                val resolution = resolver.resolve(video)
+                if (generation != requestGeneration) return@launch
+
+                val plan = resolution?.plan
+                if (resolution == null || plan == null) {
+                    engine.stop()
+                    _plan.value = null
+                    _details.value = resolution?.details
+                    queue.setRelated(resolution?.related.orEmpty())
+                    onFailure(
+                        message = "Không lấy được link phát từ YouTube",
+                        detail = if (networkMonitor.isNetworkAvailable()) {
+                            null
+                        } else {
+                            "Không có kết nối mạng"
+                        },
+                        waitingForNetwork = !networkMonitor.isNetworkAvailable()
+                    )
+                    return@launch
+                }
+
+                _plan.value = plan
+                _details.value = resolution.details
+                queue.setRelated(resolution.related)
+                _playback.update {
+                    it.copy(
+                        isLive = plan.isLive,
+                        availableQualities = plan.qualities
+                            .filter { height -> height > 0 }
+                            .distinct()
+                            .sortedDescending(),
+                        selectedQuality = selectedQualityLabel(plan)
+                    )
+                }
+
+                engine.setSpeed(settings.value.playbackSpeed)
+                engine.setPitch(settings.value.playbackPitch)
+                engine.setSkipSilenceEnabled(settings.value.skipSilence)
+                val candidateIndex = plan.candidateIndexFor(effectiveQualityHeight())
+                applyEngineQuality(plan, candidateIndex)
+
+                val resolved = ResolvedMedia(
+                    video = video,
+                    plan = plan,
+                    candidateIndex = candidateIndex,
+                    startPositionMs = resumeMs,
+                    related = resolution.related,
+                    details = resolution.details
                 )
+                currentResolved = resolved
+                val previousResolved = previousVideo?.let { queueManager.resolvedFor(it.id) }
+                queueManager.loadCurrent(
+                    resolved = resolved,
+                    startPositionMs = resumeMs,
+                    previous = previousResolved,
+                    includePrevious = previousResolved != null,
+                    autoPlay = true
+                )
+
+                autoRetryJob?.cancel()
+                autoRetryJob = null
+                autoRetryAttempt = 0
+                _playback.update {
+                    it.copy(failure = null, isWaitingForNetwork = false)
+                }
+                lastKnownPositionMs = resumeMs
+                saveNowPlaying()
+                startTicker()
+                prefetchNext(requestGeneration)
+            } finally {
+                if (generation == requestGeneration) {
+                    isResolving = false
+                    pendingPlayAfterResolve?.let { desired ->
+                        pendingPlayAfterResolve = null
+                        if (!desired) {
+                            engine.pause()
+                            _playback.update { it.copy(isPlaying = false) }
+                        }
+                    }
+                }
             }
-
-            engine.setSpeed(settings.value.playbackSpeed)
-            engine.setPitch(settings.value.playbackPitch)
-            engine.setSkipSilenceEnabled(settings.value.skipSilence)
-            val candidateIndex = plan.candidateIndexFor(effectiveQualityHeight())
-            applyEngineQuality(plan, candidateIndex)
-
-            val resolved = ResolvedMedia(
-                video = video,
-                plan = plan,
-                candidateIndex = candidateIndex,
-                startPositionMs = resumeMs,
-                related = resolution.related,
-                details = resolution.details
-            )
-            currentResolved = resolved
-            val previousResolved = previousVideo?.let { queueManager.resolvedFor(it.id) }
-            queueManager.loadCurrent(
-                resolved = resolved,
-                startPositionMs = resumeMs,
-                previous = previousResolved,
-                includePrevious = previousResolved != null,
-                autoPlay = true
-            )
-
-            autoRetryJob?.cancel()
-            autoRetryJob = null
-            autoRetryAttempt = 0
-            _playback.update {
-                it.copy(failure = null, isWaitingForNetwork = false)
-            }
-            lastKnownPositionMs = resumeMs
-            saveNowPlaying()
-            startTicker()
-            prefetchNext(requestGeneration)
         }
     }
 
@@ -526,6 +551,13 @@ class PlaybackCoordinator(
 
     fun togglePlayPause() {
         stoppedBySleepTimer = false
+        if (isResolving) {
+            // Video mới chưa nạp xong: ghi nhận ý định, áp dụng sau khi resolve.
+            val desired = !_playback.value.isPlaying
+            pendingPlayAfterResolve = desired
+            _playback.update { it.copy(isPlaying = desired) }
+            return
+        }
         if (engine.player.mediaItemCount == 0) {
             val video = currentVideo ?: return
             play(
@@ -549,6 +581,8 @@ class PlaybackCoordinator(
         generation += 1
         resolveJob?.cancel()
         resolveJob = null
+        isResolving = false
+        pendingPlayAfterResolve = null
         prefetchJob?.cancel()
         prefetchJob = null
         mixJob?.cancel()
@@ -590,6 +624,7 @@ class PlaybackCoordinator(
                 availableQualities = emptyList(),
                 isWaitingForNetwork = false,
                 sleepTimerMinutes = 0,
+                sleepTimerRemainingSeconds = 0,
                 failure = null
             )
         }
@@ -807,18 +842,40 @@ class PlaybackCoordinator(
 
     fun setSleepTimer(minutes: Int) {
         sleepTimerJob?.cancel()
+        sleepTimerJob = null
         stoppedBySleepTimer = false
-        _playback.update { it.copy(sleepTimerMinutes = minutes) }
+        _playback.update {
+            it.copy(
+                sleepTimerMinutes = minutes,
+                sleepTimerRemainingSeconds = if (minutes > 0) minutes * 60 else 0
+            )
+        }
 
         if (minutes > 0) {
             sleepTimerJob = scope.launch {
-                delay(minutes * 60 * 1000L)
+                var remainingMs = minutes * 60 * 1000L
+                while (remainingMs > 0L) {
+                    _playback.update {
+                        it.copy(
+                            sleepTimerRemainingSeconds =
+                                ((remainingMs + 999L) / 1000L).toInt()
+                        )
+                    }
+                    val step = minOf(1000L, remainingMs)
+                    delay(step)
+                    remainingMs -= step
+                }
                 stoppedBySleepTimer = true
                 suppressAutoAdvance = true
                 engine.pause()
                 _playback.update {
-                    it.copy(isPlaying = false, sleepTimerMinutes = 0)
+                    it.copy(
+                        isPlaying = false,
+                        sleepTimerMinutes = 0,
+                        sleepTimerRemainingSeconds = 0
+                    )
                 }
+                _messages.tryEmit(appContext.getString(R.string.player_sleep_finished))
             }
         }
     }

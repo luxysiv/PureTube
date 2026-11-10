@@ -102,6 +102,11 @@
                 <action android:name="android.media.browse.MediaBrowserService" />
             </intent-filter>
         </service>
+
+        <!-- Nút điều khiển trong cửa sổ PiP (broadcast nội bộ, không export). -->
+        <receiver
+            android:name=".player.PlayerPipActionReceiver"
+            android:exported="false" />
     </application>
 
 </manifest>

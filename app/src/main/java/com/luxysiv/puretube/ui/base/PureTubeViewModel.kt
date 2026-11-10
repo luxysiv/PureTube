@@ -147,6 +147,7 @@ abstract class PureTubeViewModel(application: Application) : AndroidViewModel(ap
                 sponsorWhitelistCount = settings.sponsorWhitelist.size,
                 isCurrentChannelSponsorWhitelisted = sponsor.isCurrentChannelWhitelisted,
                 sleepTimerMinutes = playback.sleepTimerMinutes,
+                sleepTimerRemainingSeconds = playback.sleepTimerRemainingSeconds,
                 isFavorite = library.isFavorite,
                 isWatchLater = library.isWatchLater,
                 selectedQuality = playback.selectedQuality,
