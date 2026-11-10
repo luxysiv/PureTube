@@ -29,6 +29,7 @@ import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.luxysiv.puretube.R
 import com.luxysiv.puretube.data.model.CommentItem
+import com.luxysiv.puretube.data.model.MixPlaylist
 import com.luxysiv.puretube.data.model.PlaybackPlan
 import com.luxysiv.puretube.data.model.VideoDetails
 import com.luxysiv.puretube.data.model.VideoItem
@@ -129,6 +130,8 @@ class PlayerNativeView @JvmOverloads constructor(
     var onLoadReplies: (String) -> Unit = {}
     var onRetryReplies: (String) -> Unit = {}
     var onOpenCommentsOnYouTube: (String?) -> Unit = {}
+    /** Tỉ lệ video đổi: Activity cần cập nhật lại tham số PiP. */
+    var onPipParamsInvalidated: () -> Unit = {}
 
     var onSetPlaybackSpeed: (Float) -> Unit = {}
     var onSetPlaybackPitch: (Float) -> Unit = {}
@@ -188,8 +191,11 @@ class PlayerNativeView @JvmOverloads constructor(
     private var settingsDialog: BottomSheetDialog? = null
     private var settingsSheetContainer: LinearLayout? = null
     private var mixDialog: BottomSheetDialog? = null
+    private var mixSheetContainer: LinearLayout? = null
+    private var mixSheetVideoId: String? = null
     private var queueDialog: BottomSheetDialog? = null
     private var queueSheetContainer: LinearLayout? = null
+    private var queueSheetVideoId: String? = null
     private var descriptionDialog: BottomSheetDialog? = null
 
     init {
@@ -310,6 +316,7 @@ class PlayerNativeView @JvmOverloads constructor(
         playerHud.onToggleCaptions = { onToggleCaptions() }
 
         playerHud.onTracksChanged = { refreshSettingsSheet() }
+        playerHud.onVideoAspectRatioChanged = { onPipParamsInvalidated() }
         playerHud.onOpenSettings = { showPlayerSettings() }
         playerHud.onOpenMix = { showMixSheet() }
         playerHud.onOpenQueue = { showQueueSheet() }
@@ -337,6 +344,9 @@ class PlayerNativeView @JvmOverloads constructor(
         this.failureDetail = failureDetail
         renderPlayer()
         renderDetails()
+        // Video tự chuyển khi sheet đang mở: cập nhật dòng "Đang phát".
+        refreshQueueSheetForVideo()
+        refreshMixSheet()
     }
 
     fun updatePosition(position: PlaybackPosition) {
@@ -416,11 +426,13 @@ class PlayerNativeView @JvmOverloads constructor(
             WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
         )
         val screenWidth = if (width > 0) width else resources.displayMetrics.widthPixels
+        val twoColumn = isTwoColumnLayout(screenWidth)
         // Ở bố cục 2 cột, video đã nằm bên trái nên nội dung bên phải không cần
-        // chừa inset trái; chỉ chừa cạnh phải và đáy.
+        // chừa inset trái; nhưng cột phải bắt đầu từ đỉnh màn hình nên phải
+        // chừa thanh trạng thái, nếu không tiêu đề/thông tin sẽ nằm dưới nó.
         detailsScroll.setPadding(
-            if (isTwoColumnLayout(screenWidth)) 0 else bars.left,
-            0,
+            if (twoColumn) 0 else bars.left,
+            if (twoColumn) bars.top else 0,
             bars.right,
             bars.bottom
         )
@@ -428,7 +440,7 @@ class PlayerNativeView @JvmOverloads constructor(
         // cao hơn màn hình (landscape không fullscreen). Lúc đó mới cần chừa
         // thanh điều hướng; ở portrait HUD kết thúc ngay dưới video.
         val screenHeight = if (height > 0) height else resources.displayMetrics.heightPixels
-        val videoWidth = if (isTwoColumnLayout(screenWidth)) {
+        val videoWidth = if (twoColumn) {
             (screenWidth * 0.6f).toInt()
         } else {
             screenWidth
@@ -1006,7 +1018,6 @@ class PlayerNativeView @JvmOverloads constructor(
         val mix = queue.mix ?: return
         if (mix.videos.isEmpty()) return
         mixDialog?.dismiss()
-        val video = state.currentVideo
         val sheet = BottomSheetDialog(context)
         val scroll = ScrollView(context)
         val container = LinearLayout(context).apply {
@@ -1014,6 +1025,27 @@ class PlayerNativeView @JvmOverloads constructor(
             setPadding(context.dp(16f), context.dp(8f), context.dp(16f), context.dp(24f))
         }
         scroll.addView(container)
+        sheet.setContentView(scroll)
+        sheet.setOnDismissListener {
+            mixDialog = null
+            mixSheetContainer = null
+            mixSheetVideoId = null
+        }
+        mixDialog = sheet
+        mixSheetContainer = container
+        mixSheetVideoId = state.currentVideo?.id
+        buildMixSheetContent(container, mix, sheet)
+        sheet.show()
+    }
+
+    /** Dựng lại toàn bộ nội dung sheet mix (dùng cả khi video đang phát đổi). */
+    private fun buildMixSheetContent(
+        container: LinearLayout,
+        mix: MixPlaylist,
+        sheet: BottomSheetDialog
+    ) {
+        container.removeAllViews()
+        val video = state.currentVideo
 
         val header = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1068,11 +1100,18 @@ class PlayerNativeView @JvmOverloads constructor(
             )
             container.addView(card)
         }
+    }
 
-        sheet.setContentView(scroll)
-        sheet.setOnDismissListener { mixDialog = null }
-        mixDialog = sheet
-        sheet.show()
+    /** Video đang phát đổi khi sheet mix mở: dựng lại để đúng nhãn "Đang phát". */
+    private fun refreshMixSheet() {
+        val container = mixSheetContainer ?: return
+        if (mixDialog?.isShowing != true) return
+        val videoId = state.currentVideo?.id
+        if (videoId == mixSheetVideoId) return
+        mixSheetVideoId = videoId
+        val mix = queue.mix ?: return
+        if (mix.videos.isEmpty()) return
+        buildMixSheetContent(container, mix, mixDialog ?: return)
     }
 
     // ------------------------------------------------------------------
@@ -1093,6 +1132,7 @@ class PlayerNativeView @JvmOverloads constructor(
         sheet.setOnDismissListener {
             queueDialog = null
             queueSheetContainer = null
+            queueSheetVideoId = null
             playerHud.setSettingsOpen(false)
         }
         queueDialog = sheet
@@ -1105,9 +1145,19 @@ class PlayerNativeView @JvmOverloads constructor(
         if (queueDialog?.isShowing == true) rebuildQueueSheet()
     }
 
+    /** Video đang phát đổi khi sheet hàng đợi mở: cập nhật dòng "Đang phát". */
+    private fun refreshQueueSheetForVideo() {
+        if (queueDialog?.isShowing != true) return
+        val videoId = state.currentVideo?.id
+        if (videoId == queueSheetVideoId) return
+        queueSheetVideoId = videoId
+        rebuildQueueSheet()
+    }
+
     private fun rebuildQueueSheet() {
         val container = queueSheetContainer ?: return
         if (queueDialog?.isShowing != true) return
+        queueSheetVideoId = state.currentVideo?.id
         container.removeAllViews()
 
         val header = LinearLayout(context).apply {

@@ -499,3 +499,15 @@ Nợ kỹ thuật, dễ gây hiểu nhầm khi bảo trì.
 - `docs/PLAYER_REDESIGN.md` ghi rõ giai đoạn 5 (tách UI/state) **chưa bắt đầu** và live nên ẩn next/previous — nhiều lỗi trên là hệ quả trực tiếp của việc này.
 - `targetSdk = 36` là nguyên nhân khiến P0-3 mang tính bắt buộc, không phải "nice to have".
 - Đợt 1 và đợt 2 đã build xanh trên GitHub Actions (unit test + release APK). Đợt 3 mới được rà soát tĩnh trong môi trường không có JDK/Android SDK; cần chờ CI và kiểm tra thủ công: sheet bình luận (cuộn phân trang, avatar/tick/tim), mix sheet (badge "Đang phát"), đếm ngược hẹn giờ + snackbar, PiP (aspect video dọc, nút điều khiển, auto-enter trên Android 12+), bố cục 2 cột trên tablet/landscape và thao tác play/pause ngay khi chuyển video trước khi phát hành.
+
+### Đợt 4 — lỗi tồn dư sau rà soát lại
+
+Rà soát mới (không nằm trong 24 mục gốc) phát hiện và đã sửa:
+
+- **Bố cục 2 cột**: `PlayerNativeView.applyWindowInsets` chỉ chừa inset trái/phải/đáy, cột phải bắt đầu từ `y = 0` nên tiêu đề/thông tin nằm dưới thanh trạng thái. Đã chừa `bars.top` cho `detailsScroll` khi ở bố cục 2 cột.
+- **PiP**: `updatePipParams()` return sớm khi đang ở PiP nên icon play/pause không cập nhật sau khi bấm nút; tỉ lệ video dọc chỉ biết sau khi giải mã khung hình đầu nhưng không có hook làm mới. Đã bỏ return sớm (chỉ tắt auto-enter khi đã ở PiP), thêm `onVideoAspectRatioChanged` → `onPipParamsInvalidated` → `updatePipParams()`.
+- **Live + vuốt xuống**: điều kiện `!isLive` chặn cả cử chỉ thu nhỏ trên video trực tiếp. Đã chỉ chặn tua ngang, vẫn nhận vuốt dọc để thu nhỏ.
+- **Chuỗi hardcode**: thông báo lỗi phát, SponsorBlock (miễn trừ/áp dụng/hoàn tác/bỏ qua) và hàng đợi (thêm/đã có/phát tiếp/xáo trộn/xoá) cùng nhãn "Tự động · …" đã chuyển sang `strings.xml`; `SponsorBlockController` nhận `Context` để lấy chuỗi.
+- **Sheet mix/hàng đợi**: khi video tự chuyển lúc sheet đang mở, dòng "Đang phát"/badge không được cập nhật. Đã thêm `refreshMixSheet()` và `refreshQueueSheetForVideo()` gọi từ `updatePlayerState()`.
+
+Các thay đổi đợt 4 được xác minh bằng CI GitHub Actions (unit test + release APK) do môi trường phát triển không có JDK/Android SDK.

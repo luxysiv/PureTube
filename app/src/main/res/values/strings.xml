@@ -170,6 +170,13 @@
     <string name="player_mix_title">Danh sách kết hợp</string>
     <string name="player_now_playing">Đang phát</string>
     <string name="player_error_title">Không phát được video</string>
+    <string name="player_error_no_network">Không có kết nối mạng</string>
+    <string name="player_error_no_stream">Không lấy được link phát từ YouTube</string>
+    <string name="player_sponsor_whitelisted">Đã miễn trừ kênh khỏi SponsorBlock</string>
+    <string name="player_sponsor_applied">Đã áp dụng SponsorBlock cho kênh</string>
+    <string name="player_sponsor_undo_done">Đã hoàn tác bỏ qua đoạn</string>
+    <string name="player_sponsor_skipped">Đã bỏ qua %1$s</string>
+    <string name="player_sponsor_skipped_undoable">Đã bỏ qua %1$s (có thể hoàn tác)</string>
 
     <!-- Mô tả nút và nhãn trên HUD -->
     <string name="player_minimize">Thu nhỏ trình phát</string>
@@ -238,8 +245,15 @@
     <string name="player_move_up">Đưa lên</string>
     <string name="player_move_down">Đưa xuống</string>
     <string name="player_remove_from_queue">Xoá khỏi hàng đợi</string>
+    <string name="player_queue_added">Đã thêm vào hàng đợi</string>
+    <string name="player_queue_already_playing">Video này đang phát</string>
+    <string name="player_queue_already_queued">Video đã có trong hàng đợi</string>
+    <string name="player_queue_play_next">Sẽ phát tiếp theo</string>
+    <string name="player_queue_shuffled">Đã xáo trộn hàng đợi</string>
+    <string name="player_queue_cleared">Đã xoá hàng đợi</string>
 
     <!-- Chất lượng -->
+    <string name="player_auto_with_height">Tự động · %1$s</string>
     <string name="player_quality_data_saver_note">Data Saver đang giới hạn chất lượng khi dùng dữ liệu di động.</string>
     <string name="player_minutes">%1$d phút</string>
 </resources>

@@ -72,6 +72,7 @@ class PlaybackCoordinator(
     }
 
     private val sponsor = SponsorBlockController(
+        context = appContext,
         engine = engine,
         scope = scope,
         settingsProvider = { settings.value },
@@ -213,7 +214,7 @@ class PlaybackCoordinator(
             }
             engine.pause()
             onFailure(
-                message = "Không phát được video",
+                message = appContext.getString(R.string.player_error_title),
                 detail = describe(error),
                 waitingForNetwork = !networkMonitor.isNetworkAvailable()
             )
@@ -364,7 +365,7 @@ class PlaybackCoordinator(
                 if (!networkMonitor.isNetworkAvailable()) {
                     engine.stop()
                     onFailure(
-                        message = "Không có kết nối mạng",
+                        message = appContext.getString(R.string.player_error_no_network),
                         detail = null,
                         waitingForNetwork = true
                     )
@@ -381,11 +382,11 @@ class PlaybackCoordinator(
                     _details.value = resolution?.details
                     queue.setRelated(resolution?.related.orEmpty())
                     onFailure(
-                        message = "Không lấy được link phát từ YouTube",
+                        message = appContext.getString(R.string.player_error_no_stream),
                         detail = if (networkMonitor.isNetworkAvailable()) {
                             null
                         } else {
-                            "Không có kết nối mạng"
+                            appContext.getString(R.string.player_error_no_network)
                         },
                         waitingForNetwork = !networkMonitor.isNetworkAvailable()
                     )
@@ -809,11 +810,13 @@ class PlaybackCoordinator(
         updateSettings { it.copy(sponsorWhitelist = whitelist) }
         sponsor.onSettingsChanged()
         _messages.tryEmit(
-            if (key in whitelist) {
-                "Đã miễn trừ kênh khỏi SponsorBlock"
-            } else {
-                "Đã áp dụng SponsorBlock cho kênh"
-            }
+            appContext.getString(
+                if (key in whitelist) {
+                    R.string.player_sponsor_whitelisted
+                } else {
+                    R.string.player_sponsor_applied
+                }
+            )
         )
     }
 
@@ -901,18 +904,34 @@ class PlaybackCoordinator(
 
     fun addToQueue(video: VideoItem) {
         when (queue.addToQueue(video)) {
-            QueueAddResult.ADDED -> _messages.tryEmit("Đã thêm vào hàng đợi")
-            QueueAddResult.ALREADY_PLAYING -> _messages.tryEmit("Video này đang phát")
-            QueueAddResult.ALREADY_QUEUED -> _messages.tryEmit("Video đã có trong hàng đợi")
+            QueueAddResult.ADDED -> _messages.tryEmit(
+                appContext.getString(R.string.player_queue_added)
+            )
+
+            QueueAddResult.ALREADY_PLAYING -> _messages.tryEmit(
+                appContext.getString(R.string.player_queue_already_playing)
+            )
+
+            QueueAddResult.ALREADY_QUEUED -> _messages.tryEmit(
+                appContext.getString(R.string.player_queue_already_queued)
+            )
         }
         refreshPrefetch()
     }
 
     fun playNextInQueue(video: VideoItem) {
         when (queue.playNextInQueue(video)) {
-            QueueAddResult.ADDED -> _messages.tryEmit("Sẽ phát tiếp theo")
-            QueueAddResult.ALREADY_PLAYING -> _messages.tryEmit("Video này đang phát")
-            QueueAddResult.ALREADY_QUEUED -> _messages.tryEmit("Video đã có trong hàng đợi")
+            QueueAddResult.ADDED -> _messages.tryEmit(
+                appContext.getString(R.string.player_queue_play_next)
+            )
+
+            QueueAddResult.ALREADY_PLAYING -> _messages.tryEmit(
+                appContext.getString(R.string.player_queue_already_playing)
+            )
+
+            QueueAddResult.ALREADY_QUEUED -> _messages.tryEmit(
+                appContext.getString(R.string.player_queue_already_queued)
+            )
         }
         refreshPrefetch()
     }
@@ -935,13 +954,13 @@ class PlaybackCoordinator(
     fun shuffleQueue() {
         if (queue.state.value.queue.size < 2) return
         queue.shuffleQueue()
-        _messages.tryEmit("Đã xáo trộn hàng đợi")
+        _messages.tryEmit(appContext.getString(R.string.player_queue_shuffled))
         refreshPrefetch()
     }
 
     fun clearQueue() {
         queue.clearQueue()
-        _messages.tryEmit("Đã xoá hàng đợi")
+        _messages.tryEmit(appContext.getString(R.string.player_queue_cleared))
         refreshPrefetch()
     }
 
@@ -1386,19 +1405,19 @@ class PlaybackCoordinator(
     private fun selectedQualityLabel(plan: PlaybackPlan?): String {
         val configured = configuredQualityHeight()
         val effective = effectiveQualityHeight()
-        if (effective <= 0) return "Tự động"
+        if (effective <= 0) return appContext.getString(R.string.player_auto)
         val resolved = plan?.resolveHeight(effective) ?: effective
         // "Tự động" nhưng bị Data Saver hạ trần xuống 480p: vẫn nói rõ mức
         // đang dùng thay vì chỉ ghi "Tự động" gây hiểu nhầm.
         return if (configured <= 0) {
-            "Tự động · ${qualityLabel(resolved)}"
+            appContext.getString(R.string.player_auto_with_height, qualityLabel(resolved))
         } else {
             qualityLabel(resolved)
         }
     }
 
     private fun qualityLabel(height: Int): String =
-        if (height > 0) "${height}p" else "Tự động"
+        if (height > 0) "${height}p" else appContext.getString(R.string.player_auto)
 
     private companion object {
         const val TICKER_INTERVAL_MS = 500L

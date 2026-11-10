@@ -1,6 +1,8 @@
 package com.luxysiv.puretube.player
 
+import android.content.Context
 import android.util.Log
+import com.luxysiv.puretube.R
 import com.luxysiv.puretube.data.local.AppSettings
 import com.luxysiv.puretube.data.model.SponsorCategory
 import com.luxysiv.puretube.data.model.SponsorMode
@@ -24,6 +26,7 @@ import kotlinx.coroutines.launch
  * grace rewind vẫn hoạt động khi màn hình tắt hoặc UI đã bị huỷ.
  */
 class SponsorBlockController(
+    private val context: Context,
     private val engine: PlaybackEngine,
     private val scope: CoroutineScope,
     private val settingsProvider: () -> AppSettings,
@@ -150,7 +153,7 @@ class SponsorBlockController(
             manualSegment = null
         )
         if (settingsProvider().sponsorNotify) {
-            onMessage("Đã hoàn tác bỏ qua đoạn")
+            onMessage(context.getString(R.string.player_sponsor_undo_done))
         }
     }
 
@@ -277,7 +280,14 @@ class SponsorBlockController(
         if (settingsProvider().sponsorNotify) {
             val label = segment.categoryInfo?.label ?: segment.category
             onMessage(
-                if (automatic) "Đã bỏ qua $label" else "Đã bỏ qua $label (có thể hoàn tác)"
+                context.getString(
+                    if (automatic) {
+                        R.string.player_sponsor_skipped
+                    } else {
+                        R.string.player_sponsor_skipped_undoable
+                    },
+                    label
+                )
             )
         }
     }

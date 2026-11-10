@@ -367,9 +367,14 @@ class PlayerHudView @JvmOverloads constructor(
                 dragTotalX += distanceX
                 dragTotalY += distanceY
                 if (dragMode == DragMode.NONE) {
-                    if (abs(dragTotalX) > touchSlop && abs(dragTotalX) > abs(dragTotalY)) {
+                    // Live không có timeline để tua nên chỉ nhận cử chỉ vuốt
+                    // xuống (thu nhỏ); trước đây điều kiện `!isLive` chặn luôn
+                    // cả thao tác thu nhỏ này.
+                    if (!isLive && abs(dragTotalX) > touchSlop &&
+                        abs(dragTotalX) > abs(dragTotalY)
+                    ) {
                         dragMode = DragMode.SEEK
-                    } else if (abs(dragTotalY) > touchSlop && !isLive) {
+                    } else if (abs(dragTotalY) > touchSlop) {
                         dragMode = DragMode.SWIPE_DOWN
                     }
                 }
@@ -779,6 +784,9 @@ class PlayerHudView @JvmOverloads constructor(
     /** Cho Activity/PlayerNativeView biết khi danh sách phụ đề thay đổi. */
     var onTracksChanged: (() -> Unit)? = null
 
+    /** Tỉ lệ khung hình vừa được cập nhật (dùng để làm mới tham số PiP). */
+    var onVideoAspectRatioChanged: (() -> Unit)? = null
+
     private val playerListener = object : Player.Listener {
         override fun onTracksChanged(tracks: Tracks) {
             updateTracks(tracks)
@@ -790,6 +798,7 @@ class PlayerHudView @JvmOverloads constructor(
             } else {
                 null
             }
+            onVideoAspectRatioChanged?.invoke()
         }
 
         override fun onCues(cueGroup: CueGroup) {

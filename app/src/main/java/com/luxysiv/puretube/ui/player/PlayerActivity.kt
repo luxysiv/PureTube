@@ -128,6 +128,9 @@ class PlayerActivity : AppCompatActivity() {
         playerView.onShuffleQueue = viewModel::shuffleQueue
         playerView.onClearQueue = viewModel::clearQueue
         playerView.onToggleBackgroundPlay = viewModel::toggleBackgroundPlay
+        // Tỉ lệ video chỉ biết sau khi Media3 giải mã khung hình đầu; cập nhật
+        // lại tham số PiP để cửa sổ không bị kẹt ở 16:9 với video dọc.
+        playerView.onPipParamsInvalidated = { updatePipParams() }
         playerView.onShowSleepTimer = { showSleepTimerDialog() }
         playerView.onSetSleepTimer = viewModel::setSleepTimer
         playerView.onSelectVideo = { video -> viewModel.playVideo(video) }
@@ -341,10 +344,16 @@ class PlayerActivity : AppCompatActivity() {
 
     /** Cập nhật tham số PiP (tỉ lệ thật, nút điều khiển, tự động vào PiP). */
     private fun updatePipParams() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || isInPictureInPictureMode) return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         runCatching {
             setPictureInPictureParams(
-                buildPipParams(autoEnter = currentState.isPlaying && viewModel.shouldAutoEnterPiP())
+                buildPipParams(
+                    // Trong PiP vẫn phải cập nhật để icon play/pause khớp trạng
+                    // thái sau khi bấm nút; chỉ tắt auto-enter khi đã ở trong PiP.
+                    autoEnter = !isInPictureInPictureMode &&
+                        currentState.isPlaying &&
+                        viewModel.shouldAutoEnterPiP()
+                )
             )
         }
     }
