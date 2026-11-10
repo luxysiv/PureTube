@@ -173,6 +173,8 @@ class PlayerNativeView @JvmOverloads constructor(
     private var settingsSignature: String? = null
     private var boundAvatarKey: String? = null
     private var windowInsets: WindowInsetsCompat? = null
+    /** Inset trên của thanh trạng thái; dùng để đẩy vùng video xuống dưới nó. */
+    private var topInset = 0
 
     private data class DetailsSignature(
         val videoId: String,
@@ -418,13 +420,18 @@ class PlayerNativeView @JvmOverloads constructor(
 
     /**
      * Áp inset hệ thống (thanh trạng thái/điều hướng + tai thỏ) cho HUD và nội
-     * dung cuộn. Video vẫn tràn viền; chỉ nội dung tương tác được đẩy vào vùng an toàn.
+     * dung cuộn. Ở chế độ thường, vùng video được đẩy xuống dưới thanh trạng thái
+     * để không bị che; fullscreen/PiP mới tràn viền.
      */
     fun applyWindowInsets(insets: WindowInsetsCompat) {
         windowInsets = insets
         val bars = insets.getInsets(
             WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
         )
+        // Cập nhật lại kích thước trước: vùng video được đẩy xuống dưới thanh
+        // trạng thái (xem updateLayoutMetrics) nên cần biết inset mới.
+        topInset = bars.top
+        updateLayoutMetrics()
         val screenWidth = if (width > 0) width else resources.displayMetrics.widthPixels
         val twoColumn = isTwoColumnLayout(screenWidth)
         // Ở bố cục 2 cột, video đã nằm bên trái nên nội dung bên phải không cần
@@ -448,7 +455,10 @@ class PlayerNativeView @JvmOverloads constructor(
         val hudAtScreenBottom = state.isFullscreen || inPip ||
             (videoWidth * 9 / 16) >= screenHeight
         val hudBottom = if (hudAtScreenBottom) bars.bottom else 0
-        playerHud.applyWindowInsets(bars.left, bars.top, bars.right, hudBottom)
+        // Video đã được đẩy xuống dưới thanh trạng thái ở chế độ thường nên HUD
+        // không cần dịch thêm lần nữa; chỉ fullscreen/PiP mới dùng inset trực tiếp.
+        val hudTop = if (state.isFullscreen || inPip) bars.top else 0
+        playerHud.applyWindowInsets(bars.left, hudTop, bars.right, hudBottom)
     }
 
     private fun isTwoColumnLayout(widthPx: Int): Boolean {
@@ -476,9 +486,12 @@ class PlayerNativeView @JvmOverloads constructor(
         } else if (twoColumn) {
             // Tablet/landscape: video bên trái, thông tin + bình luận + liên quan
             // cuộn độc lập bên phải thay vì đẩy tất cả xuống dưới video.
+            val contentTop = topInset
             val videoWidth = (width * 0.6f).toInt().coerceAtLeast(1)
-            val videoHeight = (videoWidth * 9 / 16).coerceAtMost(height)
+            val videoHeight = (videoWidth * 9 / 16)
+                .coerceAtMost((height - contentTop).coerceAtLeast(1))
             videoContainer.layoutParams = FrameLayout.LayoutParams(videoWidth, videoHeight)
+                .apply { topMargin = contentTop }
             detailsScroll.visibility = View.VISIBLE
             val lp = detailsScroll.layoutParams as FrameLayout.LayoutParams
             lp.leftMargin = videoWidth
@@ -487,15 +500,18 @@ class PlayerNativeView @JvmOverloads constructor(
             lp.height = FrameLayout.LayoutParams.MATCH_PARENT
             detailsScroll.layoutParams = lp
         } else {
+            // Video bắt đầu ngay dưới thanh trạng thái thay vì bị nó che.
+            val contentTop = topInset
             val videoHeight = (width * 9 / 16)
+                .coerceAtMost((height - contentTop).coerceAtLeast(1))
             videoContainer.layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 videoHeight
-            )
+            ).apply { topMargin = contentTop }
             detailsScroll.visibility = View.VISIBLE
             val lp = detailsScroll.layoutParams as FrameLayout.LayoutParams
             lp.leftMargin = 0
-            lp.topMargin = videoHeight
+            lp.topMargin = contentTop + videoHeight
             lp.width = FrameLayout.LayoutParams.MATCH_PARENT
             lp.height = FrameLayout.LayoutParams.MATCH_PARENT
             detailsScroll.layoutParams = lp

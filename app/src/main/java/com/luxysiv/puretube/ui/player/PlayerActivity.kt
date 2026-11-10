@@ -82,9 +82,14 @@ class PlayerActivity : AppCompatActivity() {
             }
         }
 
-        // Video nằm ngay dưới thanh trạng thái nên luôn dùng icon sáng.
-        WindowCompat.getInsetsController(window, window.decorView)
-            .isAppearanceLightStatusBars = false
+        // Thanh trạng thái trong suốt giờ nằm trên nền pure_background (không
+        // còn đè lên video), nên icon phải đổi màu theo theme sáng/tối.
+        val nightMode = (resources.configuration.uiMode and
+            Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = !nightMode
+            isAppearanceLightNavigationBars = !nightMode
+        }
 
         playerView = PlayerNativeView(this)
         setContentView(playerView)

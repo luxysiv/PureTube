@@ -511,3 +511,17 @@ Rà soát mới (không nằm trong 24 mục gốc) phát hiện và đã sửa:
 - **Sheet mix/hàng đợi**: khi video tự chuyển lúc sheet đang mở, dòng "Đang phát"/badge không được cập nhật. Đã thêm `refreshMixSheet()` và `refreshQueueSheetForVideo()` gọi từ `updatePlayerState()`.
 
 Các thay đổi đợt 4 được xác minh bằng CI GitHub Actions (unit test + release APK) do môi trường phát triển không có JDK/Android SDK.
+
+### Đợt 5 — thanh trạng thái che vùng video (báo cáo mới)
+
+**Bằng chứng**
+- `PlayerNativeView.updateLayoutMetrics()` đặt `videoContainer` tại `topMargin = 0` và `detailsScroll.topMargin = videoHeight`; Activity dùng `enableEdgeToEdge()` nên trong portrait video 16:9 bị vẽ ngay dưới `y = 0`, tức nằm sau thanh trạng thái.
+- `PlayerHudView.applyWindowInsets()` chỉ dịch `topBar` xuống, không đẩy được hình video ra khỏi thanh trạng thái.
+
+**Ảnh hưởng**
+Phần trên của hình video và vùng tai thỏ bị thanh trạng thái che; nội dung/điều khiển khó nhìn trên máy có tai thỏ.
+
+**Hướng sửa**
+- Lưu `topInset` từ `WindowInsetsCompat.Type.systemBars() or displayCutout`, dùng làm `topMargin` cho `videoContainer` và cộng vào `detailsScroll.topMargin` ở chế độ thường; fullscreen/PiP vẫn tràn viền (`topMargin = 0`).
+- Khi video đã được đẩy xuống, không truyền `bars.top` cho HUD nữa (tránh dịch hai lần); chỉ fullscreen/PiP mới dùng inset trực tiếp.
+- Thanh trạng thái giờ nằm trên nền `pure_background`, nên đổi icon sáng/tối theo `UI_MODE_NIGHT_MASK` thay vì luôn dùng icon sáng.
