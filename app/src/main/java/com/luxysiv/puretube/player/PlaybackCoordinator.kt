@@ -1328,8 +1328,16 @@ class PlaybackCoordinator(
      */
     private fun selectedQualityLabel(plan: PlaybackPlan?): String {
         val configured = configuredQualityHeight()
-        if (configured <= 0) return "Tự động"
-        return qualityLabel(plan?.resolveHeight(configured) ?: configured)
+        val effective = effectiveQualityHeight()
+        if (effective <= 0) return "Tự động"
+        val resolved = plan?.resolveHeight(effective) ?: effective
+        // "Tự động" nhưng bị Data Saver hạ trần xuống 480p: vẫn nói rõ mức
+        // đang dùng thay vì chỉ ghi "Tự động" gây hiểu nhầm.
+        return if (configured <= 0) {
+            "Tự động · ${qualityLabel(resolved)}"
+        } else {
+            qualityLabel(resolved)
+        }
     }
 
     private fun qualityLabel(height: Int): String =

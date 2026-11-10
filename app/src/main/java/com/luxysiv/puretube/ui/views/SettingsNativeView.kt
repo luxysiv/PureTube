@@ -32,6 +32,8 @@ data class SettingsState(
     val playbackPitch: Float = 1f,
     val wifiQualityLabel: String = "",
     val mobileQualityLabel: String = "",
+    val wifiQualityHeight: Int = 0,
+    val mobileQualityHeight: Int = 0,
     val isDataSaverEnabled: Boolean = false,
     val availableQualities: List<Int> = emptyList(),
     val sponsorNotify: Boolean = true,

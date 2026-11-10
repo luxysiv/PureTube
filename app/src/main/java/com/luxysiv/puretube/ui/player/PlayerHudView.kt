@@ -66,6 +66,7 @@ class PlayerHudView @JvmOverloads constructor(
     private val remainingTimeView: TextView
     private val seekBar: PlayerSeekBar
     private val mixButton: ImageButton
+    private val queueButton: ImageButton
     private val rewindButton: ImageButton
     private val forwardButton: ImageButton
     private val captionsButton: ImageButton
@@ -96,6 +97,7 @@ class PlayerHudView @JvmOverloads constructor(
     var onSetAutoPlayMode: (AutoPlayMode) -> Unit = {}
     var onOpenSettings: () -> Unit = {}
     var onOpenMix: () -> Unit = {}
+    var onOpenQueue: () -> Unit = {}
     var onRetry: () -> Unit = {}
 
     private var player: Player? = null
@@ -167,6 +169,7 @@ class PlayerHudView @JvmOverloads constructor(
         remainingTimeView = findViewById(R.id.hud_time_remaining)
         seekBar = findViewById(R.id.hud_seek)
         mixButton = findViewById(R.id.hud_mix)
+        queueButton = findViewById(R.id.hud_queue)
         rewindButton = findViewById(R.id.hud_rewind)
         forwardButton = findViewById(R.id.hud_forward)
         captionsButton = findViewById(R.id.hud_captions)
@@ -235,6 +238,10 @@ class PlayerHudView @JvmOverloads constructor(
             showControls()
             onOpenMix()
         }
+        queueButton.setOnClickListener {
+            showControls()
+            onOpenQueue()
+        }
         rewindButton.setOnClickListener {
             showControls()
             onRewind10()
@@ -288,7 +295,7 @@ class PlayerHudView @JvmOverloads constructor(
             }
 
             override fun onStopTrackingTouch(seekBar: android.widget.SeekBar?) {
-                if (position.durationSeconds > 0f) {
+                if (!isLive && position.durationSeconds > 0f) {
                     onSeekTo(seekFraction * position.durationSeconds)
                 }
                 isSeeking = false
@@ -401,7 +408,7 @@ class PlayerHudView @JvmOverloads constructor(
     }
 
     private fun finishDrag() {
-        if (dragMode == DragMode.SEEK && position.durationSeconds > 0f) {
+        if (dragMode == DragMode.SEEK && !isLive && position.durationSeconds > 0f) {
             onSeekTo(dragFraction * position.durationSeconds)
         } else if (dragMode == DragMode.SWIPE_DOWN &&
             dragTotalY > context.dp(120f) &&
@@ -512,9 +519,12 @@ class PlayerHudView @JvmOverloads constructor(
 
         // Luôn bật nút "Video trước": coordinator sẽ tua về đầu video hiện tại
         // nếu đang phát quá 3 giây, kể cả khi không có video trước trong hàng đợi.
+        // Livestream không có timeline tua/previous nên ẩn các nút liên quan.
         previousButton.alpha = 1f
         previousButton.isEnabled = true
-        mixButton.visibility = if (hasMix) View.VISIBLE else View.GONE
+        previousButton.visibility = if (isLive) View.GONE else View.VISIBLE
+        nextButton.visibility = if (isLive) View.GONE else View.VISIBLE
+        mixButton.visibility = if (hasMix && !isLive) View.VISIBLE else View.GONE
 
         fullscreenButton.setImageResource(
             if (state.isFullscreen) {
@@ -526,8 +536,10 @@ class PlayerHudView @JvmOverloads constructor(
         fullscreenButton.contentDescription =
             if (state.isFullscreen) "Thoát toàn màn hình" else "Toàn màn hình"
 
-        rewindButton.visibility = if (state.isFullscreen) View.VISIBLE else View.GONE
-        forwardButton.visibility = if (state.isFullscreen) View.VISIBLE else View.GONE
+        rewindButton.visibility =
+            if (state.isFullscreen && !isLive) View.VISIBLE else View.GONE
+        forwardButton.visibility =
+            if (state.isFullscreen && !isLive) View.VISIBLE else View.GONE
         captionsButton.visibility = if (hasCaptions) View.VISIBLE else View.GONE
         ImageViewCompat.setImageTintList(
             captionsButton,
@@ -700,6 +712,10 @@ class PlayerHudView @JvmOverloads constructor(
         unlockButton.visibility = if (isLocked) View.VISIBLE else View.GONE
         updateSponsorButton(state ?: return)
         if (isLocked) sponsorSkipButton.visibility = View.GONE
+        // Phụ đề phải nhường chỗ cho thanh điều khiển khi chúng đang hiện.
+        if (subtitleWidth > 0 && subtitleHeight > 0) {
+            updateSubtitleLayout(subtitleWidth, subtitleHeight)
+        }
     }
 
     private fun showControls() {
@@ -760,15 +776,28 @@ class PlayerHudView @JvmOverloads constructor(
         updateSubtitleLayout(w, h)
     }
 
+    private var subtitleWidth = 0
+    private var subtitleHeight = 0
+    private var appliedSubtitleFraction = -1f
+
     private fun updateSubtitleLayout(width: Int, height: Int) {
         if (width <= 0 || height <= 0) return
+        subtitleWidth = width
+        subtitleHeight = height
         val density = resources.displayMetrics.density
         val heightDp = height / density
         val textSize = (heightDp * 0.08f).coerceIn(16f, 22f)
-        val bottomFraction = (24f / heightDp).coerceIn(0.04f, 0.10f)
+        // Khi thanh điều khiển đang hiện, chừa đủ chỗ cho thanh tua + hàng nút
+        // (~96dp); lúc ẩn chỉ cần một khoảng đệm nhỏ để phụ đề không sát mép.
+        val controlsOnScreen = controlsVisible && !isLocked && !playbackFailed
+        val reservedDp = if (controlsOnScreen) 96f else 24f
+        val bottomFraction = (reservedDp / heightDp).coerceIn(0.04f, 0.45f)
         playerView.subtitleView?.apply {
             setFixedTextSize(TypedValue.COMPLEX_UNIT_SP, textSize)
-            setBottomPaddingFraction(bottomFraction)
+            if (bottomFraction != appliedSubtitleFraction) {
+                setBottomPaddingFraction(bottomFraction)
+                appliedSubtitleFraction = bottomFraction
+            }
         }
     }
 

@@ -50,7 +50,19 @@ data class PurePlayerState(
     val sleepTimerMinutes: Int = 0,
     val isFavorite: Boolean = false,
     val isWatchLater: Boolean = false,
+    /** Nhãn chất lượng hiệu lực đang dùng, ví dụ "720p" hoặc "Tự động · 480p". */
     val selectedQuality: String = "Tự động",
+    /**
+     * Mức chất lượng người dùng đã chọn cho loại mạng hiện tại (0 = tự động).
+     *
+     * Tách khỏi [selectedQuality] vì video hiện tại có thể chỉ có mức thấp hơn
+     * lựa chọn; hộp thoại vẫn phải đánh dấu đúng mức người dùng đã chọn.
+     */
+    val qualityPreferenceHeight: Int = 0,
+    /** Mức chất lượng đã chọn riêng cho Wi-Fi (0 = Tự động). */
+    val wifiQualityHeight: Int = 0,
+    /** Mức chất lượng đã chọn riêng cho dữ liệu di động (0 = Tự động). */
+    val mobileQualityHeight: Int = 0,
     /** Nhãn chất lượng đã chọn riêng cho Wi-Fi (0 = Tự động). */
     val wifiQualityLabel: String = "Tự động",
     /** Nhãn chất lượng đã chọn riêng cho dữ liệu di động (0 = Tự động). */

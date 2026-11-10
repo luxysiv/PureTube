@@ -115,6 +115,8 @@ class SettingsActivity : PageActivity() {
                         playbackPitch = player.playbackPitch,
                         wifiQualityLabel = player.wifiQualityLabel,
                         mobileQualityLabel = player.mobileQualityLabel,
+                        wifiQualityHeight = player.wifiQualityHeight,
+                        mobileQualityHeight = player.mobileQualityHeight,
                         isDataSaverEnabled = player.isDataSaverEnabled,
                         availableQualities = player.availableQualities,
                         sponsorNotify = player.sponsorNotify,
@@ -163,7 +165,13 @@ class SettingsActivity : PageActivity() {
     }
 
     private fun qualityOptions(): List<Pair<String, Int?>> {
-        val heights = (currentState.availableQualities + listOf(1080, 720, 480, 360))
+        // Danh sách thật của video hiện tại + mức đã lưu cho từng loại mạng.
+        // Không bịa thêm 1080/720/480/360 vì nguồn có thể không có các mức đó.
+        val heights = (
+            currentState.availableQualities +
+                currentState.wifiQualityHeight +
+                currentState.mobileQualityHeight
+            )
             .filter { it > 0 }
             .distinct()
             .sortedDescending()
@@ -175,12 +183,12 @@ class SettingsActivity : PageActivity() {
 
     private fun showQualityDialog(isWifi: Boolean) {
         val options = qualityOptions()
-        val currentLabel = if (isWifi) {
-            currentState.wifiQualityLabel
+        val currentHeight = if (isWifi) {
+            currentState.wifiQualityHeight
         } else {
-            currentState.mobileQualityLabel
+            currentState.mobileQualityHeight
         }
-        val selected = options.indexOfFirst { it.first == currentLabel }.coerceAtLeast(0)
+        val selected = options.indexOfFirst { it.second == currentHeight }.coerceAtLeast(0)
         MaterialAlertDialogBuilder(this)
             .setTitle(
                 if (isWifi) R.string.settings_wifi_quality else R.string.settings_mobile_quality

@@ -150,6 +150,10 @@ abstract class PureTubeViewModel(application: Application) : AndroidViewModel(ap
                 isFavorite = library.isFavorite,
                 isWatchLater = library.isWatchLater,
                 selectedQuality = playback.selectedQuality,
+                qualityPreferenceHeight =
+                    if (metered) settings.qualityMobileHeight else settings.qualityHeight,
+                wifiQualityHeight = settings.qualityHeight,
+                mobileQualityHeight = settings.qualityMobileHeight,
                 wifiQualityLabel = qualityLabel(settings.qualityHeight),
                 mobileQualityLabel = qualityLabel(settings.qualityMobileHeight),
                 isDataSaverEnabled = settings.dataSaver,

@@ -137,6 +137,11 @@ class PlayerActivity : AppCompatActivity() {
         playerView.onToggleWatchLater = viewModel::toggleWatchLater
         playerView.onPlayNext = viewModel::playNextInQueue
         playerView.onAddToQueue = viewModel::addToQueue
+        playerView.onPlayQueueItem = viewModel::playQueueItem
+        playerView.onRemoveQueueItem = viewModel::removeQueueItem
+        playerView.onMoveQueueItem = viewModel::moveQueueItem
+        playerView.onShuffleQueue = viewModel::shuffleQueue
+        playerView.onClearQueue = viewModel::clearQueue
         playerView.onToggleBackgroundPlay = viewModel::toggleBackgroundPlay
         playerView.onShowSleepTimer = { showSleepTimerDialog() }
         playerView.onSetSleepTimer = viewModel::setSleepTimer

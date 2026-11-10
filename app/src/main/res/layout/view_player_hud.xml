@@ -217,6 +217,17 @@
                 android:visibility="gone" />
 
             <ImageButton
+                android:id="@+id/hud_queue"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Hàng đợi"
+                android:padding="8dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_queue_music"
+                android:tint="#FFFFFFFF" />
+
+            <ImageButton
                 android:id="@+id/hud_rewind"
                 android:layout_width="40dp"
                 android:layout_height="40dp"

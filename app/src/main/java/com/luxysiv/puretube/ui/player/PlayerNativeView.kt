@@ -114,6 +114,11 @@ class PlayerNativeView @JvmOverloads constructor(
     var onToggleWatchLater: (VideoItem) -> Unit = {}
     var onPlayNext: (VideoItem) -> Unit = {}
     var onAddToQueue: (VideoItem) -> Unit = {}
+    var onPlayQueueItem: (Int) -> Unit = {}
+    var onRemoveQueueItem: (Int) -> Unit = {}
+    var onMoveQueueItem: (Int, Int) -> Unit = { _, _ -> }
+    var onShuffleQueue: () -> Unit = {}
+    var onClearQueue: () -> Unit = {}
     var onSelectVideo: (VideoItem) -> Unit = {}
     var onToggleBackgroundPlay: () -> Unit = {}
     var onShowSleepTimer: () -> Unit = {}
@@ -181,6 +186,8 @@ class PlayerNativeView @JvmOverloads constructor(
     private var settingsDialog: BottomSheetDialog? = null
     private var settingsSheetContainer: LinearLayout? = null
     private var mixDialog: BottomSheetDialog? = null
+    private var queueDialog: BottomSheetDialog? = null
+    private var queueSheetContainer: LinearLayout? = null
     private var descriptionDialog: BottomSheetDialog? = null
 
     init {
@@ -303,6 +310,7 @@ class PlayerNativeView @JvmOverloads constructor(
         playerHud.onTracksChanged = { refreshSettingsSheet() }
         playerHud.onOpenSettings = { showPlayerSettings() }
         playerHud.onOpenMix = { showMixSheet() }
+        playerHud.onOpenQueue = { showQueueSheet() }
 
         updateLayoutMetrics()
     }
@@ -346,6 +354,7 @@ class PlayerNativeView @JvmOverloads constructor(
         this.watchProgress = watchProgress
         renderPlayer()
         renderDetails()
+        refreshQueueSheet()
     }
 
     fun updateDetails(details: VideoDetails?) {
@@ -386,6 +395,7 @@ class PlayerNativeView @JvmOverloads constructor(
         commentsDialog?.dismiss()
         settingsDialog?.dismiss()
         mixDialog?.dismiss()
+        queueDialog?.dismiss()
         descriptionDialog?.dismiss()
     }
 
@@ -989,6 +999,166 @@ class PlayerNativeView @JvmOverloads constructor(
     }
 
     // ------------------------------------------------------------------
+    // Sheet hàng đợi
+    // ------------------------------------------------------------------
+
+    private fun showQueueSheet() {
+        if (queueDialog?.isShowing == true) return
+        playerHud.setSettingsOpen(true)
+        val sheet = BottomSheetDialog(context)
+        val scroll = ScrollView(context)
+        val container = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(context.dp(16f), context.dp(8f), context.dp(16f), context.dp(24f))
+        }
+        scroll.addView(container)
+        sheet.setContentView(scroll)
+        sheet.setOnDismissListener {
+            queueDialog = null
+            queueSheetContainer = null
+            playerHud.setSettingsOpen(false)
+        }
+        queueDialog = sheet
+        queueSheetContainer = container
+        sheet.show()
+        rebuildQueueSheet()
+    }
+
+    private fun refreshQueueSheet() {
+        if (queueDialog?.isShowing == true) rebuildQueueSheet()
+    }
+
+    private fun rebuildQueueSheet() {
+        val container = queueSheetContainer ?: return
+        if (queueDialog?.isShowing != true) return
+        container.removeAllViews()
+
+        val header = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        header.addView(TextView(context).apply {
+            text = "Hàng đợi"
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setTextColor(ContextCompat.getColor(context, R.color.pure_on_surface))
+        }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        if (queue.queue.isNotEmpty()) {
+            header.addView(TextView(context).apply {
+                text = "${queue.queue.size} video"
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                setTextColor(ContextCompat.getColor(context, R.color.pure_on_surface_variant))
+            }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
+                marginEnd = context.dp(4f)
+            })
+        }
+        header.addView(closeButton { queueDialog?.dismiss() })
+        container.addView(header)
+
+        state.currentVideo?.let { current ->
+            container.addView(TextView(context).apply {
+                text = "Đang phát · ${current.title}"
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                setTextColor(ContextCompat.getColor(context, R.color.pure_tertiary))
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                setPadding(0, context.dp(8f), 0, context.dp(8f))
+            }, matchWrap(top = 4))
+        }
+
+        if (queue.queue.isEmpty()) {
+            container.addView(sheetHint(
+                "Hàng đợi trống. Thêm video bằng “Phát tiếp theo” hoặc “Thêm vào hàng đợi”."
+            ), matchWrap(top = 16))
+            return
+        }
+
+        val actions = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        actions.addView(textAction("Xáo trộn") { onShuffleQueue() },
+            LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        actions.addView(textAction("Xoá tất cả") { onClearQueue() })
+        container.addView(actions, matchWrap(top = 4))
+        container.addView(divider(), matchWrap(top = 4))
+
+        queue.queue.forEachIndexed { index, video ->
+            container.addView(createQueueRow(video, index), matchWrap(top = 4))
+        }
+    }
+
+    private fun createQueueRow(video: VideoItem, index: Int): View {
+        val row = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = context.dp(56f)
+            isClickable = true
+            setOnClickListener { onPlayQueueItem(index) }
+        }
+        row.addView(TextView(context).apply {
+            text = (index + 1).toString()
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            gravity = Gravity.CENTER
+            setTextColor(ContextCompat.getColor(context, R.color.pure_on_surface_variant))
+        }, LinearLayout.LayoutParams(context.dp(24f), WRAP_CONTENT))
+
+        val texts = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        texts.addView(TextView(context).apply {
+            text = video.title
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setTextColor(ContextCompat.getColor(context, R.color.pure_on_surface))
+            maxLines = 2
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        })
+        if (video.channelTitle.isNotBlank()) {
+            texts.addView(TextView(context).apply {
+                text = video.channelTitle
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                setTextColor(ContextCompat.getColor(context, R.color.pure_on_surface_variant))
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            })
+        }
+        row.addView(texts, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply {
+            marginStart = context.dp(8f)
+            marginEnd = context.dp(4f)
+        })
+
+        if (index > 0) {
+            row.addView(iconAction(R.drawable.ic_arrow_upward, "Đưa lên") {
+                onMoveQueueItem(index, index - 1)
+            })
+        }
+        if (index < queue.queue.lastIndex) {
+            row.addView(iconAction(R.drawable.ic_arrow_downward, "Đưa xuống") {
+                onMoveQueueItem(index, index + 1)
+            })
+        }
+        row.addView(iconAction(R.drawable.ic_close, "Xoá khỏi hàng đợi") {
+            onRemoveQueueItem(index)
+        })
+        return row
+    }
+
+    private fun iconAction(icon: Int, description: String, onClick: () -> Unit): ImageView {
+        return ImageView(context).apply {
+            setImageResource(icon)
+            contentDescription = description
+            ImageViewCompat.setImageTintList(
+                this,
+                ColorStateList.valueOf(
+                    ContextCompat.getColor(context, R.color.pure_on_surface_variant)
+                )
+            )
+            setPadding(context.dp(10f), context.dp(10f), context.dp(10f), context.dp(10f))
+            isClickable = true
+            setOnClickListener { onClick() }
+            layoutParams = LinearLayout.LayoutParams(context.dp(40f), context.dp(40f))
+        }
+    }
+
+    // ------------------------------------------------------------------
     // Sheet cài đặt trình phát
     // ------------------------------------------------------------------
 
@@ -1051,7 +1221,9 @@ class PlayerNativeView @JvmOverloads constructor(
         header.addView(closeButton { settingsDialog?.dismiss() })
         container.addView(header)
 
-        val qualityLabel = if (state.selectedQuality == "Tự động") {
+        val qualityLabel = if (state.qualityPreferenceHeight <= 0 &&
+            state.selectedQuality == "Tự động"
+        ) {
             val height = playerHud.currentVideoHeight
             if (height != null) "Tự động · ${height}p" else "Tự động"
         } else {
@@ -1108,25 +1280,43 @@ class PlayerNativeView @JvmOverloads constructor(
     }
 
     private fun showQualityDialog() {
-        val heights = (state.availableQualities + listOf(1080, 720, 480, 360))
+        // Chỉ hiện mức có thật trong video hiện tại, cộng thêm mức người dùng đã
+        // chọn (có thể cao hơn video này) để hộp thoại vẫn đánh dấu đúng lựa chọn.
+        val heights = (state.availableQualities + state.qualityPreferenceHeight)
             .filter { it > 0 }
             .distinct()
             .sortedDescending()
+        val autoLabel = if (state.selectedQuality.startsWith("Tự động · ")) {
+            state.selectedQuality
+        } else {
+            getString(R.string.player_auto)
+        }
         val options = buildList {
-            add(getString(R.string.player_auto) to (null as Int?))
+            add(autoLabel to (null as Int?))
             heights.forEach { add("${it}p" to it) }
         }
-        val labels = options.map { it.first }
-        val selected = options.indexOfFirst { it.first == state.selectedQuality }
-            .let { if (it >= 0) it else 0 }
-        MaterialAlertDialogBuilder(context)
+        val selected = if (state.qualityPreferenceHeight <= 0) {
+            0
+        } else {
+            options.indexOfFirst { it.second == state.qualityPreferenceHeight }
+                .let { if (it >= 0) it else 0 }
+        }
+        val builder = MaterialAlertDialogBuilder(context)
             .setTitle(R.string.player_quality)
-            .setSingleChoiceItems(labels.toTypedArray(), selected) { dialog, which ->
+            .setSingleChoiceItems(
+                options.map { it.first }.toTypedArray(),
+                selected
+            ) { dialog, which ->
                 onSetQuality(options[which].second)
                 dialog.dismiss()
             }
             .setNegativeButton(R.string.player_close, null)
-            .show()
+        if (state.isDataSaverEnabled && state.isMeteredNetwork &&
+            state.qualityPreferenceHeight <= 0
+        ) {
+            builder.setMessage("Data Saver đang giới hạn chất lượng khi dùng dữ liệu di động.")
+        }
+        builder.show()
     }
 
     private fun showSpeedDialog() {

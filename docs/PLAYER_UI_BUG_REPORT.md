@@ -3,7 +3,7 @@
 - **Phạm vi:** module trình phát (`ui/player`, `player/`, layout player). Không bao gồm feed, tìm kiếm, thư viện.
 - **Mốc mã nguồn:** `1242f79` (nhánh hiện tại), `versionName = 1.8.3`, `targetSdk = 36`.
 - **Phương pháp:** đọc mã nguồn + layout, đối chiếu với ý đồ thiết kế trong `docs/PLAYER_REDESIGN.md`. Mọi kết luận đều kèm `file:dòng`.
-- **Trạng thái:** đã sửa **đợt 1** (P0-2, P0-3, P1-3, P1-4, P1-5, P2-5, P2-6). Các mục còn lại chưa sửa.
+- **Trạng thái:** đã sửa **đợt 1** (P0-2, P0-3, P1-3, P1-4, P1-5, P2-5, P2-6) và **đợt 2** (P0-1, P1-1, P1-2, P1-6, P2-7). Các mục còn lại chưa sửa.
 
 ### Đợt 1 đã sửa
 
@@ -16,6 +16,16 @@
 | P1-5 | Thêm `AutoPlayMode.ALL`; nút tự động phát xoay vòng OFF → NEXT → ALL → ONE, thêm icon `ic_repeat.xml`. |
 | P2-5 | Flash double-tap lấy `wasPlaying` trước khi toggle để icon khớp trạng thái kết quả. |
 | P2-6 | `hideRunnable`/`scheduleAutoHide()` bỏ qua khi `isSeeking`. |
+
+### Đợt 2 đã sửa
+
+| ID | Thay đổi chính |
+|---|---|
+| P0-1 | Thêm nút hàng đợi trên HUD (`hud_queue`, icon `ic_queue_music`) và `BottomSheetDialog` liệt kê `queue.queue`; mỗi dòng có phát, đưa lên/xuống, xoá; đầu sheet có "Xáo trộn"/"Xoá tất cả". Nối đủ `playQueueItem`, `removeQueueItem`, `moveQueueItem`, `shuffleQueue`, `clearQueue` vào ViewModel. Sheet tự cập nhật qua `updateQueue()`. |
+| P1-1 | Bỏ danh sách chất lượng bịa khỏi `PlayerNativeView` và `SettingsActivity`; chỉ dùng `availableQualities` thật + mức đã lưu. Thêm `qualityPreferenceHeight` để dialog tick đúng lựa chọn kể cả khi video hiện tại không có mức đó; nhãn hiển thị mức hiệu lực. |
+| P1-2 | `PlayerHudView.render()` ẩn previous/next/rewind/forward và mix khi `isLive`; `onStopTrackingTouch()`/`finishDrag()` thêm guard `!isLive`. Seekbar + nhãn thời gian vẫn ẩn như cũ, chỉ còn badge "TRỰC TIẾP". |
+| P1-6 | `updateSubtitleLayout()` tính lại `bottomPaddingFraction` theo trạng thái điều khiển: chừa ~96dp khi HUD hiện, ~24dp khi ẩn; gọi lại mỗi khi `applyControlsVisibility()` đổi trạng thái. |
+| P2-7 | `selectedQualityLabel()` dùng `effectiveQualityHeight()`; khi Data Saver hạ trần 480p lúc để "Tự động", nhãn thành "Tự động · 480p" và dialog chất lượng có ghi chú. |
 
 ## Thang mức độ
 
@@ -59,7 +69,7 @@
 
 ## P0 — Nghiêm trọng
 
-### P0-1. Không có UI quản lý hàng đợi dù state đã có sẵn
+### P0-1. Không có UI quản lý hàng đợi dù state đã có sẵn — ✅ đã sửa (đợt 2)
 
 **Bằng chứng**
 - `PlaybackState.kt:44-51` — `QueueUiState` có `queue`, `hasNext`, `hasPrevious`, `repeatMode`.
@@ -132,7 +142,7 @@ Từ Android 15 (API 35) edge-to-edge là mặc định với `targetSdk >= 35`.
 
 ## P1 — Cao
 
-### P1-1. Danh sách chất lượng bịa + nhãn chọn lệch thực tế
+### P1-1. Danh sách chất lượng bịa + nhãn chọn lệch thực tế — ✅ đã sửa (đợt 2)
 
 **Bằng chứng**
 - `PlayerNativeView.kt:1021` — `(state.availableQualities + listOf(1080, 720, 480, 360))`: luôn thêm 4 mức cố định dù video không có.
@@ -154,7 +164,7 @@ Từ Android 15 (API 35) edge-to-edge là mặc định với `targetSdk >= 35`.
 
 ---
 
-### P1-2. Live stream vẫn hiện nút trước/sau, seek và cử chỉ tua
+### P1-2. Live stream vẫn hiện nút trước/sau, seek và cử chỉ tua — ✅ đã sửa (đợt 2)
 
 **Bằng chứng**
 - `PlayerHudView.kt:511-512` — `rewindButton`/`forwardButton` chỉ dựa `isFullscreen`, không loại trừ `isLive`.
@@ -223,7 +233,7 @@ Không có cách bật "lặp toàn bộ danh sách". Nếu state đang ALL (ví
 
 ---
 
-### P1-6. Phụ đề bị HUD che khi hiện điều khiển
+### P1-6. Phụ đề bị HUD che khi hiện điều khiển — ✅ đã sửa (đợt 2)
 
 **Bằng chứng**
 - `PlayerHudView.kt:185-190` — `subtitleView.setPadding(side, 0, side, 0)` (không có padding đáy).
@@ -322,7 +332,7 @@ Phản hồi thị giác không nhất quán với trạng thái thực tế tro
 **Hướng sửa**
 - Thêm `&& !isSeeking` vào điều kiện `hideRunnable`; trong `onStopTrackingTouch` mới `scheduleAutoHide()`.
 
-### P2-7. Data saver 480p vẫn gắn nhãn "Tự động"
+### P2-7. Data saver 480p vẫn gắn nhãn "Tự động" — ✅ đã sửa (đợt 2)
 
 **Bằng chứng**
 - `PlaybackCoordinator.kt:1290-1300` — `effectiveQualityHeight()` trả 480 khi mạng metered + configured <= 0 + `dataSaver`.
@@ -455,7 +465,7 @@ Nợ kỹ thuật, dễ gây hiểu nhầm khi bảo trì.
 3. P1-4, P1-3, P1-5: sửa hành vi nút nhỏ nhưng rõ ràng.
 4. P2-6, P2-5: guard auto-hide và icon flash.
 
-**Đợt 2 (tính năng thiếu, ~3–5 ngày)**
+**Đợt 2 (tính năng thiếu, ~3–5 ngày) — ✅ đã hoàn tất**
 5. P0-1: queue sheet + nối các lệnh đã có.
 6. P1-1, P2-7: mô hình chất lượng có cấu trúc (Auto/Fixed + effective).
 7. P1-2: chế độ live đúng.
@@ -471,4 +481,4 @@ Nợ kỹ thuật, dễ gây hiểu nhầm khi bảo trì.
 - Không tìm thấy bất kỳ tham chiếu UI nào tới `queue.queue`, `hasNext`, `shuffleQueue`, `clearQueue`, `cycleRepeatMode` trong `ui/` (chỉ ViewModel expose).
 - `docs/PLAYER_REDESIGN.md` ghi rõ giai đoạn 5 (tách UI/state) **chưa bắt đầu** và live nên ẩn next/previous — nhiều lỗi trên là hệ quả trực tiếp của việc này.
 - `targetSdk = 36` là nguyên nhân khiến P0-3 mang tính bắt buộc, không phải "nice to have".
-- Đợt 1 mới được rà soát tĩnh: môi trường hiện tại không có JDK/Android SDK nên **chưa chạy được** `./gradlew :app:assembleDebug`. Cần build lại và kiểm tra thủ công edge-to-edge (dọc, fullscreen, landscape tai thỏ, PiP) trước khi phát hành.
+- Đợt 1 đã build xanh trên GitHub Actions (unit test + release APK). Đợt 2 mới được rà soát tĩnh trong môi trường không có JDK/Android SDK; cần chờ CI và kiểm tra thủ công queue sheet, chất lượng theo mạng/Data Saver, live stream và phụ đề khi HUD hiện trước khi phát hành.
