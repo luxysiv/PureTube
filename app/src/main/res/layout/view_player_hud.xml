@@ -196,6 +196,7 @@
             android:thumb="@drawable/thumb_player_seek" />
 
         <LinearLayout
+            android:id="@+id/hud_button_row"
             android:layout_width="match_parent"
             android:layout_height="48dp"
             android:gravity="center_vertical"

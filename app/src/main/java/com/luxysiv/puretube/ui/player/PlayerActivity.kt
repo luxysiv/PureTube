@@ -175,7 +175,11 @@ class PlayerActivity : AppCompatActivity() {
                         }
                         renderPlayer()
                         applyKeepScreenOn()
-                        applyFullscreenUi(state.isFullscreen)
+                        if (applyFullscreenUi(state.isFullscreen)) {
+                            // Thanh hệ thống vừa ẩn/hiện: áp lại inset sau khi cờ
+                            // toàn màn hình đổi để nội dung không dùng inset cũ.
+                            playerView.onWindowConfigurationChanged()
+                        }
                     }
                 }
                 launch {
@@ -316,8 +320,9 @@ class PlayerActivity : AppCompatActivity() {
     // Toàn màn hình / PiP / giữ màn hình sáng
     // ------------------------------------------------------------------
 
-    private fun applyFullscreenUi(fullscreen: Boolean) {
-        if (fullscreen == lastFullscreen) return
+    /** @return true nếu trạng thái toàn màn hình vừa thay đổi. */
+    private fun applyFullscreenUi(fullscreen: Boolean): Boolean {
+        if (fullscreen == lastFullscreen) return false
         lastFullscreen = fullscreen
         val controller = WindowCompat.getInsetsController(window, window.decorView)
         if (fullscreen) {
@@ -329,6 +334,7 @@ class PlayerActivity : AppCompatActivity() {
             controller.show(WindowInsetsCompat.Type.systemBars())
             requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         }
+        return true
     }
 
     private fun applyKeepScreenOn() {
@@ -453,7 +459,18 @@ class PlayerActivity : AppCompatActivity() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        playerView.updateLayoutMetrics()
+        // Xoay về dọc khi đang toàn màn hình tương đương thao tác thoát toàn
+        // màn hình của YouTube. Nếu giữ nguyên cờ fullscreen, video sẽ phủ kín
+        // màn hình dọc bằng dải đen còn trang thông tin biến mất — không hợp lý.
+        // Collector trạng thái sẽ tự tính lại bố cục khi cờ đổi, nên không cần
+        // bố cục fullscreen cho hướng dọc ở đây.
+        if (newConfig.orientation == Configuration.ORIENTATION_PORTRAIT &&
+            currentState.isFullscreen
+        ) {
+            viewModel.setFullscreen(false)
+            return
+        }
+        playerView.onWindowConfigurationChanged()
     }
 
     override fun onStart() {

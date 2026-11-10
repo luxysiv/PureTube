@@ -52,6 +52,7 @@ class PlayerHudView @JvmOverloads constructor(
     private val topBar: View
     private val centerControls: View
     private val bottomControls: View
+    private val buttonRow: View
     private val closeButton: ImageButton
     private val titleView: TextView
     private val channelView: TextView
@@ -113,6 +114,13 @@ class PlayerHudView @JvmOverloads constructor(
     private var isSeeking = false
     private var seekFraction = 0f
 
+    /**
+     * Trình phát nằm trong trang xem (không toàn màn hình/PiP): khung video chỉ
+     * cao khoảng 9/16 chiều rộng nên thanh trên + cụm giữa + thanh dưới mặc
+     * định sẽ chồng lên nhau. Chế độ gọn thu nhỏ và bỏ bớt nút để vừa khung.
+     */
+    private var compact = false
+
     /** Padding gốc của các thanh điều khiển, dùng để cộng thêm window insets. */
     private val topBarBasePadding = IntArray(4)
     private val bottomControlsBasePadding = IntArray(4)
@@ -159,6 +167,7 @@ class PlayerHudView @JvmOverloads constructor(
         topBar = findViewById(R.id.hud_top_bar)
         centerControls = findViewById(R.id.hud_center_controls)
         bottomControls = findViewById(R.id.hud_bottom_controls)
+        buttonRow = findViewById(R.id.hud_button_row)
         closeButton = findViewById(R.id.hud_close)
         titleView = findViewById(R.id.hud_title)
         channelView = findViewById(R.id.hud_channel)
@@ -499,7 +508,7 @@ class PlayerHudView @JvmOverloads constructor(
         titleView.text = state.currentVideo?.title ?: getString(R.string.player_now_playing)
         channelView.text = state.currentVideo?.channelTitle.orEmpty()
         channelView.visibility =
-            if (channelView.text.isNullOrBlank()) View.GONE else View.VISIBLE
+            if (channelView.text.isNullOrBlank() || compact) View.GONE else View.VISIBLE
 
         playPauseButton.setImageResource(
             if (state.isPlaying) R.drawable.ic_pause else R.drawable.ic_play_arrow
@@ -540,8 +549,11 @@ class PlayerHudView @JvmOverloads constructor(
         // Livestream không có timeline tua/previous nên ẩn các nút liên quan.
         previousButton.alpha = 1f
         previousButton.isEnabled = true
-        previousButton.visibility = if (isLive) View.GONE else View.VISIBLE
-        nextButton.visibility = if (isLive) View.GONE else View.VISIBLE
+        // Trình phát nhúng (không toàn màn hình) không đủ chỗ cho nút chuyển
+        // bài; YouTube cũng ẩn chúng ở trình phát trong trang.
+        previousButton.visibility =
+            if (isLive || compact) View.GONE else View.VISIBLE
+        nextButton.visibility = if (isLive || compact) View.GONE else View.VISIBLE
         mixButton.visibility = if (hasMix && !isLive) View.VISIBLE else View.GONE
 
         fullscreenButton.setImageResource(
@@ -638,6 +650,103 @@ class PlayerHudView @JvmOverloads constructor(
     }
 
     /**
+     * Bật/tắt chế độ gọn cho trình phát nằm trong trang xem.
+     *
+     * Khung video ở chế độ thường chỉ cao `width * 9 / 16` — trên máy 360dp
+     * rộng thì chưa tới 203dp, trong khi thanh trên 56dp + cụm giữa 72dp +
+     * thanh dưới ~96dp = 224dp. Vì vậy các cụm đè lên nhau. Ở chế độ gọn:
+     * thanh trên thấp hơn, nút play nhỏ hơn, bỏ nút chuyển bài (YouTube cũng
+     * không hiện chúng trên trình phát nhúng) và cụm giữa được đẩy lên nằm
+     * giữa khoảng trống giữa hai thanh.
+     */
+    fun setCompactMode(compact: Boolean) {
+        if (this.compact == compact) return
+        this.compact = compact
+        applyCompactMetrics()
+        previousButton.visibility = if (isLive || compact) View.GONE else View.VISIBLE
+        nextButton.visibility = if (isLive || compact) View.GONE else View.VISIBLE
+        channelView.visibility = if (compact || channelView.text.isNullOrBlank()) {
+            View.GONE
+        } else {
+            View.VISIBLE
+        }
+        mixButton.visibility = if (hasMix && !isLive) View.VISIBLE else View.GONE
+        applyControlsVisibility()
+        updateSubtitleLayout(subtitleWidth, subtitleHeight)
+    }
+
+    private fun applyCompactMetrics() {
+        val density = resources.displayMetrics.density.coerceAtLeast(1f)
+        fun dp(value: Float) = (value * density).toInt()
+
+        // Thanh trên thấp hơn để nhường chỗ cho hình video.
+        (topBar.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
+            lp.height = dp(if (compact) 44f else 56f)
+            topBar.layoutParams = lp
+        }
+        // Gradient phủ kín nếu giữ kích thước mặc định: 168dp còn cao hơn cả
+        // khung video nhúng (~200dp). Thu nhỏ để video không bị tối đen.
+        (topGradient.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
+            lp.height = dp(if (compact) 64f else 112f)
+            topGradient.layoutParams = lp
+        }
+        (bottomGradient.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
+            lp.height = dp(if (compact) 104f else 168f)
+            bottomGradient.layoutParams = lp
+        }
+        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (compact) 14f else 15f)
+
+        val iconSize = dp(if (compact) 36f else 40f)
+        val iconPadding = dp(if (compact) 7f else 8f)
+        listOf(closeButton, autoPlayButton, pipButton).forEach { button ->
+            (button.layoutParams as? android.widget.LinearLayout.LayoutParams)?.let { lp ->
+                lp.width = iconSize
+                lp.height = iconSize
+                button.layoutParams = lp
+            }
+            button.setPadding(iconPadding, iconPadding, iconPadding, iconPadding)
+        }
+
+        val playSize = dp(if (compact) 52f else 72f)
+        val playPadding = dp(if (compact) 12f else 16f)
+        (playPauseButton.layoutParams as? android.widget.LinearLayout.LayoutParams)?.let { lp ->
+            lp.width = playSize
+            lp.height = playSize
+            playPauseButton.layoutParams = lp
+        }
+        playPauseButton.setPadding(playPadding, playPadding, playPadding, playPadding)
+
+        (seekBar.layoutParams as? android.widget.LinearLayout.LayoutParams)?.let { lp ->
+            lp.height = dp(if (compact) 22f else 24f)
+            seekBar.layoutParams = lp
+        }
+        (buttonRow.layoutParams as? android.widget.LinearLayout.LayoutParams)?.let { lp ->
+            lp.height = dp(if (compact) 40f else 48f)
+            buttonRow.layoutParams = lp
+        }
+        // Nhãn thời gian còn lại chỉ đủ chỗ ở chế độ thường.
+        remainingTimeView.visibility = if (compact || isLive) View.GONE else View.VISIBLE
+
+        positionCenterControls()
+    }
+
+    /**
+     * Cụm giữa (play/pause) mặc định canh giữa toàn khung; ở chế độ gọn nó
+     * dễ chạm thanh dưới. Dịch lên đúng giữa khoảng trống giữa thanh trên và
+     * thanh dưới để không đè lên nhau trên khung video thấp.
+     */
+    private fun positionCenterControls() {
+        centerControls.post {
+            val shift = if (compact && bottomControls.height > 0) {
+                (topBar.height - bottomControls.height) / 2f
+            } else {
+                0f
+            }
+            centerControls.translationY = shift
+        }
+    }
+
+    /**
      * Áp inset của hệ thống cho các lớp điều khiển. Video vẫn tràn viền; chỉ
      * thanh trên/dưới và các nút nổi được đẩy vào vùng an toàn.
      */
@@ -695,7 +804,7 @@ class PlayerHudView @JvmOverloads constructor(
         } else {
             currentTimeView.setTextColor(android.graphics.Color.WHITE)
             totalTimeView.visibility = View.VISIBLE
-            remainingTimeView.visibility = View.VISIBLE
+            remainingTimeView.visibility = if (compact) View.GONE else View.VISIBLE
             seekBar.visibility = View.VISIBLE
             updatePosition(position)
         }
@@ -812,6 +921,7 @@ class PlayerHudView @JvmOverloads constructor(
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         updateSubtitleLayout(w, h)
+        positionCenterControls()
     }
 
     private var subtitleWidth = 0
@@ -826,9 +936,14 @@ class PlayerHudView @JvmOverloads constructor(
         val heightDp = height / density
         val textSize = (heightDp * 0.08f).coerceIn(16f, 22f)
         // Khi thanh điều khiển đang hiện, chừa đủ chỗ cho thanh tua + hàng nút
-        // (~96dp); lúc ẩn chỉ cần một khoảng đệm nhỏ để phụ đề không sát mép.
+        // (~96dp; chế độ gọn ~78dp); lúc ẩn chỉ cần một khoảng đệm nhỏ để phụ
+        // đề không sát mép.
         val controlsOnScreen = controlsVisible && !isLocked && !playbackFailed
-        val reservedDp = if (controlsOnScreen) 96f else 24f
+        val reservedDp = if (controlsOnScreen) {
+            if (compact) 78f else 96f
+        } else {
+            24f
+        }
         val bottomFraction = (reservedDp / heightDp).coerceIn(0.04f, 0.45f)
         playerView.subtitleView?.apply {
             setFixedTextSize(TypedValue.COMPLEX_UNIT_SP, textSize)

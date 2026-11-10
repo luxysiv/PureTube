@@ -20,6 +20,7 @@ import android.widget.TextView
 import androidx.appcompat.widget.SwitchCompat
 import androidx.coordinatorlayout.widget.CoordinatorLayout
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.widget.ImageViewCompat
 import androidx.media3.common.Player
@@ -432,7 +433,12 @@ class PlayerNativeView @JvmOverloads constructor(
         // trạng thái (xem updateLayoutMetrics) nên cần biết inset mới.
         topInset = bars.top
         updateLayoutMetrics()
-        val screenWidth = if (width > 0) width else resources.displayMetrics.widthPixels
+        // Dùng kích thước cửa sổ từ resources thay vì width/height của view:
+        // trong lúc xoay, view vẫn còn kích thước cũ nên tính inset bằng số đo
+        // cũ sẽ làm nội dung và video chồng lên nhau một nhịp.
+        val metrics = resources.displayMetrics
+        val screenWidth = metrics.widthPixels
+        val screenHeight = metrics.heightPixels
         val twoColumn = isTwoColumnLayout(screenWidth)
         // Ở bố cục 2 cột, video đã nằm bên trái nên nội dung bên phải không cần
         // chừa inset trái; nhưng cột phải bắt đầu từ đỉnh màn hình nên phải
@@ -446,7 +452,6 @@ class PlayerNativeView @JvmOverloads constructor(
         // Đáy HUD chỉ trùng đáy màn hình khi fullscreen/PiP hoặc khi vùng video
         // cao hơn màn hình (landscape không fullscreen). Lúc đó mới cần chừa
         // thanh điều hướng; ở portrait HUD kết thúc ngay dưới video.
-        val screenHeight = if (height > 0) height else resources.displayMetrics.heightPixels
         val videoWidth = if (twoColumn) {
             (screenWidth * 0.6f).toInt()
         } else {
@@ -466,11 +471,34 @@ class PlayerNativeView @JvmOverloads constructor(
         return !state.isFullscreen && !inPip && widthPx / density >= 600f
     }
 
+    /**
+     * Gọi khi cửa sổ đổi cấu hình (xoay màn hình, đổi kích thước cửa sổ).
+     * Xoay màn hình không tạo lại Activity nên phải tính lại bố cục và áp lại
+     * inset; nếu không, các phần tử giữ kích thước của hướng cũ và đè lên nhau.
+     */
+    fun onWindowConfigurationChanged() {
+        val insets = ViewCompat.getRootWindowInsets(this) ?: windowInsets
+        if (insets != null) {
+            // applyWindowInsets() đã tự tính lại bố cục theo inset hiện tại.
+            applyWindowInsets(insets)
+        } else {
+            updateLayoutMetrics()
+        }
+        ViewCompat.requestApplyInsets(this)
+    }
+
     fun updateLayoutMetrics() {
         fullscreen = state.isFullscreen
-        val width = if (width > 0) width else resources.displayMetrics.widthPixels
-        val height = if (height > 0) height else resources.displayMetrics.heightPixels
-        twoColumn = isTwoColumnLayout(width)
+        // Kích thước lấy từ resources (cửa sổ hiện tại) thay vì width/height của
+        // view: khi xoay, onConfigurationChanged chạy trước khi view được đo lại.
+        val metrics = resources.displayMetrics
+        val screenWidth = metrics.widthPixels
+        val screenHeight = metrics.heightPixels
+        twoColumn = isTwoColumnLayout(screenWidth)
+        // Trình phát nhúng có khung thấp: báo HUD dùng bố cục gọn để các cụm
+        // điều khiển không chồng lên nhau.
+        playerHud.setCompactMode(!fullscreen && !inPip)
+
         if (fullscreen || inPip) {
             videoContainer.layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
@@ -487,23 +515,23 @@ class PlayerNativeView @JvmOverloads constructor(
             // Tablet/landscape: video bên trái, thông tin + bình luận + liên quan
             // cuộn độc lập bên phải thay vì đẩy tất cả xuống dưới video.
             val contentTop = topInset
-            val videoWidth = (width * 0.6f).toInt().coerceAtLeast(1)
+            val videoWidth = (screenWidth * 0.6f).toInt().coerceAtLeast(1)
             val videoHeight = (videoWidth * 9 / 16)
-                .coerceAtMost((height - contentTop).coerceAtLeast(1))
+                .coerceAtMost((screenHeight - contentTop).coerceAtLeast(1))
             videoContainer.layoutParams = FrameLayout.LayoutParams(videoWidth, videoHeight)
                 .apply { topMargin = contentTop }
             detailsScroll.visibility = View.VISIBLE
             val lp = detailsScroll.layoutParams as FrameLayout.LayoutParams
             lp.leftMargin = videoWidth
             lp.topMargin = 0
-            lp.width = (width - videoWidth).coerceAtLeast(1)
+            lp.width = (screenWidth - videoWidth).coerceAtLeast(1)
             lp.height = FrameLayout.LayoutParams.MATCH_PARENT
             detailsScroll.layoutParams = lp
         } else {
             // Video bắt đầu ngay dưới thanh trạng thái thay vì bị nó che.
             val contentTop = topInset
-            val videoHeight = (width * 9 / 16)
-                .coerceAtMost((height - contentTop).coerceAtLeast(1))
+            val videoHeight = (screenWidth * 9 / 16)
+                .coerceAtMost((screenHeight - contentTop).coerceAtLeast(1))
             videoContainer.layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 videoHeight
@@ -520,7 +548,9 @@ class PlayerNativeView @JvmOverloads constructor(
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
-        if (w != oldw) updateLayoutMetrics()
+        // Chiều cao cũng phải tính lại: thanh trạng thái/điều hướng hoặc bàn
+        // phím có thể chỉ đổi chiều cao mà không đổi chiều rộng.
+        if (w != oldw || h != oldh) updateLayoutMetrics()
     }
 
     private fun renderPlayer() {

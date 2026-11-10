@@ -525,3 +525,21 @@ Phần trên của hình video và vùng tai thỏ bị thanh trạng thái che;
 - Lưu `topInset` từ `WindowInsetsCompat.Type.systemBars() or displayCutout`, dùng làm `topMargin` cho `videoContainer` và cộng vào `detailsScroll.topMargin` ở chế độ thường; fullscreen/PiP vẫn tràn viền (`topMargin = 0`).
 - Khi video đã được đẩy xuống, không truyền `bars.top` cho HUD nữa (tránh dịch hai lần); chỉ fullscreen/PiP mới dùng inset trực tiếp.
 - Thanh trạng thái giờ nằm trên nền `pure_background`, nên đổi icon sáng/tối theo `UI_MODE_NIGHT_MASK` thay vì luôn dùng icon sáng.
+
+### Đợt 6 — cụm điều khiển chồng nhau khi nhúng, xoay/thoát toàn màn hình
+
+**Bằng chứng**
+- `PlayerHudView` luôn dùng kích thước của trình phát toàn màn hình: thanh trên 56dp, nút play 72dp, thanh dưới ~96dp. Trình phát nhúng trong trang xem chỉ cao `width * 9 / 16` (máy 360dp rộng ≈ 202dp), nên tổng 224dp khiến thanh trên, nút play và thanh dưới đè lên nhau.
+- `PlayerNativeView.updateLayoutMetrics()` tính chiều cao video và vị trí `detailsScroll` từ `width`/`height` của view. Khi xoay màn hình, `onConfigurationChanged()` chạy **trước** khi view được đo lại, nên bố cục bị tính bằng kích thước của hướng cũ → video và trang thông tin chồng lên nhau một nhịp.
+- `PlayerNativeView.applyWindowInsets()` cũng dùng `width`/`height` cũ để tính inset đáy HUD, và không được áp lại khi chỉ đổi cấu hình (không có inset mới).
+- `onConfigurationChanged()` chỉ gọi `updateLayoutMetrics()` (không áp lại inset); xoay từ fullscreen landscape về portrait vẫn giữ `isFullscreen = true` nên video phủ kín màn hình dọc, trang thông tin biến mất.
+
+**Ảnh hưởng**
+Trình phát nhúng trông rối, các nút chồng lên thanh tua và tiêu đề; thoát fullscreen thấy các thành phần nhảy/đè lên nhau; xoay máy trong fullscreen không thoát được chế độ toàn màn hình.
+
+**Hướng sửa**
+- `PlayerHudView.setCompactMode()`: chế độ gọn cho trình phát nhúng — thanh trên 44dp, ẩn dòng kênh, nút play 52dp, thanh nút 40dp, ẩn nút chuyển bài và nhãn thời gian còn lại; gradient trên/dưới thu nhỏ để không phủ kín video; cụm giữa được dịch lên đúng giữa khoảng trống giữa thanh trên và thanh dưới.
+- `PlayerNativeView` bật/tắt chế độ gọn theo `isFullscreen`/`inPip` trong `updateLayoutMetrics()`.
+- Bố cục và inset lấy kích thước từ `resources.displayMetrics` (kích thước cửa sổ hiện tại) thay vì `width`/`height` của view; `onSizeChanged()` tính lại cả khi chỉ chiều cao đổi.
+- Thêm `PlayerNativeView.onWindowConfigurationChanged()` (tính lại bố cục + áp lại inset + `requestApplyInsets`) và gọi từ `PlayerActivity.onConfigurationChanged()`.
+- Xoay về portrait khi đang fullscreen sẽ tự `setFullscreen(false)`, trả lại thanh hệ thống và trang thông tin thay vì giữ video phủ kín màn hình dọc.
