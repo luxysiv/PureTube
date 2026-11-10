@@ -453,7 +453,7 @@ class PlayerHudView @JvmOverloads constructor(
             true
         }
 
-        seekPreview.translationY = -context.dp(28f)
+        seekPreview.translationY = -context.dp(28f).toFloat()
         applyControlsVisibility()
     }
 
@@ -696,7 +696,7 @@ class PlayerHudView @JvmOverloads constructor(
         setHeight(seekBar, dp(if (compact) 24f else 30f))
         setHeight(seekContainer, dp(if (compact) 28f else 34f))
         setHeight(buttonRow, dp(if (compact) 40f else 48f))
-        seekPreview.translationY = -dp(if (compact) 24f else 28f)
+        seekPreview.translationY = -dp(if (compact) 24f else 28f).toFloat()
 
         val actionSize = dp(if (compact) 36f else 42f)
         val actionPadding = dp(if (compact) 8f else 9f)
