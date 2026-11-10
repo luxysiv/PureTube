@@ -143,16 +143,6 @@ class PlaybackController(context: Context) {
 
     fun playNextInQueue(video: VideoItem) = coordinator.playNextInQueue(video)
 
-    fun playQueueItem(index: Int) = coordinator.playQueueItem(index)
-
-    fun removeQueueItem(index: Int) = coordinator.removeQueueItem(index)
-
-    fun moveQueueItem(from: Int, to: Int) = coordinator.moveQueueItem(from, to)
-
-    fun shuffleQueue() = coordinator.shuffleQueue()
-
-    fun clearQueue() = coordinator.clearQueue()
-
     fun cycleRepeatMode() = coordinator.cycleRepeatMode()
 
     fun setTrending(videos: List<VideoItem>) = coordinator.setTrending(videos)

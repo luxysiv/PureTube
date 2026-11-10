@@ -777,7 +777,8 @@ Chỉ làm sau khi 1–3 ổn định.
 - Khi process bị kill, coordinator khôi phục metadata + vị trí now-playing nhưng **không tự phát**; người dùng bấm play mới resolve lại URL.
 - Auto-next tắt vẫn giữ hành vi cũ: `Lặp tất cả` không tự chuyển bài, còn `Lặp một` vẫn phát lại video hiện tại.
 - Chỉ prefetch đúng một video kế tiếp; cửa sổ playlist native được trim còn `[previous, current, next]`.
-- Sau mỗi thao tác hàng đợi (thêm, phát tiếp theo, xoá, di chuyển, xáo trộn, xoá hết, đổi chế độ lặp, cập nhật trending), coordinator prefetch lại bài kế để playlist native luôn khớp hàng đợi logic.
+- Sau mỗi thao tác hàng đợi còn lại (thêm, phát tiếp theo, đổi chế độ lặp, cập nhật trending), coordinator prefetch lại bài kế để playlist native luôn khớp hàng đợi logic.
+- Từ đợt làm lại giao diện player, HUD không còn nút hàng đợi và sheet quản lý hàng đợi (đã có nút danh sách kết hợp), cũng không còn hai nút tua 10 giây vì đã có double-tap. Hàng đợi logic vẫn tồn tại để phục vụ "Phát tiếp theo", "Thêm vào hàng đợi" và tự động chuyển bài.
 - `PlaybackQueue.onAdvancedTo` báo lại khi auto-next native chuyển sang video nằm ngoài mix hiện tại; coordinator xoá mix cũ và tải mix mới cho video đó.
 - Hàng đợi, mix và related chỉ tồn tại trong `PlaybackCoordinator.queueState`; `MainViewModel`/`MainActivity` đọc trực tiếp flow này thay vì giữ bản sao, nên không còn hai nguồn sự thật cho danh sách mix.
 - Từ 1.7.0, app bỏ hẳn NewPipe Extractor: `YouTubePlayerDataSource` gọi InnerTube `player` (IOS → ANDROID → ANDROID_VR), `YouTubeMetadataDataSource` lấy chi tiết/liên quan/bình luận từ `next(videoId)`, `YouTubeCommentsDataSource` phân trang bình luận bằng continuation, còn mix dùng `YouTubeWebDataSource.mixPageBlocking`. Không còn phụ thuộc JitPack/extractor.

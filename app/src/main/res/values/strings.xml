@@ -186,9 +186,6 @@
     <string name="player_play_pause">Phát hoặc tạm dừng</string>
     <string name="player_next">Video tiếp theo</string>
     <string name="player_mix">Danh sách kết hợp</string>
-    <string name="player_queue">Hàng đợi</string>
-    <string name="player_rewind_10">Tua lại 10 giây</string>
-    <string name="player_forward_10">Tua tới 10 giây</string>
     <string name="player_settings_desc">Cài đặt trình phát</string>
     <string name="player_fullscreen">Toàn màn hình</string>
     <string name="player_exit_fullscreen">Thoát toàn màn hình</string>
@@ -241,20 +238,10 @@
     <string name="player_mix_count">Danh sách kết hợp • %1$d video</string>
 
     <!-- Hàng đợi -->
-    <string name="player_queue_count">%1$d video</string>
-    <string name="player_queue_now_playing">Đang phát · %1$s</string>
-    <string name="player_queue_empty">Hàng đợi trống. Thêm video bằng “Phát tiếp theo” hoặc “Thêm vào hàng đợi”.</string>
-    <string name="player_shuffle">Xáo trộn</string>
-    <string name="player_clear_queue">Xoá tất cả</string>
-    <string name="player_move_up">Đưa lên</string>
-    <string name="player_move_down">Đưa xuống</string>
-    <string name="player_remove_from_queue">Xoá khỏi hàng đợi</string>
     <string name="player_queue_added">Đã thêm vào hàng đợi</string>
     <string name="player_queue_already_playing">Video này đang phát</string>
     <string name="player_queue_already_queued">Video đã có trong hàng đợi</string>
     <string name="player_queue_play_next">Sẽ phát tiếp theo</string>
-    <string name="player_queue_shuffled">Đã xáo trộn hàng đợi</string>
-    <string name="player_queue_cleared">Đã xoá hàng đợi</string>
 
     <!-- Chất lượng -->
     <string name="player_auto_with_height">Tự động · %1$s</string>

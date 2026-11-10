@@ -63,8 +63,7 @@ class PlaybackCoordinator(
         initialQueue = queueStore.load(),
         mixLoader = { videoId -> YouTubeDataRepository.getMixPlaylist(videoId) },
         moreMixLoader = { mixId -> YouTubeDataRepository.getMoreMix(mixId) },
-        persistQueue = { items -> queueStore.save(items) },
-        clearPersistedQueue = { queueStore.clear() }
+        persistQueue = { items -> queueStore.save(items) }
     )
 
     private val history = PlaybackHistoryRepository(videoDao) {
@@ -933,34 +932,6 @@ class PlaybackCoordinator(
                 appContext.getString(R.string.player_queue_already_queued)
             )
         }
-        refreshPrefetch()
-    }
-
-    fun playQueueItem(index: Int) {
-        val video = queue.prepareQueueItem(index) ?: return
-        play(video = video, origin = PlaybackOrigin.USER)
-    }
-
-    fun removeQueueItem(index: Int) {
-        queue.removeQueueItem(index)
-        refreshPrefetch()
-    }
-
-    fun moveQueueItem(from: Int, to: Int) {
-        queue.moveQueueItem(from, to)
-        refreshPrefetch()
-    }
-
-    fun shuffleQueue() {
-        if (queue.state.value.queue.size < 2) return
-        queue.shuffleQueue()
-        _messages.tryEmit(appContext.getString(R.string.player_queue_shuffled))
-        refreshPrefetch()
-    }
-
-    fun clearQueue() {
-        queue.clearQueue()
-        _messages.tryEmit(appContext.getString(R.string.player_queue_cleared))
         refreshPrefetch()
     }
 

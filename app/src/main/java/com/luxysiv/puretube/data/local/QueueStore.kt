@@ -36,10 +36,6 @@ class QueueStore(context: Context) {
         prefs.edit().putString(KEY_QUEUE, array.toString()).apply()
     }
 
-    fun clear() {
-        prefs.edit().remove(KEY_QUEUE).apply()
-    }
-
     /**
      * Lưu video đang phát + vị trí để khôi phục sau khi process bị kill.
      * Không lưu URL stream (URL YouTube hết hạn); chỉ lưu metadata công khai.

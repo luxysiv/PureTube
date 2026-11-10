@@ -28,8 +28,7 @@ class PlaybackQueue(
     initialQueue: List<VideoItem> = emptyList(),
     private val mixLoader: suspend (String) -> MixPlaylist? = { null },
     private val moreMixLoader: suspend (String) -> MixPlaylist? = { null },
-    private val persistQueue: (List<VideoItem>) -> Unit = {},
-    private val clearPersistedQueue: () -> Unit = {}
+    private val persistQueue: (List<VideoItem>) -> Unit = {}
 ) {
 
     private val _state = MutableStateFlow(QueueUiState(queue = initialQueue))
@@ -243,45 +242,6 @@ class PlaybackQueue(
         persistQueue(userQueue)
         publish()
         return QueueAddResult.ADDED
-    }
-
-    /** Lấy video ở [index] và bỏ khỏi hàng đợi mọi bài từ đầu tới nó. */
-    fun prepareQueueItem(index: Int): VideoItem? {
-        val video = userQueue.getOrNull(index) ?: return null
-        userQueue.take(index + 1).forEach(::rememberQueueItem)
-        userQueue = userQueue.drop(index + 1)
-        persistQueue(userQueue)
-        publish()
-        return video
-    }
-
-    fun removeQueueItem(index: Int) {
-        userQueue = userQueue.filterIndexed { i, _ -> i != index }
-        persistQueue(userQueue)
-        publish()
-    }
-
-    fun moveQueueItem(from: Int, to: Int) {
-        if (from !in userQueue.indices || to !in userQueue.indices || from == to) return
-        val items = userQueue.toMutableList()
-        items.add(to, items.removeAt(from))
-        userQueue = items
-        persistQueue(userQueue)
-        publish()
-    }
-
-    fun shuffleQueue() {
-        if (userQueue.size < 2) return
-        userQueue = userQueue.shuffled()
-        persistQueue(userQueue)
-        publish()
-    }
-
-    fun clearQueue() {
-        userQueue = emptyList()
-        queueCycle.clear()
-        clearPersistedQueue()
-        publish()
     }
 
     fun cycleRepeatMode(): RepeatMode {

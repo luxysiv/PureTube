@@ -554,3 +554,17 @@ Rà soát tiếp sau khi đợt 6 lên CI phát hiện các điểm sau và đã
 - **Thoát fullscreen quá rộng**: `onConfigurationChanged()` thoát fullscreen với mọi thay đổi cấu hình khi hướng là portrait (đổi cỡ chữ, cửa sổ nhiều mảnh, gập/mở máy). Giờ theo dõi `lastOrientation` và chỉ thoát khi thực sự xoay ngang → dọc.
 - **Chuỗi hardcode còn lại**: resource hoá "Đăng ký/Thích/Chia sẻ/Lưu/Phát nền/Hẹn giờ" (`view_player_info.xml`), "Bình luận/Xem tất cả" (`view_player_comments_preview.xml`), "Xem thêm" (`view_player_description.xml`), "Video liên quan" (`view_player_related_header.xml`) và placeholder thời gian trong HUD; thêm `player_dislike` cho mô tả nút không thích.
 - **Marker SponsorBlock đè lên núm tua**: `PlayerSeekBar.onDraw()` vẽ marker sau `super` nên vạch màu cắt ngang núm tua khi trùng vị trí. Vẽ lại thumb sau marker và canh marker theo đúng khoảng di chuyển của tâm thumb (trừ nửa bề rộng thumb ở hai đầu).
+
+### Đợt 8 — làm gọn giao diện player
+
+**Bằng chứng**
+- `view_player_hud.xml` có hai nút `hud_rewind`/`hud_forward` (chỉ hiện ở fullscreen) trùng chức năng với double-tap trái/phải đã có sẵn trong `PlayerHudView`.
+- Nút `hud_queue` mở sheet "Hàng đợi" dựng thủ công trong `PlayerNativeView`; danh sách kết hợp (`hud_mix`) đã đảm nhận vai trò playlist.
+- Sau khi bỏ hai nhóm nút, phần lớn mã của sheet hàng đợi, callback và các hàm quản lý hàng đợi ở `PlaybackCoordinator`/`PlaybackController`/`PureTubeViewModel`/`PlaybackQueue` trở thành mã chết.
+
+**Hướng sửa**
+- Bỏ `hud_rewind`, `hud_forward` khỏi layout và HUD; giữ double-tap 10 giây (vẫn dùng `onRewind10`/`onForward10`).
+- Bỏ `hud_queue`, `onOpenQueue`, `showQueueSheet()`, `refreshQueueSheet*()`, `createQueueRow()`, `iconAction()`, `textAction()`, `sheetHint()` cùng các callback `onPlayQueueItem`/`onRemoveQueueItem`/`onMoveQueueItem`/`onShuffleQueue`/`onClearQueue`.
+- Bỏ các hàm quản lý hàng đợi không còn nơi gọi: `playQueueItem`, `removeQueueItem`, `moveQueueItem`, `shuffleQueue`, `clearQueue` ở facade/coordinator; `prepareQueueItem`, `removeQueueItem`, `moveQueueItem`, `shuffleQueue`, `clearQueue` và tham số `clearPersistedQueue` ở `PlaybackQueue`; `QueueStore.clear()`.
+- Giữ nguyên hàng đợi logic và hai thao tác còn dùng ở trang chủ: "Phát tiếp theo" và "Thêm vào hàng đợi".
+- Xoá chuỗi/drawable chỉ phục vụ hai nhóm nút đã bỏ (`player_queue`, `player_rewind_10`, `player_forward_10`, `ic_replay_10`, `ic_forward_10`, mũi tên lên/xuống của sheet hàng đợi).

@@ -66,9 +66,6 @@ class PlayerHudView @JvmOverloads constructor(
     private val remainingTimeView: TextView
     private val seekBar: PlayerSeekBar
     private val mixButton: ImageButton
-    private val queueButton: ImageButton
-    private val rewindButton: ImageButton
-    private val forwardButton: ImageButton
     private val captionsButton: ImageButton
     private val settingsButton: ImageButton
     private val fullscreenButton: ImageButton
@@ -97,7 +94,6 @@ class PlayerHudView @JvmOverloads constructor(
     var onSetAutoPlayMode: (AutoPlayMode) -> Unit = {}
     var onOpenSettings: () -> Unit = {}
     var onOpenMix: () -> Unit = {}
-    var onOpenQueue: () -> Unit = {}
     var onRetry: () -> Unit = {}
 
     private var player: Player? = null
@@ -181,9 +177,6 @@ class PlayerHudView @JvmOverloads constructor(
         remainingTimeView = findViewById(R.id.hud_time_remaining)
         seekBar = findViewById(R.id.hud_seek)
         mixButton = findViewById(R.id.hud_mix)
-        queueButton = findViewById(R.id.hud_queue)
-        rewindButton = findViewById(R.id.hud_rewind)
-        forwardButton = findViewById(R.id.hud_forward)
         captionsButton = findViewById(R.id.hud_captions)
         settingsButton = findViewById(R.id.hud_settings)
         fullscreenButton = findViewById(R.id.hud_fullscreen)
@@ -249,18 +242,6 @@ class PlayerHudView @JvmOverloads constructor(
         mixButton.setOnClickListener {
             showControls()
             onOpenMix()
-        }
-        queueButton.setOnClickListener {
-            showControls()
-            onOpenQueue()
-        }
-        rewindButton.setOnClickListener {
-            showControls()
-            onRewind10()
-        }
-        forwardButton.setOnClickListener {
-            showControls()
-            onForward10()
         }
         captionsButton.setOnClickListener {
             showControls()
@@ -570,10 +551,6 @@ class PlayerHudView @JvmOverloads constructor(
                 getString(R.string.player_fullscreen)
             }
 
-        rewindButton.visibility =
-            if (state.isFullscreen && !isLive) View.VISIBLE else View.GONE
-        forwardButton.visibility =
-            if (state.isFullscreen && !isLive) View.VISIBLE else View.GONE
         captionsButton.visibility = if (hasCaptions) View.VISIBLE else View.GONE
         ImageViewCompat.setImageTintList(
             captionsButton,

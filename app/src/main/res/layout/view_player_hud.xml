@@ -216,41 +216,6 @@
                 android:tint="#FFFFFFFF"
                 android:visibility="gone" />
 
-            <ImageButton
-                android:id="@+id/hud_queue"
-                android:layout_width="40dp"
-                android:layout_height="40dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:contentDescription="@string/player_queue"
-                android:padding="8dp"
-                android:scaleType="centerInside"
-                android:src="@drawable/ic_queue_music"
-                android:tint="#FFFFFFFF" />
-
-            <ImageButton
-                android:id="@+id/hud_rewind"
-                android:layout_width="40dp"
-                android:layout_height="40dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:contentDescription="@string/player_rewind_10"
-                android:padding="8dp"
-                android:scaleType="centerInside"
-                android:src="@drawable/ic_replay_10"
-                android:tint="#FFFFFFFF"
-                android:visibility="gone" />
-
-            <ImageButton
-                android:id="@+id/hud_forward"
-                android:layout_width="40dp"
-                android:layout_height="40dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:contentDescription="@string/player_forward_10"
-                android:padding="8dp"
-                android:scaleType="centerInside"
-                android:src="@drawable/ic_forward_10"
-                android:tint="#FFFFFFFF"
-                android:visibility="gone" />
-
             <Space
                 android:layout_width="0dp"
                 android:layout_height="1dp"

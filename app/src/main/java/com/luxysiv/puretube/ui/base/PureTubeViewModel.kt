@@ -330,18 +330,6 @@ abstract class PureTubeViewModel(application: Application) : AndroidViewModel(ap
     fun playNextInQueue(video: VideoItem) =
         playbackController.playNextInQueue(video)
 
-    fun playQueueItem(index: Int) = playbackController.playQueueItem(index)
-
-    fun removeQueueItem(index: Int) = playbackController.removeQueueItem(index)
-
-    fun moveQueueItem(from: Int, to: Int) =
-        playbackController.moveQueueItem(from, to)
-
-    /** Xáo trộn một lần các video sắp phát (không đụng video đang phát). */
-    fun shuffleQueue() = playbackController.shuffleQueue()
-
-    fun clearQueue() = playbackController.clearQueue()
-
     fun cycleRepeatMode() = playbackController.cycleRepeatMode()
 
     // ------------------------------------------------------------------

@@ -58,44 +58,6 @@ class PlaybackQueueTest {
     }
 
     @Test
-    fun `prepare queue item drops every item up to the chosen one`() {
-        val queue = PlaybackQueue()
-        queue.addToQueue(b)
-        queue.addToQueue(c)
-
-        assertEquals(c, queue.prepareQueueItem(1))
-        assertTrue(queue.state.value.queue.isEmpty())
-    }
-
-    @Test
-    fun `remove and move keep the requested order`() {
-        val queue = PlaybackQueue()
-        queue.addToQueue(a)
-        queue.addToQueue(b)
-        queue.addToQueue(c)
-
-        queue.moveQueueItem(0, 2)
-        assertEquals(listOf(b, c, a), queue.state.value.queue)
-
-        queue.removeQueueItem(1)
-        assertEquals(listOf(b, a), queue.state.value.queue)
-    }
-
-    @Test
-    fun `clear queue clears the persisted list`() {
-        var persisted: List<VideoItem>? = listOf(a, b)
-        val queue = PlaybackQueue(
-            initialQueue = listOf(a, b),
-            clearPersistedQueue = { persisted = null }
-        )
-
-        queue.clearQueue()
-
-        assertTrue(queue.state.value.queue.isEmpty())
-        assertNull(persisted)
-    }
-
-    @Test
     fun `repeat all replays the cycle before falling back to the mix`() {
         val queue = PlaybackQueue()
         queue.onPlayStarted(a, PlaybackOrigin.USER, previous = null)

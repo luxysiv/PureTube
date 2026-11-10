@@ -117,11 +117,6 @@ class PlayerNativeView @JvmOverloads constructor(
     var onToggleWatchLater: (VideoItem) -> Unit = {}
     var onPlayNext: (VideoItem) -> Unit = {}
     var onAddToQueue: (VideoItem) -> Unit = {}
-    var onPlayQueueItem: (Int) -> Unit = {}
-    var onRemoveQueueItem: (Int) -> Unit = {}
-    var onMoveQueueItem: (Int, Int) -> Unit = { _, _ -> }
-    var onShuffleQueue: () -> Unit = {}
-    var onClearQueue: () -> Unit = {}
     var onSelectVideo: (VideoItem) -> Unit = {}
     var onToggleBackgroundPlay: () -> Unit = {}
     var onShowSleepTimer: () -> Unit = {}
@@ -196,9 +191,6 @@ class PlayerNativeView @JvmOverloads constructor(
     private var mixDialog: BottomSheetDialog? = null
     private var mixSheetContainer: LinearLayout? = null
     private var mixSheetVideoId: String? = null
-    private var queueDialog: BottomSheetDialog? = null
-    private var queueSheetContainer: LinearLayout? = null
-    private var queueSheetVideoId: String? = null
     private var descriptionDialog: BottomSheetDialog? = null
 
     init {
@@ -322,7 +314,6 @@ class PlayerNativeView @JvmOverloads constructor(
         playerHud.onVideoAspectRatioChanged = { onPipParamsInvalidated() }
         playerHud.onOpenSettings = { showPlayerSettings() }
         playerHud.onOpenMix = { showMixSheet() }
-        playerHud.onOpenQueue = { showQueueSheet() }
 
         updateLayoutMetrics()
     }
@@ -347,8 +338,7 @@ class PlayerNativeView @JvmOverloads constructor(
         this.failureDetail = failureDetail
         renderPlayer()
         renderDetails()
-        // Video tự chuyển khi sheet đang mở: cập nhật dòng "Đang phát".
-        refreshQueueSheetForVideo()
+        // Video tự chuyển khi sheet mix đang mở: cập nhật dòng "Đang phát".
         refreshMixSheet()
     }
 
@@ -369,7 +359,6 @@ class PlayerNativeView @JvmOverloads constructor(
         this.watchProgress = watchProgress
         renderPlayer()
         renderDetails()
-        refreshQueueSheet()
     }
 
     fun updateDetails(details: VideoDetails?) {
@@ -401,7 +390,6 @@ class PlayerNativeView @JvmOverloads constructor(
         commentsDialog?.dismiss()
         settingsDialog?.dismiss()
         mixDialog?.dismiss()
-        queueDialog?.dismiss()
         descriptionDialog?.dismiss()
     }
 
@@ -1161,177 +1149,6 @@ class PlayerNativeView @JvmOverloads constructor(
     }
 
     // ------------------------------------------------------------------
-    // Sheet hàng đợi
-    // ------------------------------------------------------------------
-
-    private fun showQueueSheet() {
-        if (queueDialog?.isShowing == true) return
-        playerHud.setSettingsOpen(true)
-        val sheet = BottomSheetDialog(context)
-        val scroll = ScrollView(context)
-        val container = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(context.dp(16f), context.dp(8f), context.dp(16f), context.dp(24f))
-        }
-        scroll.addView(container)
-        sheet.setContentView(scroll)
-        sheet.setOnDismissListener {
-            queueDialog = null
-            queueSheetContainer = null
-            queueSheetVideoId = null
-            playerHud.setSettingsOpen(false)
-        }
-        queueDialog = sheet
-        queueSheetContainer = container
-        sheet.show()
-        rebuildQueueSheet()
-    }
-
-    private fun refreshQueueSheet() {
-        if (queueDialog?.isShowing == true) rebuildQueueSheet()
-    }
-
-    /** Video đang phát đổi khi sheet hàng đợi mở: cập nhật dòng "Đang phát". */
-    private fun refreshQueueSheetForVideo() {
-        if (queueDialog?.isShowing != true) return
-        val videoId = state.currentVideo?.id
-        if (videoId == queueSheetVideoId) return
-        queueSheetVideoId = videoId
-        rebuildQueueSheet()
-    }
-
-    private fun rebuildQueueSheet() {
-        val container = queueSheetContainer ?: return
-        if (queueDialog?.isShowing != true) return
-        queueSheetVideoId = state.currentVideo?.id
-        container.removeAllViews()
-
-        val header = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        header.addView(TextView(context).apply {
-            text = getString(R.string.player_queue)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
-            setTextColor(ContextCompat.getColor(context, R.color.pure_on_surface))
-        }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        if (queue.queue.isNotEmpty()) {
-            header.addView(TextView(context).apply {
-                text = getString(R.string.player_queue_count, queue.queue.size)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-                setTextColor(ContextCompat.getColor(context, R.color.pure_on_surface_variant))
-            }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
-                marginEnd = context.dp(4f)
-            })
-        }
-        header.addView(closeButton { queueDialog?.dismiss() })
-        container.addView(header)
-
-        state.currentVideo?.let { current ->
-            container.addView(TextView(context).apply {
-                text = getString(R.string.player_queue_now_playing, current.title)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-                setTextColor(ContextCompat.getColor(context, R.color.pure_tertiary))
-                maxLines = 1
-                ellipsize = android.text.TextUtils.TruncateAt.END
-                setPadding(0, context.dp(8f), 0, context.dp(8f))
-            }, matchWrap(top = 4))
-        }
-
-        if (queue.queue.isEmpty()) {
-            container.addView(sheetHint(
-                getString(R.string.player_queue_empty)
-            ), matchWrap(top = 16))
-            return
-        }
-
-        val actions = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        actions.addView(textAction(getString(R.string.player_shuffle)) { onShuffleQueue() },
-            LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        actions.addView(textAction(getString(R.string.player_clear_queue)) { onClearQueue() })
-        container.addView(actions, matchWrap(top = 4))
-        container.addView(divider(), matchWrap(top = 4))
-
-        queue.queue.forEachIndexed { index, video ->
-            container.addView(createQueueRow(video, index), matchWrap(top = 4))
-        }
-    }
-
-    private fun createQueueRow(video: VideoItem, index: Int): View {
-        val row = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = context.dp(56f)
-            isClickable = true
-            setOnClickListener { onPlayQueueItem(index) }
-        }
-        row.addView(TextView(context).apply {
-            text = (index + 1).toString()
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-            gravity = Gravity.CENTER
-            setTextColor(ContextCompat.getColor(context, R.color.pure_on_surface_variant))
-        }, LinearLayout.LayoutParams(context.dp(24f), WRAP_CONTENT))
-
-        val texts = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-        texts.addView(TextView(context).apply {
-            text = video.title
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-            setTextColor(ContextCompat.getColor(context, R.color.pure_on_surface))
-            maxLines = 2
-            ellipsize = android.text.TextUtils.TruncateAt.END
-        })
-        if (video.channelTitle.isNotBlank()) {
-            texts.addView(TextView(context).apply {
-                text = video.channelTitle
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-                setTextColor(ContextCompat.getColor(context, R.color.pure_on_surface_variant))
-                maxLines = 1
-                ellipsize = android.text.TextUtils.TruncateAt.END
-            })
-        }
-        row.addView(texts, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply {
-            marginStart = context.dp(8f)
-            marginEnd = context.dp(4f)
-        })
-
-        if (index > 0) {
-            row.addView(iconAction(R.drawable.ic_arrow_upward, getString(R.string.player_move_up)) {
-                onMoveQueueItem(index, index - 1)
-            })
-        }
-        if (index < queue.queue.lastIndex) {
-            row.addView(iconAction(R.drawable.ic_arrow_downward, getString(R.string.player_move_down)) {
-                onMoveQueueItem(index, index + 1)
-            })
-        }
-        row.addView(iconAction(R.drawable.ic_close, getString(R.string.player_remove_from_queue)) {
-            onRemoveQueueItem(index)
-        })
-        return row
-    }
-
-    private fun iconAction(icon: Int, description: String, onClick: () -> Unit): ImageView {
-        return ImageView(context).apply {
-            setImageResource(icon)
-            contentDescription = description
-            ImageViewCompat.setImageTintList(
-                this,
-                ColorStateList.valueOf(
-                    ContextCompat.getColor(context, R.color.pure_on_surface_variant)
-                )
-            )
-            setPadding(context.dp(10f), context.dp(10f), context.dp(10f), context.dp(10f))
-            isClickable = true
-            setOnClickListener { onClick() }
-            layoutParams = LinearLayout.LayoutParams(context.dp(40f), context.dp(40f))
-        }
-    }
-
-    // ------------------------------------------------------------------
     // Sheet cài đặt trình phát
     // ------------------------------------------------------------------
 
@@ -1631,27 +1448,6 @@ class PlayerNativeView @JvmOverloads constructor(
                 if (onClick != null) onClick()
                 else commentsDialog?.dismiss()
             }
-        }
-    }
-
-    private fun textAction(text: String, onClick: () -> Unit): TextView {
-        return TextView(context).apply {
-            this.text = text
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
-            setTextColor(ContextCompat.getColor(context, R.color.pure_tertiary))
-            setPadding(0, context.dp(8f), 0, context.dp(8f))
-            isClickable = true
-            setOnClickListener { onClick() }
-        }
-    }
-
-    private fun sheetHint(text: String): TextView {
-        return TextView(context).apply {
-            this.text = text
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-            setTextColor(ContextCompat.getColor(context, R.color.pure_on_surface_variant))
-            setPadding(0, context.dp(8f), 0, context.dp(8f))
         }
     }
 

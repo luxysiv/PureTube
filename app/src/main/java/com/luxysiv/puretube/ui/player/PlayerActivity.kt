@@ -124,11 +124,6 @@ class PlayerActivity : AppCompatActivity() {
         playerView.onToggleWatchLater = viewModel::toggleWatchLater
         playerView.onPlayNext = viewModel::playNextInQueue
         playerView.onAddToQueue = viewModel::addToQueue
-        playerView.onPlayQueueItem = viewModel::playQueueItem
-        playerView.onRemoveQueueItem = viewModel::removeQueueItem
-        playerView.onMoveQueueItem = viewModel::moveQueueItem
-        playerView.onShuffleQueue = viewModel::shuffleQueue
-        playerView.onClearQueue = viewModel::clearQueue
         playerView.onToggleBackgroundPlay = viewModel::toggleBackgroundPlay
         // Tỉ lệ video chỉ biết sau khi Media3 giải mã khung hình đầu; cập nhật
         // lại tham số PiP để cửa sổ không bị kẹt ở 16:9 với video dọc.
