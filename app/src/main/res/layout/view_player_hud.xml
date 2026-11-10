@@ -479,25 +479,43 @@
         android:id="@+id/hud_flash"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
+        android:clipChildren="false"
         android:clickable="false"
         android:focusable="false"
         android:visibility="gone">
 
-        <TextView
-            android:id="@+id/hud_flash_text"
+        <LinearLayout
+            android:id="@+id/hud_flash_pill"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="center"
             android:background="@drawable/bg_player_flash"
-            android:fontFamily="sans-serif-medium"
             android:gravity="center"
-            android:minWidth="72dp"
-            android:minHeight="72dp"
-            android:paddingStart="14dp"
-            android:paddingTop="14dp"
-            android:paddingEnd="14dp"
-            android:paddingBottom="14dp"
-            android:textColor="@color/player_on_scrim"
-            android:textSize="17sp" />
+            android:minWidth="96dp"
+            android:minHeight="96dp"
+            android:orientation="vertical"
+            android:padding="14dp">
+
+            <ImageView
+                android:id="@+id/hud_flash_icon"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:contentDescription="@null"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_forward_10"
+                android:tint="@color/player_on_scrim" />
+
+            <TextView
+                android:id="@+id/hud_flash_text"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:gravity="center"
+                android:minWidth="64dp"
+                android:maxLines="1"
+                android:textColor="@color/player_on_scrim"
+                android:textSize="13sp"
+                tools:text="10 giây" />
+        </LinearLayout>
     </FrameLayout>
 </FrameLayout>

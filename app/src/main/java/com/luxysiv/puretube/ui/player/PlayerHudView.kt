@@ -15,6 +15,7 @@ import android.view.View
 import android.view.ViewConfiguration
 import android.widget.FrameLayout
 import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.core.content.ContextCompat
@@ -98,6 +99,8 @@ class PlayerHudView @JvmOverloads constructor(
     private val errorRetry: View
 
     private val flashOverlay: View
+    private val flashPill: View
+    private val flashIcon: ImageView
     private val flashText: TextView
 
     var onTogglePlayPause: () -> Unit = {}
@@ -167,11 +170,11 @@ class PlayerHudView @JvmOverloads constructor(
     }
 
     private val flashRunnable = Runnable {
-        flashText.animate()
+        flashPill.animate()
             .alpha(0f)
             .setDuration(160)
             .withEndAction {
-                if (flashText.alpha == 0f) flashOverlay.visibility = View.GONE
+                if (flashPill.alpha == 0f) flashOverlay.visibility = View.GONE
             }
             .start()
     }
@@ -227,6 +230,8 @@ class PlayerHudView @JvmOverloads constructor(
         errorRetry = findViewById(R.id.hud_error_retry)
 
         flashOverlay = findViewById(R.id.hud_flash)
+        flashPill = findViewById(R.id.hud_flash_pill)
+        flashIcon = findViewById(R.id.hud_flash_icon)
         flashText = findViewById(R.id.hud_flash_text)
 
         topBarBasePadding[0] = topBar.paddingLeft
@@ -376,13 +381,21 @@ class PlayerHudView @JvmOverloads constructor(
                 when {
                     e.x < third && !isLive -> {
                         onRewind10()
-                        showFlash(getString(R.string.player_replay_10_flash), -0.24f)
+                        showFlash(
+                            R.drawable.ic_replay_10,
+                            getString(R.string.player_replay_10_flash),
+                            -0.24f
+                        )
                         showControls()
                     }
 
                     e.x > third * 2 && !isLive -> {
                         onForward10()
-                        showFlash(getString(R.string.player_forward_10_flash), 0.24f)
+                        showFlash(
+                            R.drawable.ic_forward_10,
+                            getString(R.string.player_forward_10_flash),
+                            0.24f
+                        )
                         showControls()
                     }
 
@@ -391,7 +404,11 @@ class PlayerHudView @JvmOverloads constructor(
                         onTogglePlayPause()
                         // `state` chỉ cập nhật bất đồng bộ sau toggle, nên suy
                         // trạng thái kết quả để icon flash luôn khớp video.
-                        showFlash(if (wasPlaying) "❚❚" else "▶", 0f)
+                        showFlash(
+                            if (wasPlaying) R.drawable.ic_play_arrow else R.drawable.ic_pause,
+                            null,
+                            0f
+                        )
                         showControls()
                     }
                 }
@@ -506,7 +523,7 @@ class PlayerHudView @JvmOverloads constructor(
         player = null
         removeCallbacks(hideRunnable)
         removeCallbacks(flashRunnable)
-        flashText.animate().cancel()
+        flashPill.animate().cancel()
     }
 
     private fun getString(id: Int, vararg args: Any): String = context.getString(id, *args)
@@ -653,8 +670,8 @@ class PlayerHudView @JvmOverloads constructor(
      *
      * Khung video nhúng chỉ cao `width * 9 / 16` — trên máy 360dp rộng thì chưa
      * tới 203dp. Ở chế độ gọn: thanh trên thấp hơn, nút play nhỏ hơn, bỏ nút
-     * chuyển bài, thu nhỏ thanh tua và hàng nút, đồng thời đẩy cụm giữa vào
-     * đúng khoảng trống giữa thanh trên và thanh dưới.
+     * chuyển bài, thu nhỏ thanh tua và hàng nút. Cụm giữa luôn giữ đúng tâm
+     * video như YouTube.
      */
     fun setCompactMode(compact: Boolean) {
         if (this.compact == compact) return
@@ -740,21 +757,13 @@ class PlayerHudView @JvmOverloads constructor(
     }
 
     /**
-     * Cụm giữa mặc định canh giữa toàn khung; ở chế độ gọn nó dễ chạm thanh
-     * dưới. Dịch lên đúng giữa khoảng trống giữa thanh trên và thanh dưới.
+     * Cụm giữa kiểu YouTube: luôn nằm đúng tâm video, kể cả ở chế độ gọn nhúng
+     * (thanh dưới mỏng, chữ thời gian nằm hai mép nên cụm phát không đè chữ).
      */
     private fun positionCenterControls() {
-        centerControls.post {
-            val shift = if (compact && bottomControls.height > 0) {
-                (topBar.height - bottomControls.height) / 2f
-            } else {
-                0f
-            }
-            centerControls.translationY = shift
-            // Spinner buffer nằm ngoài cụm giữa nên phải dịch cùng một khoảng,
-            // nếu không nó sẽ lệch lên/xuống so với nút play trong chế độ gọn.
-            bufferingView.translationY = shift
-        }
+        centerControls.translationY = 0f
+        // Spinner buffer nằm ngoài cụm giữa, luôn khớp tâm với nút play.
+        bufferingView.translationY = 0f
     }
 
     /**
@@ -978,17 +987,19 @@ class PlayerHudView @JvmOverloads constructor(
         }
     }
 
-    private fun showFlash(text: String, horizontalOffsetFraction: Float) {
-        flashText.animate().cancel()
+    private fun showFlash(iconRes: Int, text: String?, horizontalOffsetFraction: Float) {
+        flashPill.animate().cancel()
         removeCallbacks(flashRunnable)
-        flashText.text = text
-        flashText.translationX = width * horizontalOffsetFraction
-        flashText.translationY = 0f
-        flashText.alpha = 0f
-        flashText.scaleX = 0.82f
-        flashText.scaleY = 0.82f
+        flashIcon.setImageResource(iconRes)
+        flashText.visibility = if (text.isNullOrBlank()) View.GONE else View.VISIBLE
+        flashText.text = text.orEmpty()
+        flashPill.translationX = width * horizontalOffsetFraction
+        flashPill.translationY = 0f
+        flashPill.alpha = 0f
+        flashPill.scaleX = 0.82f
+        flashPill.scaleY = 0.82f
         flashOverlay.visibility = View.VISIBLE
-        flashText.animate()
+        flashPill.animate()
             .alpha(1f)
             .scaleX(1f)
             .scaleY(1f)
@@ -1092,7 +1103,7 @@ class PlayerHudView @JvmOverloads constructor(
     override fun onDetachedFromWindow() {
         removeCallbacks(hideRunnable)
         removeCallbacks(flashRunnable)
-        flashText.animate().cancel()
+        flashPill.animate().cancel()
         super.onDetachedFromWindow()
     }
 

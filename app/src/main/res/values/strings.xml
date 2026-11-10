@@ -201,8 +201,8 @@
     <string name="player_autoplay_next">Tự động phát: bài kế tiếp</string>
     <string name="player_autoplay_all">Tự động phát: lặp tất cả</string>
     <string name="player_autoplay_one">Tự động phát: lặp một bài</string>
-    <string name="player_replay_10_flash">‹‹ 10 giây</string>
-    <string name="player_forward_10_flash">10 giây ››</string>
+    <string name="player_replay_10_flash">10 giây</string>
+    <string name="player_forward_10_flash">10 giây</string>
 
     <!-- Nhãn nội dung trang xem -->
     <string name="player_views_count">%1$s lượt xem</string>
