@@ -63,10 +63,12 @@ class PlayerActivity : AppCompatActivity() {
     private var watchProgress: Map<String, Float> = emptyMap()
 
     private var lastFullscreen = false
+    private var lastOrientation = Configuration.ORIENTATION_UNDEFINED
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        lastOrientation = resources.configuration.orientation
 
         // Trang xem là một lớp nổi: cửa sổ trong suốt để trang phía sau còn
         // hiển thị, không bị Activity dim đen.
@@ -84,12 +86,7 @@ class PlayerActivity : AppCompatActivity() {
 
         // Thanh trạng thái trong suốt giờ nằm trên nền pure_background (không
         // còn đè lên video), nên icon phải đổi màu theo theme sáng/tối.
-        val nightMode = (resources.configuration.uiMode and
-            Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
-        WindowCompat.getInsetsController(window, window.decorView).apply {
-            isAppearanceLightStatusBars = !nightMode
-            isAppearanceLightNavigationBars = !nightMode
-        }
+        setSystemBarIconsLight(!isNightMode())
 
         playerView = PlayerNativeView(this)
         setContentView(playerView)
@@ -329,12 +326,30 @@ class PlayerActivity : AppCompatActivity() {
             controller.hide(WindowInsetsCompat.Type.systemBars())
             controller.systemBarsBehavior =
                 WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            // Thanh hệ thống hiện tạm khi vuốt nằm trên video tối, nên icon phải
+            // sáng bất kể theme sáng/tối của ứng dụng.
+            controller.isAppearanceLightStatusBars = false
+            controller.isAppearanceLightNavigationBars = false
             requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         } else {
             controller.show(WindowInsetsCompat.Type.systemBars())
+            val lightIcons = !isNightMode()
+            controller.isAppearanceLightStatusBars = lightIcons
+            controller.isAppearanceLightNavigationBars = lightIcons
             requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         }
         return true
+    }
+
+    private fun isNightMode(): Boolean =
+        (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
+
+    private fun setSystemBarIconsLight(light: Boolean) {
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = light
+            isAppearanceLightNavigationBars = light
+        }
     }
 
     private fun applyKeepScreenOn() {
@@ -459,12 +474,16 @@ class PlayerActivity : AppCompatActivity() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        // Xoay về dọc khi đang toàn màn hình tương đương thao tác thoát toàn
-        // màn hình của YouTube. Nếu giữ nguyên cờ fullscreen, video sẽ phủ kín
-        // màn hình dọc bằng dải đen còn trang thông tin biến mất — không hợp lý.
-        // Collector trạng thái sẽ tự tính lại bố cục khi cờ đổi, nên không cần
-        // bố cục fullscreen cho hướng dọc ở đây.
-        if (newConfig.orientation == Configuration.ORIENTATION_PORTRAIT &&
+        val previousOrientation = lastOrientation
+        lastOrientation = newConfig.orientation
+        // Chỉ thoát toàn màn hình khi thực sự xoay từ ngang sang dọc. Các thay
+        // đổi cấu hình khác (đổi cỡ chữ, cửa sổ nhiều mảnh, gập/mở máy…) vẫn
+        // giữ nguyên chế độ toàn màn hình. Nếu giữ cờ fullscreen sau khi xoay
+        // dọc, video sẽ phủ kín màn hình dọc bằng dải đen còn trang thông tin
+        // biến mất — không hợp lý. Collector trạng thái tự tính lại bố cục khi
+        // cờ đổi nên không cần xử lý thêm ở đây.
+        if (previousOrientation == Configuration.ORIENTATION_LANDSCAPE &&
+            newConfig.orientation == Configuration.ORIENTATION_PORTRAIT &&
             currentState.isFullscreen
         ) {
             viewModel.setFullscreen(false)

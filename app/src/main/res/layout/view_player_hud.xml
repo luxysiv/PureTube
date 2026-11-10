@@ -157,7 +157,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:fontFamily="sans-serif-medium"
-                android:text="00:00"
+                android:text="@string/player_time_zero"
                 android:textColor="#FFFFFFFF"
                 android:textSize="12sp" />
 
@@ -165,7 +165,7 @@
                 android:id="@+id/hud_time_total"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text=" / 00:00"
+                android:text="@string/player_time_zero_total"
                 android:textColor="#A3FFFFFF"
                 android:textSize="12sp" />
 
@@ -178,7 +178,7 @@
                 android:id="@+id/hud_time_remaining"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="-00:00"
+                android:text="@string/player_time_zero_remaining"
                 android:textColor="#A3FFFFFF"
                 android:textSize="12sp" />
         </LinearLayout>
@@ -311,7 +311,7 @@
         android:layout_height="wrap_content"
         android:layout_gravity="bottom|end"
         android:layout_marginEnd="16dp"
-        android:layout_marginBottom="96dp"
+        android:layout_marginBottom="104dp"
         android:background="@drawable/bg_player_skip"
         android:fontFamily="sans-serif-medium"
         android:paddingStart="14dp"
@@ -329,7 +329,7 @@
         android:layout_height="40dp"
         android:layout_gravity="bottom|start"
         android:layout_marginStart="16dp"
-        android:layout_marginBottom="88dp"
+        android:layout_marginBottom="104dp"
         android:background="@drawable/bg_player_icon_button"
         android:contentDescription="@string/player_lock_controls"
         android:padding="10dp"

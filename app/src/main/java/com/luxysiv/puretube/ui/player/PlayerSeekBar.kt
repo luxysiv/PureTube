@@ -31,27 +31,45 @@ class PlayerSeekBar @JvmOverloads constructor(
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        if (segments.isNotEmpty() && durationSeconds > 0f) {
-            val left = paddingLeft.toFloat()
-            val right = (width - paddingRight).toFloat()
-            val width = right - left
-            val centerY = height / 2f
-            val half = context.resources.displayMetrics.density * 2f
-            segments.forEach { segment ->
-                if (segment.isHighlight) return@forEach
-                val start = (segment.startMs / 1000f / durationSeconds).coerceIn(0f, 1f)
-                val end = (segment.endMs / 1000f / durationSeconds).coerceIn(0f, 1f)
-                if (end <= start) return@forEach
-                val color = segment.categoryInfo?.colorArgb ?: 0xFFFFC107
-                paint.color = color.toInt()
-                canvas.drawRect(
-                    left + width * start,
-                    centerY - half,
-                    left + width * end,
-                    centerY + half,
-                    paint
-                )
-            }
+        drawSponsorMarkers(canvas)
+        // Vẽ lại núm tua sau cùng: marker SponsorBlock nằm trên rãnh nhưng
+        // không được cắt ngang núm tua khi nó trùng vị trí đoạn. AbsSeekBar
+        // vẽ thumb trong hệ toạ độ đã dịch (paddingLeft - thumbOffset,
+        // paddingTop) nên phải dịch y hệt.
+        val thumbDrawable = thumb
+        if (thumbDrawable != null) {
+            val saveCount = canvas.save()
+            canvas.translate(
+                (paddingLeft - thumbOffset).toFloat(),
+                paddingTop.toFloat()
+            )
+            thumbDrawable.draw(canvas)
+            canvas.restoreToCount(saveCount)
+        }
+    }
+
+    private fun drawSponsorMarkers(canvas: Canvas) {
+        if (segments.isEmpty() || durationSeconds <= 0f) return
+        val left = paddingLeft.toFloat()
+        val right = (width - paddingRight).toFloat()
+        if (right <= left) return
+        val trackWidth = right - left
+        val centerY = height / 2f
+        val half = context.resources.displayMetrics.density * 2f
+        segments.forEach { segment ->
+            if (segment.isHighlight) return@forEach
+            val start = (segment.startMs / 1000f / durationSeconds).coerceIn(0f, 1f)
+            val end = (segment.endMs / 1000f / durationSeconds).coerceIn(0f, 1f)
+            if (end <= start) return@forEach
+            val color = segment.categoryInfo?.colorArgb ?: 0xFFFFC107
+            paint.color = color.toInt()
+            canvas.drawRect(
+                left + trackWidth * start,
+                centerY - half,
+                left + trackWidth * end,
+                centerY + half,
+                paint
+            )
         }
     }
 }

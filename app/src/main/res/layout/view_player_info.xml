@@ -72,7 +72,7 @@
             android:minWidth="0dp"
             android:paddingStart="16dp"
             android:paddingEnd="16dp"
-            android:text="Đăng ký"
+            android:text="@string/player_subscribe"
             android:textAllCaps="false"
             android:textColor="@color/pure_surface"
             app:cornerRadius="18dp" />
@@ -106,7 +106,7 @@
                     android:id="@+id/player_info_like_icon"
                     android:layout_width="18dp"
                     android:layout_height="18dp"
-                    android:contentDescription="Thích"
+                    android:contentDescription="@string/player_like"
                     android:src="@drawable/ic_thumb_up"
                     android:tint="@color/pure_on_surface" />
 
@@ -117,7 +117,7 @@
                     android:layout_marginStart="6dp"
                     android:fontFamily="sans-serif-medium"
                     android:maxLines="1"
-                    android:text="Thích"
+                    android:text="@string/player_like"
                     android:textColor="@color/pure_on_surface"
                     android:textSize="14sp" />
             </LinearLayout>
@@ -136,7 +136,7 @@
                 <ImageView
                     android:layout_width="18dp"
                     android:layout_height="18dp"
-                    android:contentDescription="Không thích trên YouTube"
+                    android:contentDescription="@string/player_dislike"
                     android:src="@drawable/ic_thumb_down"
                     android:tint="@color/pure_on_surface" />
             </LinearLayout>
@@ -167,7 +167,7 @@
                     android:layout_marginStart="6dp"
                     android:fontFamily="sans-serif-medium"
                     android:maxLines="1"
-                    android:text="Chia sẻ"
+                    android:text="@string/player_share"
                     android:textColor="@color/pure_on_surface"
                     android:textSize="14sp" />
             </LinearLayout>
@@ -200,7 +200,7 @@
                     android:layout_marginStart="6dp"
                     android:fontFamily="sans-serif-medium"
                     android:maxLines="1"
-                    android:text="Lưu"
+                    android:text="@string/player_save"
                     android:textColor="@color/pure_on_surface"
                     android:textSize="14sp" />
             </LinearLayout>
@@ -232,7 +232,7 @@
                     android:layout_marginStart="6dp"
                     android:fontFamily="sans-serif-medium"
                     android:maxLines="1"
-                    android:text="Phát nền"
+                    android:text="@string/player_background_play"
                     android:textColor="@color/pure_on_surface"
                     android:textSize="14sp" />
             </LinearLayout>
@@ -265,7 +265,7 @@
                     android:layout_marginStart="6dp"
                     android:fontFamily="sans-serif-medium"
                     android:maxLines="1"
-                    android:text="Hẹn giờ"
+                    android:text="@string/player_sleep_timer"
                     android:textColor="@color/pure_on_surface"
                     android:textSize="14sp" />
             </LinearLayout>

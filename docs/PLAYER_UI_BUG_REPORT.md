@@ -543,3 +543,14 @@ Trình phát nhúng trông rối, các nút chồng lên thanh tua và tiêu đ�
 - Bố cục và inset lấy kích thước từ `resources.displayMetrics` (kích thước cửa sổ hiện tại) thay vì `width`/`height` của view; `onSizeChanged()` tính lại cả khi chỉ chiều cao đổi.
 - Thêm `PlayerNativeView.onWindowConfigurationChanged()` (tính lại bố cục + áp lại inset + `requestApplyInsets`) và gọi từ `PlayerActivity.onConfigurationChanged()`.
 - Xoay về portrait khi đang fullscreen sẽ tự `setFullscreen(false)`, trả lại thanh hệ thống và trang thông tin thay vì giữ video phủ kín màn hình dọc.
+
+### Đợt 7 — tinh chỉnh còn lại sau đợt 6
+
+Rà soát tiếp sau khi đợt 6 lên CI phát hiện các điểm sau và đã sửa:
+
+- **Chế độ gọn vẫn hơi chật**: thanh trên 44dp và nút play 52dp vẫn chiếm gần hết khung video nhúng (~202dp khi máy 360dp rộng). Hạ thanh trên còn 40dp, nút play 48dp để cụm giữa có khoảng thở rõ hơn.
+- **Nút khoá và nút bỏ qua đoạn**: `hud_lock`/`hud_sponsor_skip` đặt cách đáy 88dp/96dp trong fullscreen, thấp hơn đỉnh thanh dưới (~90dp do dòng thời gian + thanh tua + hàng nút), nên chạm mép thanh tua/dòng thời gian. Nâng cả hai lên 104dp.
+- **Icon thanh hệ thống trong fullscreen**: khi vuốt để hiện tạm thanh trạng thái/điều hướng, icon vẫn theo theme sáng (icon tối) nên gần như vô hình trên video tối. Fullscreen giờ luôn dùng icon sáng; thoát fullscreen trả lại theo `UI_MODE_NIGHT_MASK`.
+- **Thoát fullscreen quá rộng**: `onConfigurationChanged()` thoát fullscreen với mọi thay đổi cấu hình khi hướng là portrait (đổi cỡ chữ, cửa sổ nhiều mảnh, gập/mở máy). Giờ theo dõi `lastOrientation` và chỉ thoát khi thực sự xoay ngang → dọc.
+- **Chuỗi hardcode còn lại**: resource hoá "Đăng ký/Thích/Chia sẻ/Lưu/Phát nền/Hẹn giờ" (`view_player_info.xml`), "Bình luận/Xem tất cả" (`view_player_comments_preview.xml`), "Xem thêm" (`view_player_description.xml`), "Video liên quan" (`view_player_related_header.xml`) và placeholder thời gian trong HUD; thêm `player_dislike` cho mô tả nút không thích.
+- **Marker SponsorBlock đè lên núm tua**: `PlayerSeekBar.onDraw()` vẽ marker sau `super` nên vạch màu cắt ngang núm tua khi trùng vị trí. Vẽ lại thumb sau marker và canh marker theo đúng khoảng di chuyển của tâm thumb (trừ nửa bề rộng thumb ở hai đầu).

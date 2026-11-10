@@ -681,7 +681,7 @@ class PlayerHudView @JvmOverloads constructor(
 
         // Thanh trên thấp hơn để nhường chỗ cho hình video.
         (topBar.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
-            lp.height = dp(if (compact) 44f else 56f)
+            lp.height = dp(if (compact) 40f else 56f)
             topBar.layoutParams = lp
         }
         // Gradient phủ kín nếu giữ kích thước mặc định: 168dp còn cao hơn cả
@@ -707,7 +707,7 @@ class PlayerHudView @JvmOverloads constructor(
             button.setPadding(iconPadding, iconPadding, iconPadding, iconPadding)
         }
 
-        val playSize = dp(if (compact) 52f else 72f)
+        val playSize = dp(if (compact) 48f else 72f)
         val playPadding = dp(if (compact) 12f else 16f)
         (playPauseButton.layoutParams as? android.widget.LinearLayout.LayoutParams)?.let { lp ->
             lp.width = playSize

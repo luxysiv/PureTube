@@ -17,7 +17,7 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="12dp"
         android:fontFamily="sans-serif-medium"
-        android:text="Video liên quan"
+        android:text="@string/player_related"
         android:textColor="@color/pure_on_surface"
         android:textSize="15sp" />
 </LinearLayout>

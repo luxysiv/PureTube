@@ -25,7 +25,7 @@
         android:fontFamily="sans-serif-medium"
         android:paddingTop="2dp"
         android:paddingBottom="2dp"
-        android:text="Xem thêm"
+        android:text="@string/player_see_more"
         android:textColor="@color/pure_on_surface"
         android:textSize="14sp" />
 </LinearLayout>

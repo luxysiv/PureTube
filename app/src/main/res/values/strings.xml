@@ -212,6 +212,7 @@
     <string name="player_subscribers_count">%1$s người đăng ký</string>
     <string name="player_likes_count">%1$s lượt thích</string>
     <string name="player_like">Thích</string>
+    <string name="player_dislike">Không thích trên YouTube</string>
     <string name="player_saved">Đã lưu</string>
     <string name="player_save">Lưu</string>
     <string name="player_subscribe">Đăng ký</string>
@@ -224,6 +225,9 @@
     <string name="player_no_description">Không có mô tả cho video này.</string>
     <string name="player_view_all">Xem tất cả</string>
     <string name="player_see_more">Xem thêm</string>
+    <string name="player_time_zero" translatable="false">00:00</string>
+    <string name="player_time_zero_total" translatable="false">" / 00:00"</string>
+    <string name="player_time_zero_remaining" translatable="false">-00:00</string>
     <string name="player_comments_count">Bình luận · %1$s</string>
     <string name="player_comment_pinned">Đã ghim</string>
     <string name="player_comment_author_badge">Tác giả</string>
