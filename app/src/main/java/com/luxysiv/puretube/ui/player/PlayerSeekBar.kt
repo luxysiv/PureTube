@@ -55,19 +55,25 @@ class PlayerSeekBar @JvmOverloads constructor(
         if (right <= left) return
         val trackWidth = right - left
         val centerY = height / 2f
-        val half = context.resources.displayMetrics.density * 2f
+        val density = context.resources.displayMetrics.density
+        val half = density * 1.8f
+        val radius = half
         segments.forEach { segment ->
             if (segment.isHighlight) return@forEach
             val start = (segment.startMs / 1000f / durationSeconds).coerceIn(0f, 1f)
             val end = (segment.endMs / 1000f / durationSeconds).coerceIn(0f, 1f)
             if (end <= start) return@forEach
-            val color = segment.categoryInfo?.colorArgb ?: 0xFFFFC107
-            paint.color = color.toInt()
-            canvas.drawRect(
-                left + trackWidth * start,
+            // Đoạn cực ngắn vẫn cần một chấm nhìn thấy được.
+            val startX = left + trackWidth * start
+            val endX = (left + trackWidth * end).coerceAtLeast(startX + density)
+            paint.color = (segment.categoryInfo?.colorArgb ?: 0xFFFFC107).toInt()
+            canvas.drawRoundRect(
+                startX,
                 centerY - half,
-                left + trackWidth * end,
+                endX,
                 centerY + half,
+                radius,
+                radius,
                 paint
             )
         }

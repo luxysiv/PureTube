@@ -26,6 +26,16 @@
     <color name="pure_progress_track">#240F0F0F</color>
     <color name="pure_progress_fill">#FFFF0000</color>
 
+    <!-- Bảng màu riêng cho lớp điều khiển video: luôn nằm trên nền video tối
+         nên không phụ thuộc theme sáng/tối của ứng dụng. -->
+    <color name="player_on_scrim">#FFFFFFFF</color>
+    <color name="player_on_scrim_secondary">#B3FFFFFF</color>
+    <color name="player_on_scrim_tertiary">#80FFFFFF</color>
+    <color name="player_scrim_control">#66000000</color>
+    <color name="player_scrim_solid">#F2000000</color>
+    <color name="player_live_badge">#FFFF0000</color>
+    <color name="player_surface_pill">#E6000000</color>
+
     <color name="purple_200">#FFBB86FC</color>
     <color name="purple_500">#FF6200EE</color>
     <color name="purple_700">#FF3700B3</color>

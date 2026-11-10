@@ -3,6 +3,8 @@
 package com.luxysiv.puretube.ui.player
 
 import android.content.Context
+import android.content.res.ColorStateList
+import android.graphics.Color
 import android.graphics.Typeface
 import android.util.AttributeSet
 import android.util.TypedValue
@@ -10,6 +12,7 @@ import android.view.GestureDetector
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.ProgressBar
@@ -36,9 +39,15 @@ import kotlin.math.roundToInt
 /**
  * Trình phát native: PlayerView (TextureView) + lớp HUD điều khiển.
  *
- * Lớp này thay cho trình phát Compose cũ. Toàn bộ logic phát vẫn
- * nằm ở `PlaybackController`; view chỉ hiển thị trạng thái và chuyển thao tác
- * người dùng thành callback cho Activity.
+ * HUD gồm ba vùng: thanh trên (thu nhỏ, tiêu đề, tự động phát, PiP), cụm giữa
+ * (trước/play-pause/sau) và thanh dưới (thời gian, thanh tua có marker
+ * SponsorBlock, hàng nút). Toàn bộ logic phát nằm ở player module; view chỉ
+ * hiển thị trạng thái và chuyển thao tác người dùng thành callback.
+ *
+ * Hai chế độ kích thước:
+ * - **compact** khi trình phát nhúng trong trang xem (khung 16:9 thấp): thu
+ *   nhỏ thanh trên, nút play, ẩn nút chuyển bài và nhãn thời gian còn lại.
+ * - **full** khi toàn màn hình/PiP: hiện đủ nút và khoảng đệm rộng hơn.
  */
 class PlayerHudView @JvmOverloads constructor(
     context: Context,
@@ -47,37 +56,48 @@ class PlayerHudView @JvmOverloads constructor(
 ) : FrameLayout(context, attrs, defStyleAttr) {
 
     private val playerView: PlayerView
-    private val topGradient: View
-    private val bottomGradient: View
+
+    private val topScrim: View
+    private val bottomScrim: View
     private val topBar: View
-    private val centerControls: View
-    private val bottomControls: View
-    private val buttonRow: View
     private val closeButton: ImageButton
     private val titleView: TextView
     private val channelView: TextView
     private val autoPlayButton: ImageButton
     private val pipButton: ImageButton
+
+    private val centerControls: View
     private val previousButton: ImageButton
     private val playPauseButton: ImageButton
     private val nextButton: ImageButton
+    private val bufferingView: ProgressBar
+
+    private val bottomControls: View
     private val currentTimeView: TextView
     private val totalTimeView: TextView
     private val remainingTimeView: TextView
+    private val liveBadge: TextView
+    private val seekContainer: View
     private val seekBar: PlayerSeekBar
+    private val seekPreview: TextView
+    private val buttonRow: View
+    private val playPauseSmallButton: ImageButton
+    private val nextSmallButton: ImageButton
     private val mixButton: ImageButton
     private val captionsButton: ImageButton
     private val settingsButton: ImageButton
     private val fullscreenButton: ImageButton
-    private val bufferingView: ProgressBar
+
     private val sponsorSkipButton: TextView
     private val lockButton: ImageButton
     private val unlockButton: ImageButton
-    private val errorView: View
+
+    private val errorOverlay: View
     private val errorTitle: TextView
     private val errorDetail: TextView
     private val errorRetry: View
-    private val flashView: View
+
+    private val flashOverlay: View
     private val flashText: TextView
 
     var onTogglePlayPause: () -> Unit = {}
@@ -95,6 +115,9 @@ class PlayerHudView @JvmOverloads constructor(
     var onOpenSettings: () -> Unit = {}
     var onOpenMix: () -> Unit = {}
     var onRetry: () -> Unit = {}
+    var onToggleCaptions: () -> Unit = {}
+    var onTracksChanged: (() -> Unit)? = null
+    var onVideoAspectRatioChanged: (() -> Unit)? = null
 
     private var player: Player? = null
     private var state: PurePlayerState? = null
@@ -103,28 +126,27 @@ class PlayerHudView @JvmOverloads constructor(
     private var autoPlayMode = AutoPlayMode.NEXT
     private var hasMix = false
     private var playbackFailed = false
+    private var inPip = false
 
     private var controlsVisible = true
     private var isLocked = false
     private var settingsOpen = false
     private var isSeeking = false
     private var seekFraction = 0f
-
-    /**
-     * Trình phát nằm trong trang xem (không toàn màn hình/PiP): khung video chỉ
-     * cao khoảng 9/16 chiều rộng nên thanh trên + cụm giữa + thanh dưới mặc
-     * định sẽ chồng lên nhau. Chế độ gọn thu nhỏ và bỏ bớt nút để vừa khung.
-     */
     private var compact = false
-
-    /** Padding gốc của các thanh điều khiển, dùng để cộng thêm window insets. */
-    private val topBarBasePadding = IntArray(4)
-    private val bottomControlsBasePadding = IntArray(4)
 
     private var captionTracks: List<PlayerCaptionTrack> = emptyList()
     private var selectedCaptionLanguage: String = ""
     private var activeVideoHeight: Int? = null
     private var activeAspectRatio: Float? = null
+
+    /** Padding gốc của các thanh, dùng để cộng thêm window insets. */
+    private val topBarBasePadding = IntArray(4)
+    private val bottomControlsBasePadding = IntArray(4)
+
+    private var subtitleWidth = 0
+    private var subtitleHeight = 0
+    private var appliedSubtitleFraction = -1f
 
     /** Ngôn ngữ phụ đề thật của Media3, dùng cho sheet cài đặt. */
     val captionOptions: List<PlayerCaptionTrack> get() = captionTracks
@@ -145,50 +167,66 @@ class PlayerHudView @JvmOverloads constructor(
     }
 
     private val flashRunnable = Runnable {
-        flashView.visibility = View.GONE
+        flashText.animate()
+            .alpha(0f)
+            .setDuration(160)
+            .withEndAction {
+                if (flashText.alpha == 0f) flashOverlay.visibility = View.GONE
+            }
+            .start()
     }
 
     private val gestureDetector: GestureDetector
 
     init {
-        // HUD được thêm trước, sau đó chèn PlayerView xuống dưới cùng để lớp
+        // HUD được inflate trước; PlayerView được chèn xuống dưới cùng để lớp
         // điều khiển luôn nằm trên hình video.
         LayoutInflater.from(context).inflate(R.layout.view_player_hud, this, true)
         playerView = LayoutInflater.from(context)
             .inflate(R.layout.view_player, this, false) as PlayerView
         addView(playerView, 0)
 
-        topGradient = findViewById(R.id.hud_top_gradient)
-        bottomGradient = findViewById(R.id.hud_bottom_gradient)
+        topScrim = findViewById(R.id.hud_top_gradient)
+        bottomScrim = findViewById(R.id.hud_bottom_gradient)
         topBar = findViewById(R.id.hud_top_bar)
-        centerControls = findViewById(R.id.hud_center_controls)
-        bottomControls = findViewById(R.id.hud_bottom_controls)
-        buttonRow = findViewById(R.id.hud_button_row)
         closeButton = findViewById(R.id.hud_close)
         titleView = findViewById(R.id.hud_title)
         channelView = findViewById(R.id.hud_channel)
         autoPlayButton = findViewById(R.id.hud_autoplay)
         pipButton = findViewById(R.id.hud_pip)
+
+        centerControls = findViewById(R.id.hud_center_controls)
         previousButton = findViewById(R.id.hud_previous)
         playPauseButton = findViewById(R.id.hud_play_pause)
         nextButton = findViewById(R.id.hud_next)
+        bufferingView = findViewById(R.id.hud_buffering)
+
+        bottomControls = findViewById(R.id.hud_bottom_controls)
         currentTimeView = findViewById(R.id.hud_time_current)
         totalTimeView = findViewById(R.id.hud_time_total)
         remainingTimeView = findViewById(R.id.hud_time_remaining)
+        liveBadge = findViewById(R.id.hud_live_badge)
+        seekContainer = findViewById(R.id.hud_seek_container)
         seekBar = findViewById(R.id.hud_seek)
+        seekPreview = findViewById(R.id.hud_seek_preview)
+        buttonRow = findViewById(R.id.hud_button_row)
+        playPauseSmallButton = findViewById(R.id.hud_play_pause_small)
+        nextSmallButton = findViewById(R.id.hud_next_small)
         mixButton = findViewById(R.id.hud_mix)
         captionsButton = findViewById(R.id.hud_captions)
         settingsButton = findViewById(R.id.hud_settings)
         fullscreenButton = findViewById(R.id.hud_fullscreen)
-        bufferingView = findViewById(R.id.hud_buffering)
+
         sponsorSkipButton = findViewById(R.id.hud_sponsor_skip)
         lockButton = findViewById(R.id.hud_lock)
         unlockButton = findViewById(R.id.hud_unlock)
-        errorView = findViewById(R.id.hud_error)
+
+        errorOverlay = findViewById(R.id.hud_error)
         errorTitle = findViewById(R.id.hud_error_title)
         errorDetail = findViewById(R.id.hud_error_detail)
         errorRetry = findViewById(R.id.hud_error_retry)
-        flashView = findViewById(R.id.hud_flash)
+
+        flashOverlay = findViewById(R.id.hud_flash)
         flashText = findViewById(R.id.hud_flash_text)
 
         topBarBasePadding[0] = topBar.paddingLeft
@@ -203,7 +241,8 @@ class PlayerHudView @JvmOverloads constructor(
         playerView.apply {
             useController = false
             resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
-            setBackgroundColor(android.graphics.Color.BLACK)
+            setBackgroundColor(Color.BLACK)
+            @Suppress("DEPRECATION")
             subtitleView?.apply {
                 setApplyEmbeddedStyles(false)
                 setApplyEmbeddedFontSizes(false)
@@ -221,13 +260,21 @@ class PlayerHudView @JvmOverloads constructor(
             showControls()
             onTogglePlayPause()
         }
+        playPauseSmallButton.setOnClickListener {
+            showControls()
+            onTogglePlayPause()
+        }
         previousButton.setOnClickListener {
-            // Luôn cho phép: PlaybackCoordinator.previous() tự tua về đầu video
-            // khi đang phát quá 3 giây, chỉ chuyển bài khi thực sự có video trước.
+            // Luôn cho phép: coordinator tự tua về đầu video khi đang phát
+            // quá 3 giây, chỉ chuyển bài khi thực sự có video trước.
             showControls()
             onPrevious()
         }
         nextButton.setOnClickListener {
+            showControls()
+            onNext()
+        }
+        nextSmallButton.setOnClickListener {
             showControls()
             onNext()
         }
@@ -245,7 +292,7 @@ class PlayerHudView @JvmOverloads constructor(
         }
         captionsButton.setOnClickListener {
             showControls()
-            onToggleCaptionsRequested()
+            onToggleCaptions()
         }
         settingsButton.setOnClickListener {
             showControls()
@@ -271,23 +318,27 @@ class PlayerHudView @JvmOverloads constructor(
         errorRetry.setOnClickListener { onRetry() }
 
         seekBar.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
-            override fun onStartTrackingTouch(seekBar: android.widget.SeekBar?) {
+            override fun onStartTrackingTouch(bar: android.widget.SeekBar?) {
                 isSeeking = true
+                seekFraction = position.progressFraction
                 showControls()
+                showSeekPreview(seekFraction, seekFraction * position.durationSeconds)
             }
 
             override fun onProgressChanged(
-                seekBar: android.widget.SeekBar?,
+                bar: android.widget.SeekBar?,
                 progress: Int,
                 fromUser: Boolean
             ) {
-                if (fromUser) {
-                    seekFraction = progress.toFloat() / (seekBar?.max ?: 1).coerceAtLeast(1)
-                    updateSeekTimeLabels(seekFraction * position.durationSeconds)
-                }
+                if (!fromUser) return
+                seekFraction = progress.toFloat() / (bar?.max ?: 1).coerceAtLeast(1)
+                val seconds = seekFraction * position.durationSeconds
+                updateSeekTimeLabels(seconds)
+                showSeekPreview(seekFraction, seconds)
             }
 
-            override fun onStopTrackingTouch(seekBar: android.widget.SeekBar?) {
+            override fun onStopTrackingTouch(bar: android.widget.SeekBar?) {
+                hideSeekPreview()
                 if (!isLive && position.durationSeconds > 0f) {
                     onSeekTo(seekFraction * position.durationSeconds)
                 }
@@ -325,22 +376,22 @@ class PlayerHudView @JvmOverloads constructor(
                 when {
                     e.x < third && !isLive -> {
                         onRewind10()
-                        showFlash(getString(R.string.player_replay_10_flash))
+                        showFlash(getString(R.string.player_replay_10_flash), -0.24f)
                         showControls()
                     }
 
                     e.x > third * 2 && !isLive -> {
                         onForward10()
-                        showFlash(getString(R.string.player_forward_10_flash))
+                        showFlash(getString(R.string.player_forward_10_flash), 0.24f)
                         showControls()
                     }
 
                     else -> {
                         val wasPlaying = state?.isPlaying == true
                         onTogglePlayPause()
-                        // `state` chỉ được cập nhật bất đồng bộ sau toggle, nên suy
-                        // trạng thái kết quả để icon flash luôn khớp với video.
-                        showFlash(if (wasPlaying) "❚❚" else "▶")
+                        // `state` chỉ cập nhật bất đồng bộ sau toggle, nên suy
+                        // trạng thái kết quả để icon flash luôn khớp video.
+                        showFlash(if (wasPlaying) "❚❚" else "▶", 0f)
                         showControls()
                     }
                 }
@@ -358,8 +409,7 @@ class PlayerHudView @JvmOverloads constructor(
                 dragTotalY += distanceY
                 if (dragMode == DragMode.NONE) {
                     // Live không có timeline để tua nên chỉ nhận cử chỉ vuốt
-                    // xuống (thu nhỏ); trước đây điều kiện `!isLive` chặn luôn
-                    // cả thao tác thu nhỏ này.
+                    // xuống (thu nhỏ).
                     if (!isLive && abs(dragTotalX) > touchSlop &&
                         abs(dragTotalX) > abs(dragTotalY)
                     ) {
@@ -377,15 +427,15 @@ class PlayerHudView @JvmOverloads constructor(
                                 .coerceIn(0f, duration)
                             dragFraction = seconds / duration
                             isSeeking = true
-                            seekBar.progress =
-                                (dragFraction * seekBar.max).roundToInt()
+                            seekFraction = dragFraction
+                            seekBar.progress = (dragFraction * seekBar.max).roundToInt()
                             updateSeekTimeLabels(seconds)
+                            showSeekPreview(dragFraction, seconds)
                             showControls()
                         }
                     }
 
                     DragMode.SWIPE_DOWN -> {
-                        // Chỉ phản hồi vuốt xuống; việc thu nhỏ do Activity quyết định.
                         if (dragTotalY < 0f) dragTotalY = 0f
                     }
 
@@ -398,26 +448,13 @@ class PlayerHudView @JvmOverloads constructor(
         playerView.setOnTouchListener { _, event ->
             gestureDetector.onTouchEvent(event)
             when (event.actionMasked) {
-                MotionEvent.ACTION_UP -> finishDrag()
-                MotionEvent.ACTION_CANCEL -> finishDrag()
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> finishDrag()
             }
             true
         }
-    }
 
-    private fun finishDrag() {
-        if (dragMode == DragMode.SEEK && !isLive && position.durationSeconds > 0f) {
-            onSeekTo(dragFraction * position.durationSeconds)
-        } else if (dragMode == DragMode.SWIPE_DOWN &&
-            dragTotalY > context.dp(120f) &&
-            state?.isFullscreen != true
-        ) {
-            onClose()
-        }
-        dragMode = DragMode.NONE
-        isSeeking = false
-        updatePosition(position)
-        scheduleAutoHide()
+        seekPreview.translationY = -context.dp(28f)
+        applyControlsVisibility()
     }
 
     private var dragMode = DragMode.NONE
@@ -425,9 +462,13 @@ class PlayerHudView @JvmOverloads constructor(
     private var dragTotalY = 0f
     private var dragStartSeconds = 0f
     private var dragFraction = 0f
-    private val touchSlop: Int get() = android.view.ViewConfiguration.get(context).scaledTouchSlop
+    private val touchSlop: Int get() = ViewConfiguration.get(context).scaledTouchSlop
 
     private enum class DragMode { NONE, SEEK, SWIPE_DOWN }
+
+    // ------------------------------------------------------------------
+    // Vòng đời player
+    // ------------------------------------------------------------------
 
     /** Gắn player dùng chung và lắng nghe track phụ đề. */
     fun bindPlayer(player: Player) {
@@ -444,6 +485,7 @@ class PlayerHudView @JvmOverloads constructor(
             }
         }
         if (player.isCommandAvailable(Player.COMMAND_GET_TEXT)) {
+            @Suppress("DEPRECATION")
             playerView.subtitleView?.setCues(player.currentCues.cues.centerCues())
         }
         (playerView.videoSurfaceView as? android.view.TextureView)?.let {
@@ -464,10 +506,14 @@ class PlayerHudView @JvmOverloads constructor(
         player = null
         removeCallbacks(hideRunnable)
         removeCallbacks(flashRunnable)
+        flashText.animate().cancel()
     }
 
-    /** View không có `getString`; helper giữ nguyên các lời gọi resource hoá. */
     private fun getString(id: Int, vararg args: Any): String = context.getString(id, *args)
+
+    // ------------------------------------------------------------------
+    // Render trạng thái
+    // ------------------------------------------------------------------
 
     /** Cập nhật toàn bộ trạng thái cấu trúc của HUD. */
     fun render(
@@ -491,73 +537,28 @@ class PlayerHudView @JvmOverloads constructor(
         channelView.visibility =
             if (channelView.text.isNullOrBlank() || compact) View.GONE else View.VISIBLE
 
-        playPauseButton.setImageResource(
-            if (state.isPlaying) R.drawable.ic_pause else R.drawable.ic_play_arrow
-        )
-        playPauseButton.contentDescription =
-            if (state.isPlaying) getString(R.string.player_pause) else getString(R.string.player_play)
+        updatePlayPauseButtons(state.isPlaying)
+        updateAutoPlayButton(autoPlayMode)
+        updateFullscreenButton(state.isFullscreen)
 
-        autoPlayButton.setImageResource(
-            when (autoPlayMode) {
-                AutoPlayMode.ONE -> R.drawable.ic_repeat_one
-                AutoPlayMode.ALL -> R.drawable.ic_repeat
-                AutoPlayMode.OFF, AutoPlayMode.NEXT -> R.drawable.ic_autorenew
-            }
-        )
-        autoPlayButton.alpha = if (autoPlayMode == AutoPlayMode.OFF) 0.55f else 1f
-        ImageViewCompat.setImageTintList(
-            autoPlayButton,
-            android.content.res.ColorStateList.valueOf(
-                ContextCompat.getColor(
-                    context,
-                    if (autoPlayMode == AutoPlayMode.OFF) {
-                        android.R.color.white
-                    } else {
-                        R.color.pure_primary
-                    }
-                )
-            )
-        )
-        autoPlayButton.contentDescription = when (autoPlayMode) {
-            AutoPlayMode.OFF -> getString(R.string.player_autoplay_off)
-            AutoPlayMode.NEXT -> getString(R.string.player_autoplay_next)
-            AutoPlayMode.ALL -> getString(R.string.player_autoplay_all)
-            AutoPlayMode.ONE -> getString(R.string.player_autoplay_one)
-        }
-
-        // Luôn bật nút "Video trước": coordinator sẽ tua về đầu video hiện tại
+        // Luôn bật nút "Video trước": coordinator tự tua về đầu video hiện tại
         // nếu đang phát quá 3 giây, kể cả khi không có video trước trong hàng đợi.
-        // Livestream không có timeline tua/previous nên ẩn các nút liên quan.
+        // Live không có timeline tua/previous nên ẩn các nút liên quan.
         previousButton.alpha = 1f
         previousButton.isEnabled = true
-        // Trình phát nhúng (không toàn màn hình) không đủ chỗ cho nút chuyển
-        // bài; YouTube cũng ẩn chúng ở trình phát trong trang.
-        previousButton.visibility =
-            if (isLive || compact) View.GONE else View.VISIBLE
+        previousButton.visibility = if (isLive || compact) View.GONE else View.VISIBLE
         nextButton.visibility = if (isLive || compact) View.GONE else View.VISIBLE
+        nextSmallButton.visibility = if (isLive || compact) View.GONE else View.VISIBLE
+        playPauseSmallButton.visibility = if (compact) View.GONE else View.VISIBLE
         mixButton.visibility = if (hasMix && !isLive) View.VISIBLE else View.GONE
-
-        fullscreenButton.setImageResource(
-            if (state.isFullscreen) {
-                R.drawable.ic_fullscreen_exit
-            } else {
-                R.drawable.ic_fullscreen
-            }
-        )
-        fullscreenButton.contentDescription =
-            if (state.isFullscreen) {
-                getString(R.string.player_exit_fullscreen)
-            } else {
-                getString(R.string.player_fullscreen)
-            }
 
         captionsButton.visibility = if (hasCaptions) View.VISIBLE else View.GONE
         ImageViewCompat.setImageTintList(
             captionsButton,
-            android.content.res.ColorStateList.valueOf(
+            ColorStateList.valueOf(
                 ContextCompat.getColor(
                     context,
-                    if (state.captionsEnabled) R.color.pure_primary else android.R.color.white
+                    if (state.captionsEnabled) R.color.pure_primary else R.color.player_on_scrim
                 )
             )
         )
@@ -571,10 +572,12 @@ class PlayerHudView @JvmOverloads constructor(
             }
         unlockButton.visibility = if (isLocked) View.VISIBLE else View.GONE
 
-        bufferingView.visibility =
-            if (state.isBuffering && !playbackFailed) View.VISIBLE else View.GONE
+        // Khi đang tải, spinner thay chỗ nút play lớn để không chồng hai biểu tượng.
+        val showBuffering = state.isBuffering && !playbackFailed && !inPip
+        playPauseButton.visibility = if (showBuffering) View.INVISIBLE else View.VISIBLE
+        bufferingView.visibility = if (showBuffering) View.VISIBLE else View.GONE
 
-        errorView.visibility = if (playbackFailed) View.VISIBLE else View.GONE
+        errorOverlay.visibility = if (playbackFailed) View.VISIBLE else View.GONE
         if (playbackFailed) {
             if (state.isWaitingForNetwork) {
                 errorTitle.setText(R.string.player_waiting_network)
@@ -604,6 +607,7 @@ class PlayerHudView @JvmOverloads constructor(
     fun renderPosition(position: PlaybackPosition) {
         this.position = position
         if (!isSeeking) updatePosition(position)
+        else updateBufferedProgress(position)
     }
 
     fun setSettingsOpen(open: Boolean) {
@@ -618,36 +622,52 @@ class PlayerHudView @JvmOverloads constructor(
     }
 
     fun setPipMode(inPip: Boolean) {
+        this.inPip = inPip
         if (inPip) {
             controlsVisible = false
+            isLocked = false
             applyControlsVisibility()
         } else {
             showControls()
         }
+        bufferingView.visibility =
+            if (state?.isBuffering == true && !playbackFailed && !inPip) {
+                View.VISIBLE
+            } else {
+                View.GONE
+            }
+        playPauseButton.visibility =
+            if (state?.isBuffering == true && !playbackFailed && !inPip) {
+                View.INVISIBLE
+            } else {
+                View.VISIBLE
+            }
     }
+
+    // ------------------------------------------------------------------
+    // Chế độ gọn / inset
+    // ------------------------------------------------------------------
 
     /**
      * Bật/tắt chế độ gọn cho trình phát nằm trong trang xem.
      *
-     * Khung video ở chế độ thường chỉ cao `width * 9 / 16` — trên máy 360dp
-     * rộng thì chưa tới 203dp, trong khi thanh trên 56dp + cụm giữa 72dp +
-     * thanh dưới ~96dp = 224dp. Vì vậy các cụm đè lên nhau. Ở chế độ gọn:
-     * thanh trên thấp hơn, nút play nhỏ hơn, bỏ nút chuyển bài (YouTube cũng
-     * không hiện chúng trên trình phát nhúng) và cụm giữa được đẩy lên nằm
-     * giữa khoảng trống giữa hai thanh.
+     * Khung video nhúng chỉ cao `width * 9 / 16` — trên máy 360dp rộng thì chưa
+     * tới 203dp. Ở chế độ gọn: thanh trên thấp hơn, nút play nhỏ hơn, bỏ nút
+     * chuyển bài, thu nhỏ thanh tua và hàng nút, đồng thời đẩy cụm giữa vào
+     * đúng khoảng trống giữa thanh trên và thanh dưới.
      */
     fun setCompactMode(compact: Boolean) {
         if (this.compact == compact) return
         this.compact = compact
         applyCompactMetrics()
+        channelView.visibility =
+            if (compact || channelView.text.isNullOrBlank()) View.GONE else View.VISIBLE
         previousButton.visibility = if (isLive || compact) View.GONE else View.VISIBLE
         nextButton.visibility = if (isLive || compact) View.GONE else View.VISIBLE
-        channelView.visibility = if (compact || channelView.text.isNullOrBlank()) {
-            View.GONE
-        } else {
-            View.VISIBLE
-        }
+        nextSmallButton.visibility = if (isLive || compact) View.GONE else View.VISIBLE
+        playPauseSmallButton.visibility = if (compact) View.GONE else View.VISIBLE
         mixButton.visibility = if (hasMix && !isLive) View.VISIBLE else View.GONE
+        remainingTimeView.visibility = if (compact || isLive) View.GONE else View.VISIBLE
         applyControlsVisibility()
         updateSubtitleLayout(subtitleWidth, subtitleHeight)
     }
@@ -656,61 +676,72 @@ class PlayerHudView @JvmOverloads constructor(
         val density = resources.displayMetrics.density.coerceAtLeast(1f)
         fun dp(value: Float) = (value * density).toInt()
 
-        // Thanh trên thấp hơn để nhường chỗ cho hình video.
-        (topBar.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
-            lp.height = dp(if (compact) 40f else 56f)
-            topBar.layoutParams = lp
-        }
-        // Gradient phủ kín nếu giữ kích thước mặc định: 168dp còn cao hơn cả
-        // khung video nhúng (~200dp). Thu nhỏ để video không bị tối đen.
-        (topGradient.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
-            lp.height = dp(if (compact) 64f else 112f)
-            topGradient.layoutParams = lp
-        }
-        (bottomGradient.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
-            lp.height = dp(if (compact) 104f else 168f)
-            bottomGradient.layoutParams = lp
-        }
-        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (compact) 14f else 15f)
+        setHeight(topBar, dp(if (compact) 40f else 56f))
+        setHeight(topScrim, dp(if (compact) 76f else 136f))
+        setHeight(bottomScrim, dp(if (compact) 132f else 204f))
+        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (compact) 13f else 15f)
 
-        val iconSize = dp(if (compact) 36f else 40f)
-        val iconPadding = dp(if (compact) 7f else 8f)
+        val topIconSize = dp(if (compact) 36f else 44f)
+        val topIconPadding = dp(if (compact) 8f else 10f)
         listOf(closeButton, autoPlayButton, pipButton).forEach { button ->
-            (button.layoutParams as? android.widget.LinearLayout.LayoutParams)?.let { lp ->
-                lp.width = iconSize
-                lp.height = iconSize
-                button.layoutParams = lp
-            }
-            button.setPadding(iconPadding, iconPadding, iconPadding, iconPadding)
+            setSize(button, topIconSize)
+            button.setPadding(topIconPadding, topIconPadding, topIconPadding, topIconPadding)
         }
 
         val playSize = dp(if (compact) 48f else 72f)
-        val playPadding = dp(if (compact) 12f else 16f)
-        (playPauseButton.layoutParams as? android.widget.LinearLayout.LayoutParams)?.let { lp ->
-            lp.width = playSize
-            lp.height = playSize
-            playPauseButton.layoutParams = lp
-        }
+        val playPadding = dp(if (compact) 12f else 18f)
+        setSize(playPauseButton, playSize)
         playPauseButton.setPadding(playPadding, playPadding, playPadding, playPadding)
 
-        (seekBar.layoutParams as? android.widget.LinearLayout.LayoutParams)?.let { lp ->
-            lp.height = dp(if (compact) 22f else 24f)
-            seekBar.layoutParams = lp
-        }
-        (buttonRow.layoutParams as? android.widget.LinearLayout.LayoutParams)?.let { lp ->
-            lp.height = dp(if (compact) 40f else 48f)
-            buttonRow.layoutParams = lp
-        }
-        // Nhãn thời gian còn lại chỉ đủ chỗ ở chế độ thường.
-        remainingTimeView.visibility = if (compact || isLive) View.GONE else View.VISIBLE
+        setHeight(seekBar, dp(if (compact) 24f else 30f))
+        setHeight(seekContainer, dp(if (compact) 28f else 34f))
+        setHeight(buttonRow, dp(if (compact) 40f else 48f))
+        seekPreview.translationY = -dp(if (compact) 24f else 28f)
 
+        val actionSize = dp(if (compact) 36f else 42f)
+        val actionPadding = dp(if (compact) 8f else 9f)
+        listOf(
+            playPauseSmallButton,
+            nextSmallButton,
+            mixButton,
+            captionsButton,
+            settingsButton,
+            fullscreenButton
+        ).forEach { button ->
+            setSize(button, actionSize)
+            button.setPadding(actionPadding, actionPadding, actionPadding, actionPadding)
+        }
+
+        // Thanh dưới ở chế độ gọn cao ~90dp (thời gian + thanh tua + hàng nút),
+        // nên nút nổi phải nằm trên mốc đó để không đè lên hàng nút.
+        setBottomMargin(sponsorSkipButton, dp(if (compact) 92f else 104f))
+        setBottomMargin(lockButton, dp(if (compact) 92f else 104f))
+        setBottomMargin(unlockButton, dp(if (compact) 16f else 20f))
         positionCenterControls()
     }
 
+    private fun setHeight(view: View, height: Int) {
+        val lp = view.layoutParams ?: return
+        lp.height = height
+        view.layoutParams = lp
+    }
+
+    private fun setSize(view: View, size: Int) {
+        val lp = view.layoutParams ?: return
+        lp.width = size
+        lp.height = size
+        view.layoutParams = lp
+    }
+
+    private fun setBottomMargin(view: View, margin: Int) {
+        val lp = view.layoutParams as? FrameLayout.LayoutParams ?: return
+        lp.bottomMargin = margin
+        view.layoutParams = lp
+    }
+
     /**
-     * Cụm giữa (play/pause) mặc định canh giữa toàn khung; ở chế độ gọn nó
-     * dễ chạm thanh dưới. Dịch lên đúng giữa khoảng trống giữa thanh trên và
-     * thanh dưới để không đè lên nhau trên khung video thấp.
+     * Cụm giữa mặc định canh giữa toàn khung; ở chế độ gọn nó dễ chạm thanh
+     * dưới. Dịch lên đúng giữa khoảng trống giữa thanh trên và thanh dưới.
      */
     private fun positionCenterControls() {
         centerControls.post {
@@ -729,7 +760,7 @@ class PlayerHudView @JvmOverloads constructor(
      */
     fun applyWindowInsets(left: Int, top: Int, right: Int, bottom: Int) {
         // Dùng padding ngang nhưng dịch dọc thay vì padding dọc: topBar có chiều
-        // cao cố định 56dp nên padding dọc sẽ ép/clip các nút bên trong.
+        // cao cố định nên padding dọc sẽ ép/clip các nút bên trong.
         topBar.setPadding(
             topBarBasePadding[0] + left,
             topBarBasePadding[1],
@@ -752,16 +783,26 @@ class PlayerHudView @JvmOverloads constructor(
         unlockButton.translationY = -bottom.toFloat()
     }
 
+    // ------------------------------------------------------------------
+    // Thanh tua / thời gian
+    // ------------------------------------------------------------------
+
     private fun updatePosition(position: PlaybackPosition) {
-        if (!isLive) {
-            val fraction = position.progressFraction
-            seekBar.progress = (fraction * seekBar.max).roundToInt()
-            seekBar.setSponsorSegments(
-                state?.sponsorSegments.orEmpty(),
-                position.durationSeconds
-            )
-            updateSeekTimeLabels(position.currentSeconds)
-        }
+        if (isLive) return
+        val fraction = position.progressFraction
+        seekBar.progress = (fraction * seekBar.max).roundToInt()
+        seekBar.setSponsorSegments(
+            state?.sponsorSegments.orEmpty(),
+            position.durationSeconds
+        )
+        updateBufferedProgress(position)
+        updateSeekTimeLabels(position.currentSeconds)
+    }
+
+    private fun updateBufferedProgress(position: PlaybackPosition) {
+        if (isLive) return
+        seekBar.secondaryProgress =
+            (position.bufferedFraction.coerceIn(0f, 1f) * seekBar.max).roundToInt()
     }
 
     private fun updateSeekTimeLabels(currentSeconds: Float) {
@@ -773,18 +814,104 @@ class PlayerHudView @JvmOverloads constructor(
 
     private fun updateSeekBarMode() {
         if (isLive) {
-            currentTimeView.setText(R.string.player_live)
-            currentTimeView.setTextColor(ContextCompat.getColor(context, R.color.pure_primary))
+            currentTimeView.visibility = View.GONE
             totalTimeView.visibility = View.GONE
             remainingTimeView.visibility = View.GONE
+            liveBadge.visibility = View.VISIBLE
+            seekContainer.visibility = View.GONE
             seekBar.visibility = View.GONE
         } else {
-            currentTimeView.setTextColor(android.graphics.Color.WHITE)
+            currentTimeView.visibility = View.VISIBLE
+            currentTimeView.setTextColor(Color.WHITE)
             totalTimeView.visibility = View.VISIBLE
             remainingTimeView.visibility = if (compact) View.GONE else View.VISIBLE
+            liveBadge.visibility = View.GONE
+            seekContainer.visibility = View.VISIBLE
             seekBar.visibility = View.VISIBLE
-            updatePosition(position)
+            // Khi người dùng đang kéo thì không ghi đè vị trí đang xem trước.
+            if (!isSeeking) updatePosition(position) else updateBufferedProgress(position)
         }
+    }
+
+    private fun showSeekPreview(fraction: Float, seconds: Float) {
+        if (isLive) return
+        seekPreview.text = PlaybackPosition.formatTime(seconds.toLong())
+        seekPreview.visibility = View.VISIBLE
+        if (seekPreview.width > 0 && seekContainer.width > 0) {
+            positionSeekPreview(fraction)
+        } else {
+            seekPreview.post { positionSeekPreview(fraction) }
+        }
+    }
+
+    private fun hideSeekPreview() {
+        seekPreview.visibility = View.GONE
+    }
+
+    private fun positionSeekPreview(fraction: Float) {
+        val trackLeft = seekBar.left + seekBar.paddingLeft
+        val trackWidth =
+            (seekBar.width - seekBar.paddingLeft - seekBar.paddingRight).coerceAtLeast(1)
+        val centerX = trackLeft + trackWidth * fraction.coerceIn(0f, 1f)
+        val maxX = (seekContainer.width - seekPreview.width).coerceAtLeast(0)
+        seekPreview.translationX = (centerX - seekPreview.width / 2f).coerceIn(0f, maxX.toFloat())
+    }
+
+    // ------------------------------------------------------------------
+    // Nút và điều khiển
+    // ------------------------------------------------------------------
+
+    private fun updatePlayPauseButtons(isPlaying: Boolean) {
+        playPauseButton.setImageResource(
+            if (isPlaying) R.drawable.ic_pause else R.drawable.ic_play_arrow
+        )
+        playPauseSmallButton.setImageResource(
+            if (isPlaying) R.drawable.ic_pause else R.drawable.ic_play_arrow
+        )
+        val label = getString(if (isPlaying) R.string.player_pause else R.string.player_play)
+        playPauseButton.contentDescription = label
+        playPauseSmallButton.contentDescription = label
+    }
+
+    private fun updateAutoPlayButton(mode: AutoPlayMode) {
+        autoPlayButton.setImageResource(
+            when (mode) {
+                AutoPlayMode.ONE -> R.drawable.ic_repeat_one
+                AutoPlayMode.ALL -> R.drawable.ic_repeat
+                AutoPlayMode.OFF, AutoPlayMode.NEXT -> R.drawable.ic_autorenew
+            }
+        )
+        autoPlayButton.alpha = if (mode == AutoPlayMode.OFF) 0.55f else 1f
+        ImageViewCompat.setImageTintList(
+            autoPlayButton,
+            ColorStateList.valueOf(
+                ContextCompat.getColor(
+                    context,
+                    if (mode == AutoPlayMode.OFF) {
+                        R.color.player_on_scrim
+                    } else {
+                        R.color.pure_primary
+                    }
+                )
+            )
+        )
+        autoPlayButton.contentDescription = getString(
+            when (mode) {
+                AutoPlayMode.OFF -> R.string.player_autoplay_off
+                AutoPlayMode.NEXT -> R.string.player_autoplay_next
+                AutoPlayMode.ALL -> R.string.player_autoplay_all
+                AutoPlayMode.ONE -> R.string.player_autoplay_one
+            }
+        )
+    }
+
+    private fun updateFullscreenButton(fullscreen: Boolean) {
+        fullscreenButton.setImageResource(
+            if (fullscreen) R.drawable.ic_fullscreen_exit else R.drawable.ic_fullscreen
+        )
+        fullscreenButton.contentDescription = getString(
+            if (fullscreen) R.string.player_exit_fullscreen else R.string.player_fullscreen
+        )
     }
 
     private fun updateSponsorButton(state: PurePlayerState) {
@@ -814,15 +941,17 @@ class PlayerHudView @JvmOverloads constructor(
     private fun applyControlsVisibility() {
         val visible = controlsVisible && !isLocked && !playbackFailed
         val visibility = if (visible) View.VISIBLE else View.GONE
-        topGradient.visibility = visibility
-        bottomGradient.visibility = visibility
+        topScrim.visibility = visibility
+        bottomScrim.visibility = visibility
         topBar.visibility = visibility
         centerControls.visibility = visibility
         bottomControls.visibility = visibility
         lockButton.visibility =
             if (state?.isFullscreen == true && visible) View.VISIBLE else View.GONE
         unlockButton.visibility = if (isLocked) View.VISIBLE else View.GONE
-        updateSponsorButton(state ?: return)
+        // Không return sớm: bố cục phụ đề bên dưới vẫn phải cập nhật kể cả khi
+        // HUD chưa có trạng thái (lần render đầu tiên).
+        state?.let { updateSponsorButton(it) }
         if (isLocked) sponsorSkipButton.visibility = View.GONE
         // Phụ đề phải nhường chỗ cho thanh điều khiển khi chúng đang hiện.
         if (subtitleWidth > 0 && subtitleHeight > 0) {
@@ -842,22 +971,32 @@ class PlayerHudView @JvmOverloads constructor(
         if (state?.isPlaying == true && controlsVisible && !isLocked &&
             !settingsOpen && !isSeeking
         ) {
-            postDelayed(hideRunnable, 3500)
+            postDelayed(hideRunnable, CONTROLS_TIMEOUT_MS)
         }
     }
 
-    private fun showFlash(text: String) {
-        flashText.text = text
-        flashView.visibility = View.VISIBLE
+    private fun showFlash(text: String, horizontalOffsetFraction: Float) {
+        flashText.animate().cancel()
         removeCallbacks(flashRunnable)
-        postDelayed(flashRunnable, 700)
+        flashText.text = text
+        flashText.translationX = width * horizontalOffsetFraction
+        flashText.translationY = 0f
+        flashText.alpha = 0f
+        flashText.scaleX = 0.82f
+        flashText.scaleY = 0.82f
+        flashOverlay.visibility = View.VISIBLE
+        flashText.animate()
+            .alpha(1f)
+            .scaleX(1f)
+            .scaleY(1f)
+            .setDuration(120)
+            .start()
+        postDelayed(flashRunnable, FLASH_TIMEOUT_MS)
     }
 
-    private fun onToggleCaptionsRequested() {
-        onToggleCaptions.invoke()
-    }
-
-    var onToggleCaptions: () -> Unit = {}
+    // ------------------------------------------------------------------
+    // Track phụ đề / khung hình
+    // ------------------------------------------------------------------
 
     private fun updateTracks(tracks: Tracks) {
         captionTracks = tracks.toCaptionTracks(getString(R.string.player_captions))
@@ -866,12 +1005,6 @@ class PlayerHudView @JvmOverloads constructor(
         captionsButton.visibility = if (captionTracks.isNotEmpty()) View.VISIBLE else View.GONE
         onTracksChanged?.invoke()
     }
-
-    /** Cho Activity/PlayerNativeView biết khi danh sách phụ đề thay đổi. */
-    var onTracksChanged: (() -> Unit)? = null
-
-    /** Tỉ lệ khung hình vừa được cập nhật (dùng để làm mới tham số PiP). */
-    var onVideoAspectRatioChanged: (() -> Unit)? = null
 
     private val playerListener = object : Player.Listener {
         override fun onTracksChanged(tracks: Tracks) {
@@ -888,6 +1021,7 @@ class PlayerHudView @JvmOverloads constructor(
         }
 
         override fun onCues(cueGroup: CueGroup) {
+            @Suppress("DEPRECATION")
             val subtitleView = playerView.subtitleView ?: return
             subtitleView.post {
                 subtitleView.setCues(cueGroup.cues.centerCues())
@@ -901,10 +1035,6 @@ class PlayerHudView @JvmOverloads constructor(
         positionCenterControls()
     }
 
-    private var subtitleWidth = 0
-    private var subtitleHeight = 0
-    private var appliedSubtitleFraction = -1f
-
     private fun updateSubtitleLayout(width: Int, height: Int) {
         if (width <= 0 || height <= 0) return
         subtitleWidth = width
@@ -912,16 +1042,16 @@ class PlayerHudView @JvmOverloads constructor(
         val density = resources.displayMetrics.density
         val heightDp = height / density
         val textSize = (heightDp * 0.08f).coerceIn(16f, 22f)
-        // Khi thanh điều khiển đang hiện, chừa đủ chỗ cho thanh tua + hàng nút
-        // (~96dp; chế độ gọn ~78dp); lúc ẩn chỉ cần một khoảng đệm nhỏ để phụ
-        // đề không sát mép.
+        // Khi thanh điều khiển đang hiện, chừa đủ chỗ cho thanh tua + hàng nút;
+        // lúc ẩn chỉ cần một khoảng đệm nhỏ để phụ đề không sát mép.
         val controlsOnScreen = controlsVisible && !isLocked && !playbackFailed
         val reservedDp = if (controlsOnScreen) {
-            if (compact) 78f else 96f
+            if (compact) 82f else 104f
         } else {
-            24f
+            22f
         }
         val bottomFraction = (reservedDp / heightDp).coerceIn(0.04f, 0.45f)
+        @Suppress("DEPRECATION")
         playerView.subtitleView?.apply {
             setFixedTextSize(TypedValue.COMPLEX_UNIT_SP, textSize)
             if (bottomFraction != appliedSubtitleFraction) {
@@ -932,18 +1062,40 @@ class PlayerHudView @JvmOverloads constructor(
     }
 
     private fun captionStyle() = CaptionStyleCompat(
-        android.graphics.Color.WHITE,
-        android.graphics.Color.TRANSPARENT,
-        android.graphics.Color.argb(0xB3, 0, 0, 0),
+        Color.WHITE,
+        Color.TRANSPARENT,
+        Color.argb(0xB3, 0, 0, 0),
         CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW,
-        android.graphics.Color.BLACK,
+        Color.BLACK,
         Typeface.create("sans-serif-medium", Typeface.NORMAL)
     )
+
+    private fun finishDrag() {
+        if (dragMode == DragMode.SEEK && !isLive && position.durationSeconds > 0f) {
+            onSeekTo(dragFraction * position.durationSeconds)
+        } else if (dragMode == DragMode.SWIPE_DOWN &&
+            dragTotalY > context.dp(120f) &&
+            state?.isFullscreen != true
+        ) {
+            onClose()
+        }
+        dragMode = DragMode.NONE
+        isSeeking = false
+        hideSeekPreview()
+        updatePosition(position)
+        scheduleAutoHide()
+    }
 
     override fun onDetachedFromWindow() {
         removeCallbacks(hideRunnable)
         removeCallbacks(flashRunnable)
+        flashText.animate().cancel()
         super.onDetachedFromWindow()
+    }
+
+    private companion object {
+        const val CONTROLS_TIMEOUT_MS = 3500L
+        const val FLASH_TIMEOUT_MS = 620L
     }
 }
 
