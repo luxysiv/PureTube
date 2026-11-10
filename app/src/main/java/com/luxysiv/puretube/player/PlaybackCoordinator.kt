@@ -639,8 +639,9 @@ class PlaybackCoordinator(
     }
 
     fun resetPlaybackParameters() {
-        updateSettings { it.copy(playbackSpeed = 1.0f) }
+        updateSettings { it.copy(playbackSpeed = 1.0f, playbackPitch = 1.0f) }
         engine.setSpeed(1.0f)
+        engine.setPitch(1.0f)
     }
 
     fun setQuality(height: Int?) {
@@ -683,13 +684,15 @@ class PlaybackCoordinator(
 
     /**
      * Đặt chế độ tự động phát từ nút trong HUD: tắt hẳn, phát video kế tiếp,
-     * hoặc chỉ lặp lại video hiện tại.
+     * lặp toàn bộ danh sách, hoặc chỉ lặp lại video hiện tại.
      */
     fun setAutoPlayMode(mode: AutoPlayMode) {
         // Đổi chế độ lặp trước để cờ dừng-cuối-bài bên dưới tính đúng.
         when (mode) {
             AutoPlayMode.OFF, AutoPlayMode.NEXT ->
                 queue.setRepeatMode(RepeatMode.OFF)
+            AutoPlayMode.ALL ->
+                queue.setRepeatMode(RepeatMode.ALL)
             AutoPlayMode.ONE ->
                 queue.setRepeatMode(RepeatMode.ONE)
         }

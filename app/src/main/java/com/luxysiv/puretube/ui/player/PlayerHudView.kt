@@ -103,7 +103,6 @@ class PlayerHudView @JvmOverloads constructor(
     private var position = PlaybackPosition()
     private var isLive = false
     private var autoPlayMode = AutoPlayMode.NEXT
-    private var hasPrevious = false
     private var hasMix = false
     private var playbackFailed = false
 
@@ -112,6 +111,10 @@ class PlayerHudView @JvmOverloads constructor(
     private var settingsOpen = false
     private var isSeeking = false
     private var seekFraction = 0f
+
+    /** Padding gốc của các thanh điều khiển, dùng để cộng thêm window insets. */
+    private val topBarBasePadding = IntArray(4)
+    private val bottomControlsBasePadding = IntArray(4)
 
     private var captionTracks: List<PlayerCaptionTrack> = emptyList()
     private var selectedCaptionLanguage: String = ""
@@ -124,7 +127,9 @@ class PlayerHudView @JvmOverloads constructor(
     val hasCaptions: Boolean get() = captionTracks.isNotEmpty()
 
     private val hideRunnable = Runnable {
-        if (controlsVisible && !isLocked && !settingsOpen && state?.isPlaying == true) {
+        if (controlsVisible && !isLocked && !settingsOpen && !isSeeking &&
+            state?.isPlaying == true
+        ) {
             controlsVisible = false
             applyControlsVisibility()
         }
@@ -178,6 +183,15 @@ class PlayerHudView @JvmOverloads constructor(
         flashView = findViewById(R.id.hud_flash)
         flashText = findViewById(R.id.hud_flash_text)
 
+        topBarBasePadding[0] = topBar.paddingLeft
+        topBarBasePadding[1] = topBar.paddingTop
+        topBarBasePadding[2] = topBar.paddingRight
+        topBarBasePadding[3] = topBar.paddingBottom
+        bottomControlsBasePadding[0] = bottomControls.paddingLeft
+        bottomControlsBasePadding[1] = bottomControls.paddingTop
+        bottomControlsBasePadding[2] = bottomControls.paddingRight
+        bottomControlsBasePadding[3] = bottomControls.paddingBottom
+
         playerView.apply {
             useController = false
             resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
@@ -200,10 +214,10 @@ class PlayerHudView @JvmOverloads constructor(
             onTogglePlayPause()
         }
         previousButton.setOnClickListener {
-            if (hasPrevious) {
-                showControls()
-                onPrevious()
-            }
+            // Luôn cho phép: PlaybackCoordinator.previous() tự tua về đầu video
+            // khi đang phát quá 3 giây, chỉ chuyển bài khi thực sự có video trước.
+            showControls()
+            onPrevious()
         }
         nextButton.setOnClickListener {
             showControls()
@@ -322,8 +336,11 @@ class PlayerHudView @JvmOverloads constructor(
                     }
 
                     else -> {
+                        val wasPlaying = state?.isPlaying == true
                         onTogglePlayPause()
-                        showFlash(if (state?.isPlaying == true) "❚❚" else "▶")
+                        // `state` chỉ được cập nhật bất đồng bộ sau toggle, nên suy
+                        // trạng thái kết quả để icon flash luôn khớp với video.
+                        showFlash(if (wasPlaying) "❚❚" else "▶")
                         showControls()
                     }
                 }
@@ -442,7 +459,6 @@ class PlayerHudView @JvmOverloads constructor(
     fun render(
         state: PurePlayerState,
         autoPlayMode: AutoPlayMode,
-        hasPrevious: Boolean,
         hasMix: Boolean,
         isLive: Boolean,
         playbackFailed: Boolean,
@@ -451,7 +467,6 @@ class PlayerHudView @JvmOverloads constructor(
         val previousPlaying = this.state?.isPlaying
         this.state = state
         this.autoPlayMode = autoPlayMode
-        this.hasPrevious = hasPrevious
         this.hasMix = hasMix
         this.isLive = isLive
         this.playbackFailed = playbackFailed
@@ -468,10 +483,10 @@ class PlayerHudView @JvmOverloads constructor(
             if (state.isPlaying) "Tạm dừng" else "Phát"
 
         autoPlayButton.setImageResource(
-            if (autoPlayMode == AutoPlayMode.ONE) {
-                R.drawable.ic_repeat_one
-            } else {
-                R.drawable.ic_autorenew
+            when (autoPlayMode) {
+                AutoPlayMode.ONE -> R.drawable.ic_repeat_one
+                AutoPlayMode.ALL -> R.drawable.ic_repeat
+                AutoPlayMode.OFF, AutoPlayMode.NEXT -> R.drawable.ic_autorenew
             }
         )
         autoPlayButton.alpha = if (autoPlayMode == AutoPlayMode.OFF) 0.55f else 1f
@@ -491,11 +506,14 @@ class PlayerHudView @JvmOverloads constructor(
         autoPlayButton.contentDescription = when (autoPlayMode) {
             AutoPlayMode.OFF -> "Tự động phát: tắt"
             AutoPlayMode.NEXT -> "Tự động phát: bài kế tiếp"
+            AutoPlayMode.ALL -> "Tự động phát: lặp tất cả"
             AutoPlayMode.ONE -> "Tự động phát: lặp một bài"
         }
 
-        previousButton.alpha = if (hasPrevious) 1f else 0.3f
-        previousButton.isEnabled = hasPrevious
+        // Luôn bật nút "Video trước": coordinator sẽ tua về đầu video hiện tại
+        // nếu đang phát quá 3 giây, kể cả khi không có video trước trong hàng đợi.
+        previousButton.alpha = 1f
+        previousButton.isEnabled = true
         mixButton.visibility = if (hasMix) View.VISIBLE else View.GONE
 
         fullscreenButton.setImageResource(
@@ -584,6 +602,35 @@ class PlayerHudView @JvmOverloads constructor(
         }
     }
 
+    /**
+     * Áp inset của hệ thống cho các lớp điều khiển. Video vẫn tràn viền; chỉ
+     * thanh trên/dưới và các nút nổi được đẩy vào vùng an toàn.
+     */
+    fun applyWindowInsets(left: Int, top: Int, right: Int, bottom: Int) {
+        // Dùng padding ngang nhưng dịch dọc thay vì padding dọc: topBar có chiều
+        // cao cố định 56dp nên padding dọc sẽ ép/clip các nút bên trong.
+        topBar.setPadding(
+            topBarBasePadding[0] + left,
+            topBarBasePadding[1],
+            topBarBasePadding[2] + right,
+            topBarBasePadding[3]
+        )
+        topBar.translationY = top.toFloat()
+        bottomControls.setPadding(
+            bottomControlsBasePadding[0] + left,
+            bottomControlsBasePadding[1],
+            bottomControlsBasePadding[2] + right,
+            bottomControlsBasePadding[3]
+        )
+        bottomControls.translationY = -bottom.toFloat()
+        sponsorSkipButton.translationX = -right.toFloat()
+        sponsorSkipButton.translationY = -bottom.toFloat()
+        lockButton.translationX = left.toFloat()
+        lockButton.translationY = -bottom.toFloat()
+        unlockButton.translationX = left.toFloat()
+        unlockButton.translationY = -bottom.toFloat()
+    }
+
     private fun updatePosition(position: PlaybackPosition) {
         if (!isLive) {
             val fraction = position.progressFraction
@@ -664,7 +711,9 @@ class PlayerHudView @JvmOverloads constructor(
 
     private fun scheduleAutoHide() {
         removeCallbacks(hideRunnable)
-        if (state?.isPlaying == true && controlsVisible && !isLocked && !settingsOpen) {
+        if (state?.isPlaying == true && controlsVisible && !isLocked &&
+            !settingsOpen && !isSeeking
+        ) {
             postDelayed(hideRunnable, 3500)
         }
     }

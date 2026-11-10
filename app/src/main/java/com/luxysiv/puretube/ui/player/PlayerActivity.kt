@@ -12,8 +12,10 @@ import android.os.Bundle
 import android.util.Rational
 import android.view.WindowManager
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -79,18 +81,41 @@ class PlayerActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
 
         // Trang xem là một lớp nổi: cửa sổ trong suốt để trang phía sau còn
         // hiển thị, không bị Activity dim đen.
         window.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
         window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
 
+        // Cho video tràn vào vùng tai thỏ ở landscape; inset trái/phải sẽ được
+        // chuyển cho HUD và nội dung cuộn để không che nút.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+        }
+
+        // Video nằm ngay dưới thanh trạng thái nên luôn dùng icon sáng.
+        WindowCompat.getInsetsController(window, window.decorView)
+            .isAppearanceLightStatusBars = false
+
         playerView = PlayerNativeView(this)
         setContentView(playerView)
+        applyWindowInsets()
 
         bindCallbacks()
         registerBackNavigation()
         observeState()
+    }
+
+    private fun applyWindowInsets() {
+        ViewCompat.setOnApplyWindowInsetsListener(playerView) { _, insets ->
+            playerView.applyWindowInsets(insets)
+            insets
+        }
+        ViewCompat.requestApplyInsets(playerView)
     }
 
     private fun bindCallbacks() {

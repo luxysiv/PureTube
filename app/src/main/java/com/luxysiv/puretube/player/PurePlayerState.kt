@@ -89,17 +89,20 @@ enum class RepeatMode {
  *
  * - [OFF]: dừng khi hết video hiện tại;
  * - [NEXT]: tự chuyển sang video kế tiếp;
+ * - [ALL]: tự chuyển tiếp và lặp lại toàn bộ danh sách khi hết;
  * - [ONE]: lặp lại chính video hiện tại.
  */
 enum class AutoPlayMode {
     OFF,
     NEXT,
+    ALL,
     ONE;
 
-    /** Chạm nút tự động phát sẽ xoay vòng qua 3 chế độ. */
+    /** Chạm nút tự động phát sẽ xoay vòng qua 4 chế độ. */
     fun next(): AutoPlayMode = when (this) {
         OFF -> NEXT
-        NEXT -> ONE
+        NEXT -> ALL
+        ALL -> ONE
         ONE -> OFF
     }
 }

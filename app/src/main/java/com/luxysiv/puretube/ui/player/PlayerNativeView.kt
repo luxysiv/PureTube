@@ -19,6 +19,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.widget.SwitchCompat
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.widget.ImageViewCompat
 import androidx.media3.common.Player
 import com.google.android.material.bottomsheet.BottomSheetDialog
@@ -156,6 +157,24 @@ class PlayerNativeView @JvmOverloads constructor(
 
     private var fullscreen = false
     private var inPip = false
+
+    /** Chữ ký nội dung dưới trình phát, tránh dựng lại khi dữ liệu không đổi. */
+    private var detailsSignature: DetailsSignature? = null
+    private var settingsSignature: String? = null
+    private var boundAvatarKey: String? = null
+    private var windowInsets: WindowInsetsCompat? = null
+
+    private data class DetailsSignature(
+        val videoId: String,
+        val description: String,
+        val hideDescription: Boolean,
+        val hideComments: Boolean,
+        val hideRelated: Boolean,
+        val relatedIds: List<String>,
+        val favoriteIds: Set<String>,
+        val watchLaterIds: Set<String>,
+        val relatedProgress: List<Float>
+    )
 
     private var commentsDialog: BottomSheetDialog? = null
     private var commentsSheetContainer: LinearLayout? = null
@@ -374,6 +393,28 @@ class PlayerNativeView @JvmOverloads constructor(
         this.inPip = inPip
         playerHud.setPipMode(inPip)
         updateLayoutMetrics()
+        windowInsets?.let { applyWindowInsets(it) }
+    }
+
+    /**
+     * Áp inset hệ thống (thanh trạng thái/điều hướng + tai thỏ) cho HUD và nội
+     * dung cuộn. Video vẫn tràn viền; chỉ nội dung tương tác được đẩy vào vùng an toàn.
+     */
+    fun applyWindowInsets(insets: WindowInsetsCompat) {
+        windowInsets = insets
+        val bars = insets.getInsets(
+            WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+        )
+        detailsScroll.setPadding(bars.left, 0, bars.right, bars.bottom)
+        // Đáy HUD chỉ trùng đáy màn hình khi fullscreen/PiP hoặc khi vùng video
+        // cao hơn màn hình (landscape không fullscreen). Lúc đó mới cần chừa
+        // thanh điều hướng; ở portrait HUD kết thúc ngay dưới video.
+        val screenHeight = if (height > 0) height else resources.displayMetrics.heightPixels
+        val screenWidth = if (width > 0) width else resources.displayMetrics.widthPixels
+        val hudAtScreenBottom = state.isFullscreen || inPip ||
+            (screenWidth * 9 / 16) >= screenHeight
+        val hudBottom = if (hudAtScreenBottom) bars.bottom else 0
+        playerHud.applyWindowInsets(bars.left, bars.top, bars.right, hudBottom)
     }
 
     fun updateLayoutMetrics() {
@@ -405,23 +446,27 @@ class PlayerNativeView @JvmOverloads constructor(
     }
 
     private fun renderPlayer() {
-        val autoPlayMode = when {
-            queue.repeatMode == RepeatMode.ONE -> AutoPlayMode.ONE
-            state.isAutoNextEnabled -> AutoPlayMode.NEXT
-            else -> AutoPlayMode.OFF
+        val autoPlayMode = when (queue.repeatMode) {
+            RepeatMode.ONE -> AutoPlayMode.ONE
+            RepeatMode.ALL -> AutoPlayMode.ALL
+            RepeatMode.OFF ->
+                if (state.isAutoNextEnabled) AutoPlayMode.NEXT else AutoPlayMode.OFF
         }
         val hasMix = queue.mix?.videos?.isNotEmpty() == true
         playerHud.render(
             state = state,
             autoPlayMode = autoPlayMode,
-            hasPrevious = queue.hasPrevious,
             hasMix = hasMix,
             isLive = plan?.isLive == true,
             playbackFailed = playbackFailed,
             failureDetail = failureDetail
         )
         playerHud.renderPosition(position)
-        if (fullscreen != state.isFullscreen) updateLayoutMetrics()
+        if (fullscreen != state.isFullscreen) {
+            updateLayoutMetrics()
+            // Inset đáy của HUD phụ thuộc trạng thái toàn màn hình.
+            windowInsets?.let { applyWindowInsets(it) }
+        }
     }
 
     // ------------------------------------------------------------------
@@ -431,12 +476,37 @@ class PlayerNativeView @JvmOverloads constructor(
     private fun renderDetails() {
         val video = state.currentVideo ?: run {
             detailsContainer.removeAllViews()
+            detailsSignature = null
             return
         }
 
+        // Phần thông tin (tiêu đề, lượt xem, pill) luôn cập nhật tại chỗ.
         bindInfo(video)
-        buildDetails(video)
+
+        // Chỉ dựng lại cấu trúc khi nội dung thực sự thay đổi. Nhờ vậy các tick
+        // lưu lịch sử mỗi 5 giây không còn xoá/khôi phục toàn bộ trang xem.
+        val signature = computeDetailsSignature(video)
+        if (signature != detailsSignature) {
+            detailsSignature = signature
+            buildDetails(video)
+        }
         refreshSettingsSheet()
+    }
+
+    private fun computeDetailsSignature(video: VideoItem): DetailsSignature {
+        val related = relatedVideos(video)
+        return DetailsSignature(
+            videoId = video.id,
+            description = details?.description?.takeIf { it.isNotBlank() }
+                ?: video.description.takeIf { it.isNotBlank() }.orEmpty(),
+            hideDescription = state.hideDescription,
+            hideComments = state.hideComments,
+            hideRelated = state.hideRelated,
+            relatedIds = related.map { it.id },
+            favoriteIds = favoriteIds,
+            watchLaterIds = watchLaterIds,
+            relatedProgress = related.map { watchProgress[it.id] ?: 0f }
+        )
     }
 
     private fun bindInfo(video: VideoItem) {
@@ -453,7 +523,11 @@ class PlayerNativeView @JvmOverloads constructor(
         infoMeta.text = meta
         infoMeta.visibility = if (meta.isBlank()) View.GONE else View.VISIBLE
 
-        infoAvatar.bind(video.channelTitle, details?.channelAvatarUrl.orEmpty())
+        val avatarKey = "${video.channelTitle}|${details?.channelAvatarUrl.orEmpty()}"
+        if (avatarKey != boundAvatarKey) {
+            boundAvatarKey = avatarKey
+            infoAvatar.bind(video.channelTitle, details?.channelAvatarUrl.orEmpty())
+        }
         infoChannel.text = video.channelTitle
         val subscriberCount = details?.subscriberCount ?: 0
         if (subscriberCount > 0) {
@@ -937,12 +1011,28 @@ class PlayerNativeView @JvmOverloads constructor(
         settingsDialog = sheet
         settingsSheetContainer = container
         rebuildSettingsSheet()
+        settingsSignature = computeSettingsSignature()
         sheet.show()
     }
 
     private fun refreshSettingsSheet() {
-        if (settingsDialog?.isShowing == true) rebuildSettingsSheet()
+        if (settingsDialog?.isShowing != true) return
+        val signature = computeSettingsSignature()
+        if (signature == settingsSignature) return
+        settingsSignature = signature
+        rebuildSettingsSheet()
     }
+
+    private fun computeSettingsSignature(): String = listOf(
+        state.selectedQuality,
+        state.playbackSpeed,
+        state.playbackPitch,
+        state.captionsEnabled,
+        state.isSkipSilenceEnabled,
+        playerHud.currentVideoHeight?.toString().orEmpty(),
+        playerHud.currentCaptionLanguage,
+        playerHud.captionOptions.joinToString { it.languageTag }
+    ).joinToString("|")
 
     private fun rebuildSettingsSheet() {
         val container = settingsSheetContainer ?: return
