@@ -1,1 +1,11 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24"><path android:fillColor="#FF606060" android:pathData="M12,21.35l-1.45,-1.32C5.4,15.36 2,12.28 2,8.5 2,5.42 4.42,3 7.5,3c1.74,0 3.41,0.81 4.5,2.09C13.09,3.81 14.76,3 16.5,3 19.58,3 22,5.42 22,8.5c0,3.78 -3.4,6.86 -8.55,11.54L12,21.35z"/></vector>
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Hugeicons (MIT) — https://hugeicons.com -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M10.4107,19.9677C7.58942,17.858 2,13.0348 2,8.69444C2,5.82563 4.10526,3.5 7,3.5C8.5,3.5 10,4 12,6C14,4 15.5,3.5 17,3.5C19.8947,3.5 22,5.82563 22,8.69444C22,13.0348 16.4106,17.858 13.5893,19.9677C12.6399,20.6776 11.3601,20.6776 10.4107,19.9677Z" />
+</vector>

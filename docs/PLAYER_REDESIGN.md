@@ -8,6 +8,7 @@
 - **Cập nhật 1.7.6:** Bỏ mục PiP khỏi bảng cài đặt trong trình phát (đã có nút PiP riêng trên thanh điều khiển). Mặc định mới cho cài đặt chung: phát nền bật, tự chuyển PiP tắt.
 - **Cập nhật 1.8.0:** Client `VISIONOS` lấy link phát ổn định hơn (GAPIS + visitorData + `cpn`), giữ iOS/Android/Android VR làm dự phòng. Đổi chất lượng chỉ đặt mức trần thay vì dựng lại media source, nên không còn khựng. Phụ đề không phụ thuộc trạng thái bật/tắt: menu luôn liệt kê ngôn ngữ. Mỗi trang tách thành Activity/ViewModel riêng.
 - **Cập nhật 1.8.1:** Sửa chọn chất lượng: mức chọn là **đích** (`min = max`) thay vì chỉ mức trần, nên 1080p/1440p/2160p đổi đúng cả khi đang phát thấp hơn; nguồn thiếu đúng mức (HLS/decoder) tự nới về mức trần. Đổi chất lượng có thể khựng ngắn khi nạp representation mới nhưng không tua lại vị trí.
+- **Cập nhật 1.8.3:** HUD dùng lại bố cục YouTube: nút play và vòng loading luôn đồng tâm (kể cả chế độ nhúng), icon chuyển sang bộ nét tròn Hugeicons (MIT) đồng nhất toàn app.
 - **Tài liệu liên quan:** [`TUBULAR_RESEARCH.md`](./TUBULAR_RESEARCH.md)
 
 ---

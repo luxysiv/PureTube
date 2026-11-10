@@ -751,6 +751,9 @@ class PlayerHudView @JvmOverloads constructor(
                 0f
             }
             centerControls.translationY = shift
+            // Spinner buffer nằm ngoài cụm giữa nên phải dịch cùng một khoảng,
+            // nếu không nó sẽ lệch lên/xuống so với nút play trong chế độ gọn.
+            bufferingView.translationY = shift
         }
     }
 

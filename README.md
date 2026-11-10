@@ -43,6 +43,7 @@ PureTube lấy dữ liệu công khai từ YouTube qua InnerTube (giao thức we
 ## Giao diện kiểu YouTube
 
 - Toàn bộ giao diện dùng XML View native (AppCompat + Material Components) với RecyclerView và ViewBinding; không còn phụ thuộc Jetpack Compose.
+- Bộ icon dùng nét tròn đồng nhất theo phong cách [Hugeicons](https://hugeicons.com) (MIT), gồm icon trình phát, điều hướng và hành động.
 - Toàn bộ giao diện được thiết kế lại theo bố cục ứng dụng YouTube: thanh logo và hành động trên cùng, dải chip danh mục, feed thumbnail tràn viền, thẻ video kèm avatar kênh, mini player phẳng với vạch tiến độ đỏ.
 - Trang chủ tách thành hai tab **Thịnh hành** và **Dành cho bạn** ngay dưới thanh logo; mỗi tab giữ vị trí cuộn riêng.
   - **Thịnh hành** gồm dải chip danh mục và feed thịnh hành. Đây là tab mặc định khi chưa có lịch sử xem.
