@@ -1586,7 +1586,7 @@ class PlayerNativeView @JvmOverloads constructor(
             topMargin = context.dp(top.toFloat())
         }
 
-    private fun getString(id: Int): String = context.getString(id)
+    private fun getString(id: Int, vararg args: Any): String = context.getString(id, *args)
 
     private fun openUrl(url: String) {
         runCatching {

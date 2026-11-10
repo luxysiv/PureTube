@@ -471,6 +471,9 @@ class PlayerHudView @JvmOverloads constructor(
         removeCallbacks(flashRunnable)
     }
 
+    /** View không có `getString`; helper giữ nguyên các lời gọi resource hoá. */
+    private fun getString(id: Int, vararg args: Any): String = context.getString(id, *args)
+
     /** Cập nhật toàn bộ trạng thái cấu trúc của HUD. */
     fun render(
         state: PurePlayerState,
