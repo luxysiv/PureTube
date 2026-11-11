@@ -5,7 +5,6 @@ package com.luxysiv.puretube.ui.scaffold
 import android.content.Context
 import android.util.AttributeSet
 import android.view.LayoutInflater
-import android.view.TextureView
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.ImageButton
@@ -15,18 +14,19 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.media3.common.Player
-import androidx.media3.ui.PlayerView
+import androidx.media3.ui.AspectRatioFrameLayout
 import com.luxysiv.puretube.R
 import com.luxysiv.puretube.player.PurePlayerState
+import com.luxysiv.puretube.ui.player.PlayerSurfaceHost
 import kotlin.math.roundToInt
 
 /**
  * Mini player native thay cho bản Compose.
  *
- * Giữ nguyên quy tắc quan trọng của bản cũ: ExoPlayer chỉ có một video surface,
- * nên chỉ gắn player khi Activity đang foreground và nhả ra ngay khi
- * pause/stop. Nhờ vậy mini player ở Activity phía sau không giành mất surface
- * của trình phát chính khi đổi fullscreen/xoay màn hình.
+ * Không còn tự tạo `PlayerView` riêng: video dùng chung surface với trang xem
+ * qua [PlayerSurfaceHost]. Mini player chỉ *mượn* surface khi Activity của nó
+ * đang foreground rồi trả lại khi pause/stop, nhờ vậy trình phát nhúng,
+ * fullscreen, PiP và mini player không bao giờ tranh nhau một texture.
  */
 class MiniPlayerView @JvmOverloads constructor(
     context: Context,
@@ -34,7 +34,7 @@ class MiniPlayerView @JvmOverloads constructor(
     defStyleAttr: Int = 0
 ) : FrameLayout(context, attrs, defStyleAttr) {
 
-    private val playerView: PlayerView
+    private val videoContainer: FrameLayout
     private val titleView: TextView
     private val channelView: TextView
     private val playPauseButton: ImageButton
@@ -48,9 +48,6 @@ class MiniPlayerView @JvmOverloads constructor(
     private var hasVideo = false
     private var progressFraction = 0f
 
-    /** Player đang thực sự gắn với [playerView]; tránh gắn lại mỗi lần render. */
-    private var attachedPlayer: Player? = null
-
     var onExpand: (() -> Unit)? = null
     var onTogglePlayPause: (() -> Unit)? = null
     var onNext: (() -> Unit)? = null
@@ -58,15 +55,12 @@ class MiniPlayerView @JvmOverloads constructor(
 
     init {
         LayoutInflater.from(context).inflate(R.layout.view_mini_player_bar, this, true)
-        playerView = findViewById(R.id.mini_player_video)
+        videoContainer = findViewById(R.id.mini_player_video_container)
         titleView = findViewById(R.id.mini_player_title)
         channelView = findViewById(R.id.mini_player_channel)
         playPauseButton = findViewById(R.id.mini_player_play_pause)
         bufferingView = findViewById(R.id.mini_player_buffering)
         progressView = findViewById(R.id.mini_player_progress)
-
-        // Khung 84x47dp không đủ chỗ cho phụ đề.
-        playerView.subtitleView?.visibility = View.GONE
 
         findViewById<View>(R.id.mini_player_row).setOnClickListener {
             onExpand?.invoke()
@@ -139,27 +133,30 @@ class MiniPlayerView @JvmOverloads constructor(
         progressView.post { updateProgressWidth() }
     }
 
+    /**
+     * Mượn surface dùng chung. Host tự gỡ khỏi chủ cũ (trang xem/PiP) trước
+     * khi gắn vào đây, nên không cần gọi `setVideoTextureView` thủ công.
+     */
+    @Suppress("DEPRECATION")
     private fun attachPlayer() {
         val player = mediaPlayer ?: return
         if (!isShown) return
-        if (attachedPlayer === player) return
-        val view = playerView
-        if (view.player !== player) view.player = player
-        attachedPlayer = player
-        view.post {
-            // Gắn lại TextureView sau khi layout ổn định, tránh trường hợp
-            // texture cũ đã bị huỷ nhưng ExoPlayer vẫn nhớ nó.
-            val textureView = view.videoSurfaceView as? TextureView ?: return@post
-            if (mediaPlayer === player && attachedPlayer === player) {
-                player.setVideoTextureView(textureView)
-            }
+        PlayerSurfaceHost.bind(player)
+        PlayerSurfaceHost.obtain(context).apply {
+            resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+            subtitleView?.visibility = View.GONE
+            // Mini player không zoom; trả khung hình về 1:1 nếu HUD vừa
+            // pinch-to-zoom trước khi chuyển sang đây.
+            videoSurfaceView?.scaleX = 1f
+            videoSurfaceView?.scaleY = 1f
         }
+        PlayerSurfaceHost.attach(videoContainer)
     }
 
     private fun detachPlayer() {
-        val view = playerView
-        if (view.player != null) view.player = null
-        attachedPlayer = null
+        // Chỉ trả surface nếu mini player đang thực sự giữ nó; nếu trang xem
+        // vừa nhận thì host bỏ qua lệnh này.
+        PlayerSurfaceHost.detach(videoContainer)
     }
 
     private fun ensureObserver() {
@@ -172,7 +169,13 @@ class MiniPlayerView @JvmOverloads constructor(
                     if (hasVideo && isShown) attachPlayer()
                 }
 
-                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> {
+                Lifecycle.Event.ON_PAUSE -> {
+                    // Chỉ đánh dấu pause; chưa trả surface để trang xem vừa mở
+                    // có thể nhận surface mà không có khoảng đen.
+                    resumed = false
+                }
+
+                Lifecycle.Event.ON_STOP -> {
                     resumed = false
                     detachPlayer()
                 }

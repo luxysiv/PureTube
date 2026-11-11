@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    Mini player native. Video dùng TextureView (surface_type=texture_view) để
-    bo góc và không bị đen khi Activity ở phía sau nhả surface.
+    Mini player native. Khung video chỉ là container rỗng; PlayerSurfaceHost
+    di chuyển surface Media3 dùng chung vào/ra khỏi đây nên không có texture
+    thứ hai và không bị đen khi Activity phía sau nhả surface.
 -->
 <com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
@@ -41,16 +42,13 @@
                 android:background="@drawable/bg_video_thumb"
                 android:clipToOutline="true">
 
-                <androidx.media3.ui.PlayerView
-                    android:id="@+id/mini_player_video"
+                <!-- Surface Media3 dùng chung được host di chuyển vào đây. -->
+                <FrameLayout
+                    android:id="@+id/mini_player_video_container"
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
                     android:clickable="false"
-                    android:focusable="false"
-                    app:resize_mode="zoom"
-                    app:shutter_background_color="@android:color/black"
-                    app:surface_type="texture_view"
-                    app:use_controller="false" />
+                    android:focusable="false" />
 
                 <ProgressBar
                     android:id="@+id/mini_player_buffering"

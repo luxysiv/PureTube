@@ -12,6 +12,7 @@ PureTube lấy dữ liệu công khai từ YouTube qua InnerTube (giao thức we
 - Chọn chất lượng (Tự động, 2160p, 1440p, 1080p, 720p, 480p, 360p...), tốc độ phát 0.5x–3x, bật/tắt phụ đề có sẵn của video.
 - Trình phát kiểu YouTube: nút play/pause lớn, tua 10 giây, video kế tiếp, thanh tiến trình đỏ kèm thời gian còn lại, khóa điều khiển khi xem toàn màn hình, tự ẩn HUD và chạm để hiện lại.
 - Tua 10 giây bằng double-tap trái/phải (kiểu YouTube), double-tap giữa để phát/tạm dừng; kéo ngang trên video hoặc kéo thanh tua để tìm vị trí; xem trực tiếp (live) có nhãn riêng.
+- Cử chỉ nâng cao khi xem toàn màn hình: vuốt dọc nửa trái để chỉnh độ sáng, nửa phải để chỉnh âm lượng, chạm giữ để khoá/mở khoá điều khiển và pinch-to-zoom khung hình.
 - Bảng cài đặt trong trình phát gồm chất lượng, tốc độ phát, phụ đề và hẹn giờ tắt; PiP có nút riêng trên trình phát.
 - Trang xem kiểu YouTube: mô tả đầy đủ lấy thật từ video, lượt xem/thích, avatar và số người đăng ký của kênh.
 - "Video tiếp theo" dùng thumbnail rộng, thông tin kênh bên dưới và công tắc tự động phát thật; trên tablet chuyển thành danh sách gọn ở cột phải.
@@ -148,6 +149,8 @@ PlayerActivity ───────── PlayerViewModel
 
 - Mỗi trang là một `Activity` + `ViewModel` riêng; chuyển trang dùng `PageNavigator` (reorder-to-front) nên trạng thái cuộn của từng trang được giữ lại.
 - `PlaybackEngine` sở hữu một `ExoPlayer` duy nhất cho toàn bộ tiến trình. UI không tạo/giải phóng player, nên việc chuyển trang, thu nhỏ hay xoay màn hình không làm mất audio.
+- `PlayerSurfaceHost` sở hữu một `PlayerView` duy nhất và **di chuyển** nó giữa HUD của trang xem, fullscreen, PiP và mini player. Trước đây mỗi nơi tự inflate một `PlayerView` riêng và tranh nhau `TextureView`, gây nháy đen khi chuyển màn hình.
+- Cử chỉ lấy cảm hứng từ [Just Player](https://github.com/moneytoo/Player): double-tap tua 10 giây, kéo ngang để tìm vị trí, vuốt dọc trái/phải để chỉnh độ sáng/âm lượng khi fullscreen, pinch-to-zoom và chạm giữ để khoá điều khiển.
 - Tiến độ phát nằm trong `PlaybackPosition` tách khỏi `PurePlayerState`, nên ticker 500 ms chỉ cập nhật phần HUD/mini player.
 - Không còn phụ thuộc Firebase, Retrofit, Moshi hay plugin secrets.
 

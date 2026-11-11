@@ -2,17 +2,22 @@
 
 package com.luxysiv.puretube.ui.player
 
+import android.app.Activity
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
+import android.media.AudioManager
+import android.provider.Settings
 import android.util.AttributeSet
 import android.util.TypedValue
 import android.view.GestureDetector
 import android.view.LayoutInflater
 import android.view.MotionEvent
+import android.view.ScaleGestureDetector
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.ImageView
@@ -38,7 +43,11 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
- * Trình phát native: PlayerView (TextureView) + lớp HUD điều khiển.
+ * Trình phát native: surface Media3 dùng chung + lớp HUD điều khiển.
+ *
+ * Surface (PlayerView/TextureView) do [PlayerSurfaceHost] sở hữu và di chuyển
+ * vào HUD này khi trang xem hiển thị; mini player/PiP dùng lại đúng surface đó.
+ * HUD chỉ vẽ lớp điều khiển phía trên nên chuyển màn hình không tạo texture mới.
  *
  * HUD gồm ba vùng: thanh trên (thu nhỏ, tiêu đề, tự động phát, PiP), cụm giữa
  * (trước/play-pause/sau) và thanh dưới (thời gian, thanh tua có marker
@@ -56,7 +65,11 @@ class PlayerHudView @JvmOverloads constructor(
     defStyleAttr: Int = 0
 ) : FrameLayout(context, attrs, defStyleAttr) {
 
+    /** Surface dùng chung cho player/fullscreen/mini player/PiP. */
     private val playerView: PlayerView
+
+    /** Container tạm của HUD; surface được host di chuyển vào/ra khỏi đây. */
+    private val surfaceContainer: FrameLayout
 
     private val topScrim: View
     private val bottomScrim: View
@@ -180,14 +193,39 @@ class PlayerHudView @JvmOverloads constructor(
     }
 
     private val gestureDetector: GestureDetector
+    private val scaleDetector: ScaleGestureDetector
+    private val audioManager: AudioManager? =
+        context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+    private var zoomBase = 1f
+
+    /**
+     * Mức âm lượng dạng thực trong lúc vuốt. Cần tích luỹ vì mỗi sự kiện chỉ
+     * dịch vài phần trăm, nếu làm tròn ngay sẽ gần như không đổi được âm lượng.
+     */
+    private var volumeLevel: Float? = null
+
+    /** Nửa màn hình đã chọn khi bắt đầu vuốt dọc: phải = âm lượng, trái = sáng. */
+    private var levelAdjustsVolume = false
 
     init {
-        // HUD được inflate trước; PlayerView được chèn xuống dưới cùng để lớp
-        // điều khiển luôn nằm trên hình video.
+        // HUD được inflate trước; surface dùng chung được host chèn xuống dưới
+        // cùng để lớp điều khiển luôn nằm trên hình video.
         LayoutInflater.from(context).inflate(R.layout.view_player_hud, this, true)
-        playerView = LayoutInflater.from(context)
-            .inflate(R.layout.view_player, this, false) as PlayerView
-        addView(playerView, 0)
+        playerView = PlayerSurfaceHost.obtain(context)
+        surfaceContainer = FrameLayout(context).apply {
+            isClickable = false
+            isFocusable = false
+            // Giữ nền đen khi surface tạm thời được mini player mượn.
+            setBackgroundColor(Color.BLACK)
+        }
+        addView(
+            surfaceContainer,
+            0,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        )
 
         topScrim = findViewById(R.id.hud_top_gradient)
         bottomScrim = findViewById(R.id.hud_bottom_gradient)
@@ -245,7 +283,6 @@ class PlayerHudView @JvmOverloads constructor(
 
         playerView.apply {
             useController = false
-            resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
             setBackgroundColor(Color.BLACK)
             @Suppress("DEPRECATION")
             subtitleView?.apply {
@@ -256,6 +293,8 @@ class PlayerHudView @JvmOverloads constructor(
                 setPadding(side, 0, side, 0)
             }
         }
+        // Pinch-to-zoom phóng texture vượt khung 16:9; tắt clip để không bị cắt.
+        (playerView.videoSurfaceView?.parent as? ViewGroup)?.clipChildren = false
 
         closeButton.setOnClickListener {
             showControls()
@@ -353,6 +392,40 @@ class PlayerHudView @JvmOverloads constructor(
             }
         })
 
+        // Pinch-to-zoom giống Just Player: phóng to khung hình đang phát mà
+        // không đổi kích thước PlayerView, nhờ vậy HUD vẫn đứng yên.
+        scaleDetector = ScaleGestureDetector(
+            context,
+            object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                override fun onScaleBegin(detector: ScaleGestureDetector): Boolean {
+                    if (isLocked || playbackFailed) return false
+                    // Huỷ thao tác tua đang dở để pinch không kích hoạt seek.
+                    dragMode = DragMode.NONE
+                    isSeeking = false
+                    hideSeekPreview()
+                    zoomBase = playerView.videoSurfaceView?.scaleX ?: 1f
+                    return true
+                }
+
+                override fun onScale(detector: ScaleGestureDetector): Boolean {
+                    // scaleFactor là tỉ lệ so với sự kiện trước, nên phải nhân
+                    // dồn vào zoomBase thay vì luôn nhân với mức ban đầu.
+                    zoomBase = (zoomBase * detector.scaleFactor)
+                        .coerceIn(1f, MAX_ZOOM)
+                    applyZoom(zoomBase)
+                    showLevelIndicator(
+                        R.drawable.ic_fullscreen,
+                        "${(zoomBase * 100f).roundToInt()}%"
+                    )
+                    return true
+                }
+
+                override fun onScaleEnd(detector: ScaleGestureDetector) {
+                    if (zoomBase <= 1.02f) resetZoom()
+                }
+            }
+        )
+
         gestureDetector = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
             override fun onDown(e: MotionEvent): Boolean {
                 dragMode = DragMode.NONE
@@ -360,6 +433,7 @@ class PlayerHudView @JvmOverloads constructor(
                 dragTotalY = 0f
                 dragStartSeconds = position.currentSeconds
                 dragFraction = position.progressFraction
+                volumeLevel = null
                 return true
             }
 
@@ -422,17 +496,28 @@ class PlayerHudView @JvmOverloads constructor(
                 distanceY: Float
             ): Boolean {
                 if (isLocked || playbackFailed) return false
+                // Đang pinch-to-zoom thì không tua/chỉnh âm lượng bằng ngón thứ nhất.
+                if (scaleDetector.isInProgress) return false
                 dragTotalX += distanceX
                 dragTotalY += distanceY
                 if (dragMode == DragMode.NONE) {
-                    // Live không có timeline để tua nên chỉ nhận cử chỉ vuốt
-                    // xuống (thu nhỏ).
+                    // Live không có timeline để tua nên chỉ nhận cử chỉ dọc.
                     if (!isLive && abs(dragTotalX) > touchSlop &&
                         abs(dragTotalX) > abs(dragTotalY)
                     ) {
                         dragMode = DragMode.SEEK
                     } else if (abs(dragTotalY) > touchSlop) {
-                        dragMode = DragMode.SWIPE_DOWN
+                        // Fullscreen: vuốt dọc trái = độ sáng, phải = âm lượng
+                        // (tham khảo Just Player). Trình phát nhúng giữ thao tác
+                        // vuốt xuống để thu nhỏ.
+                        dragMode = if (state?.isFullscreen == true) {
+                            // Chốt nửa màn hình ngay khi bắt đầu để vuốt không
+                            // nhảy qua lại giữa độ sáng và âm lượng.
+                            levelAdjustsVolume = e2.x >= width / 2f
+                            DragMode.LEVEL
+                        } else {
+                            DragMode.SWIPE_DOWN
+                        }
                     }
                 }
                 when (dragMode) {
@@ -452,17 +537,57 @@ class PlayerHudView @JvmOverloads constructor(
                         }
                     }
 
+                    DragMode.LEVEL -> {
+                        val delta = distanceY / height.coerceAtLeast(1)
+                        if (delta != 0f) {
+                            if (levelAdjustsVolume) {
+                                adjustVolume(delta)
+                            } else {
+                                adjustBrightness(delta)
+                            }
+                        }
+                    }
+
                     DragMode.SWIPE_DOWN -> {
-                        if (dragTotalY < 0f) dragTotalY = 0f
+                        // distanceY dương khi ngón tay đi lên, nên chỉ giữ lại
+                        // phần đi xuống (giá trị âm) để đóng trình phát nhúng.
+                        if (dragTotalY > 0f) dragTotalY = 0f
                     }
 
                     DragMode.NONE -> Unit
                 }
                 return dragMode != DragMode.NONE
             }
+
+            override fun onLongPress(e: MotionEvent) {
+                // Chạm giữ để khoá/mở khoá điều khiển khi đang xem toàn màn
+                // hình — cùng thao tác với Just Player, không cần mở HUD.
+                if (playbackFailed || state?.isFullscreen != true) return
+                isLocked = !isLocked
+                if (isLocked) {
+                    controlsVisible = false
+                    applyControlsVisibility()
+                } else {
+                    showControls()
+                }
+                showLevelIndicator(
+                    if (isLocked) R.drawable.ic_lock else R.drawable.ic_lock_open,
+                    getString(
+                        if (isLocked) {
+                            R.string.player_lock_controls
+                        } else {
+                            R.string.player_unlock_controls
+                        }
+                    )
+                )
+            }
         })
 
-        playerView.setOnTouchListener { _, event ->
+        // Gắn gesture vào HUD, KHÔNG gắn vào PlayerView dùng chung: surface có
+        // thể đang được mini player mượn, listener ở đây sẽ nuốt chạm của mini
+        // player nếu gắn trực tiếp lên view.
+        setOnTouchListener { _, event ->
+            scaleDetector.onTouchEvent(event)
             gestureDetector.onTouchEvent(event)
             when (event.actionMasked) {
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> finishDrag()
@@ -481,7 +606,7 @@ class PlayerHudView @JvmOverloads constructor(
     private var dragFraction = 0f
     private val touchSlop: Int get() = ViewConfiguration.get(context).scaledTouchSlop
 
-    private enum class DragMode { NONE, SEEK, SWIPE_DOWN }
+    private enum class DragMode { NONE, SEEK, LEVEL, SWIPE_DOWN }
 
     // ------------------------------------------------------------------
     // Vòng đời player
@@ -489,41 +614,70 @@ class PlayerHudView @JvmOverloads constructor(
 
     /** Gắn player dùng chung và lắng nghe track phụ đề. */
     fun bindPlayer(player: Player) {
-        if (this.player === player) return
-        this.player?.removeListener(playerListener)
-        this.player = player
-        playerView.player = player
-        player.addListener(playerListener)
-        updateTracks(player.currentTracks)
-        player.videoSize.let { size ->
-            if (size.width > 0 && size.height > 0) {
-                activeAspectRatio =
-                    size.width * size.pixelWidthHeightRatio / size.height
+        // Nguồn phát duy nhất: host chỉ giữ Player, không tạo player mới.
+        PlayerSurfaceHost.bind(player)
+        if (this.player !== player) {
+            this.player?.removeListener(playerListener)
+            this.player = player
+            player.addListener(playerListener)
+            updateTracks(player.currentTracks)
+            player.videoSize.let { size ->
+                if (size.width > 0 && size.height > 0) {
+                    activeAspectRatio =
+                        size.width * size.pixelWidthHeightRatio / size.height
+                }
+            }
+            if (player.isCommandAvailable(Player.COMMAND_GET_TEXT)) {
+                @Suppress("DEPRECATION")
+                playerView.subtitleView?.setCues(player.currentCues.cues.centerCues())
             }
         }
-        if (player.isCommandAvailable(Player.COMMAND_GET_TEXT)) {
-            @Suppress("DEPRECATION")
-            playerView.subtitleView?.setCues(player.currentCues.cues.centerCues())
-        }
-        (playerView.videoSurfaceView as? android.view.TextureView)?.let {
-            player.setVideoTextureView(it)
-        }
+        attachSurface()
     }
 
-    /** Gọi ở onResume để legacy PlayerView luôn giữ lại texture đang hoạt động. */
+    /** Gọi ở onResume để surface dùng chung luôn quay về HUD của trang xem. */
     fun onResume() {
-        val texture = playerView.videoSurfaceView as? android.view.TextureView ?: return
-        player?.setVideoTextureView(texture)
+        if (player == null) return
+        attachSurface()
     }
 
     /** Gọi ở onDestroy khi Activity kết thúc để nhả surface cho mini player. */
     fun release() {
         player?.removeListener(playerListener)
-        playerView.player = null
+        PlayerSurfaceHost.detach(surfaceContainer)
+        resetZoom()
         player = null
         removeCallbacks(hideRunnable)
         removeCallbacks(flashRunnable)
         flashPill.animate().cancel()
+    }
+
+    /**
+     * Đưa surface dùng chung vào HUD. Hàm này chạy cả khi HUD chưa attach vào
+     * window; lúc đó view nằm trong container và sẽ hiện ngay khi HUD được gắn.
+     */
+    @Suppress("DEPRECATION")
+    private fun attachSurface() {
+        if (player == null) return
+        PlayerSurfaceHost.attach(surfaceContainer)
+        playerView.resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
+        playerView.subtitleView?.visibility = View.VISIBLE
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        if (player != null) attachSurface()
+    }
+
+    override fun onDetachedFromWindow() {
+        // Chỉ gỡ nếu HUD còn sở hữu surface; nếu mini player vừa nhận thì
+        // detach() tự bỏ qua.
+        PlayerSurfaceHost.detach(surfaceContainer)
+        resetZoom()
+        removeCallbacks(hideRunnable)
+        removeCallbacks(flashRunnable)
+        flashPill.animate().cancel()
+        super.onDetachedFromWindow()
     }
 
     private fun getString(id: Int, vararg args: Any): String = context.getString(id, *args)
@@ -616,6 +770,7 @@ class PlayerHudView @JvmOverloads constructor(
         // lại ở mọi lần render, bộ đếm ngược hẹn giờ ngủ (cập nhật mỗi giây)
         // sẽ khiến thanh điều khiển không bao giờ tự ẩn.
         if (state.isPlaying != previousPlaying || state.currentVideo?.id != previousVideoId) {
+            if (state.currentVideo?.id != previousVideoId) resetZoom()
             if (state.isPlaying) scheduleAutoHide() else showControls()
         }
     }
@@ -643,6 +798,7 @@ class PlayerHudView @JvmOverloads constructor(
         if (inPip) {
             controlsVisible = false
             isLocked = false
+            resetZoom()
             applyControlsVisibility()
         } else {
             showControls()
@@ -1008,6 +1164,81 @@ class PlayerHudView @JvmOverloads constructor(
         postDelayed(flashRunnable, FLASH_TIMEOUT_MS)
     }
 
+    /**
+     * Chỉ báo mức sáng/âm lượng/zoom. Khác [showFlash] ở chỗ không chạy lại
+     * animation mỗi lần vuốt (tránh nhấp nháy khi cập nhật liên tục).
+     */
+    private fun showLevelIndicator(iconRes: Int, text: String) {
+        flashPill.animate().cancel()
+        removeCallbacks(flashRunnable)
+        flashIcon.setImageResource(iconRes)
+        flashText.visibility = View.VISIBLE
+        flashText.text = text
+        flashPill.translationX = 0f
+        flashPill.translationY = 0f
+        flashPill.alpha = 1f
+        flashPill.scaleX = 1f
+        flashPill.scaleY = 1f
+        flashOverlay.visibility = View.VISIBLE
+        postDelayed(flashRunnable, LEVEL_TIMEOUT_MS)
+    }
+
+    /** Vuốt dọc nửa trái: đổi độ sáng cửa sổ (không cần quyền hệ thống). */
+    private fun adjustBrightness(delta: Float) {
+        val activity = context as? Activity ?: return
+        val attributes = activity.window.attributes
+        val current = if (attributes.screenBrightness >= 0f) {
+            attributes.screenBrightness
+        } else {
+            systemBrightness()
+        }
+        val next = (current + delta).coerceIn(0.02f, 1f)
+        attributes.screenBrightness = next
+        activity.window.attributes = attributes
+        showLevelIndicator(
+            R.drawable.ic_brightness_medium,
+            "${(next * 100f).roundToInt()}%"
+        )
+    }
+
+    private fun systemBrightness(): Float {
+        val value = Settings.System.getInt(
+            context.contentResolver,
+            Settings.System.SCREEN_BRIGHTNESS,
+            128
+        )
+        return (value / 255f).coerceIn(0.02f, 1f)
+    }
+
+    /** Vuốt dọc nửa phải: đổi âm lượng luồng media. */
+    private fun adjustVolume(delta: Float) {
+        val manager = audioManager ?: return
+        val max = manager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+        if (max <= 0) return
+        val current = volumeLevel
+            ?: manager.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat()
+        val next = (current + delta * max).coerceIn(0f, max.toFloat())
+        volumeLevel = next
+        val applied = next.roundToInt().coerceIn(0, max)
+        manager.setStreamVolume(AudioManager.STREAM_MUSIC, applied, 0)
+        showLevelIndicator(
+            if (applied == 0) R.drawable.ic_volume_off else R.drawable.ic_volume_up,
+            "${applied * 100 / max}%"
+        )
+    }
+
+    private fun applyZoom(scale: Float) {
+        playerView.videoSurfaceView?.let { surface ->
+            surface.scaleX = scale
+            surface.scaleY = scale
+        }
+    }
+
+    private fun resetZoom() {
+        zoomBase = 1f
+        applyZoom(1f)
+    }
+
     // ------------------------------------------------------------------
     // Track phụ đề / khung hình
     // ------------------------------------------------------------------
@@ -1088,28 +1319,26 @@ class PlayerHudView @JvmOverloads constructor(
         if (dragMode == DragMode.SEEK && !isLive && position.durationSeconds > 0f) {
             onSeekTo(dragFraction * position.durationSeconds)
         } else if (dragMode == DragMode.SWIPE_DOWN &&
-            dragTotalY > context.dp(120f) &&
+            dragTotalY < -context.dp(120f) &&
             state?.isFullscreen != true
         ) {
             onClose()
         }
         dragMode = DragMode.NONE
         isSeeking = false
+        volumeLevel = null
         hideSeekPreview()
         updatePosition(position)
         scheduleAutoHide()
     }
 
-    override fun onDetachedFromWindow() {
-        removeCallbacks(hideRunnable)
-        removeCallbacks(flashRunnable)
-        flashPill.animate().cancel()
-        super.onDetachedFromWindow()
-    }
-
     private companion object {
         const val CONTROLS_TIMEOUT_MS = 3500L
         const val FLASH_TIMEOUT_MS = 620L
+        const val LEVEL_TIMEOUT_MS = 700L
+
+        /** Giới hạn phóng to bằng pinch, giống Just Player. */
+        const val MAX_ZOOM = 3f
     }
 }
 
