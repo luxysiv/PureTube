@@ -120,8 +120,13 @@ jobs:
 
       - name: Upload Release APK
         if: env.HAS_SIGNING == 'true'
+        # Quota artifact dùng chung toàn tài khoản (500 MB với GitHub Free) và
+        # có thể hết dù build/test đã xong. Bước này chỉ để tải APK về nên
+        # không được làm fail cả workflow; xem log để biết artifact có lên không.
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: PureTube-release-apk
           path: app/build/outputs/apk/release/*.apk
-          retention-days: 14
+          # Giữ ngắn để artifact không tích tụ vượt hạn mức dùng chung.
+          retention-days: 1
