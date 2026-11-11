@@ -129,7 +129,10 @@ class PlayerActivity : AppCompatActivity() {
         playerView.onToggleFullscreen = viewModel::toggleFullscreen
         playerView.onSkipSponsor = viewModel::skipCurrentSponsorSegment
         playerView.onUnskipSponsor = viewModel::unskipCurrentSponsorSegment
-        playerView.onClose = { finish() }
+        playerView.onClose = { finishPlayer() }
+        playerView.minimizeTargetProvider = {
+            PageActivity.latestVisiblePage()?.miniPlayerVideoBoundsOnScreen()
+        }
         playerView.onEnterPiP = { enterPiPMode() }
         playerView.onPrevious = viewModel::playPreviousVideo
         playerView.onNext = { viewModel.playNextVideo(force = true) }
@@ -587,6 +590,22 @@ class PlayerActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
+    // ------------------------------------------------------------------
+    // Điều hướng
+    // ------------------------------------------------------------------
+
+    /**
+     * Đóng trang xem không kèm hiệu ứng chuyển Activity: hiệu ứng thu nhỏ đã
+     * chạy xong bên trong [playerView] nên trang nền (có mini player) hiện ra
+     * ngay tại đúng vị trí khung hình vừa thu nhỏ.
+     */
+    @Suppress("DEPRECATION")
+    private fun finishPlayer() {
+        if (isFinishing || isDestroyed) return
+        finish()
+        overridePendingTransition(0, 0)
+    }
+
     private fun registerBackNavigation() {
         onBackPressedDispatcher.addCallback(
             this,
@@ -595,7 +614,7 @@ class PlayerActivity : AppCompatActivity() {
                     if (currentState.isFullscreen) {
                         viewModel.toggleFullscreen()
                     } else {
-                        finish()
+                        finishPlayer()
                     }
                 }
             }

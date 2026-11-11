@@ -2,9 +2,16 @@
 
 package com.luxysiv.puretube.ui.player
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.ValueAnimator
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
+import android.graphics.Color
+import android.graphics.Rect
+import android.graphics.RectF
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.util.AttributeSet
 import android.util.TypedValue
@@ -12,6 +19,7 @@ import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -47,6 +55,7 @@ import com.luxysiv.puretube.ui.views.MixCoverView
 import com.luxysiv.puretube.ui.views.VideoCardActions
 import com.luxysiv.puretube.ui.views.dp
 import com.luxysiv.puretube.ui.views.shareVideo
+import kotlin.math.abs
 
 /**
  * Toàn bộ trang xem native: vùng video + HUD + thông tin/bình luận/video liên quan.
@@ -129,6 +138,12 @@ class PlayerNativeView @JvmOverloads constructor(
     /** Tỉ lệ video đổi: Activity cần cập nhật lại tham số PiP. */
     var onPipParamsInvalidated: () -> Unit = {}
 
+    /**
+     * Vị trí khung video mini player trên màn hình. Trả về null để dùng vị trí
+     * ước lượng (mở trình phát từ deep link, trang nền chưa có mini player...).
+     */
+    var minimizeTargetProvider: (() -> Rect?)? = null
+
     var onSetPlaybackSpeed: (Float) -> Unit = {}
     var onSetPlaybackPitch: (Float) -> Unit = {}
     var onToggleSkipSilence: () -> Unit = {}
@@ -163,6 +178,17 @@ class PlayerNativeView @JvmOverloads constructor(
     private var fullscreen = false
     private var inPip = false
     private var twoColumn = false
+
+    /** Tiến độ hiệu ứng thu nhỏ 0..1 và bản ghi vị trí gốc của khung video. */
+    private var minimizeProgress = 0f
+    private var minimizeAnimator: ValueAnimator? = null
+    private var minimizeBaseCaptured = false
+    private var minimizeBaseLeft = 0
+    private var minimizeBaseTop = 0
+    private var minimizeBaseWidth = 0
+    private var minimizeBaseHeight = 0
+    private var minimizeTargetCache: RectF? = null
+    private var minimizeCornerDrawable: GradientDrawable? = null
 
     /** Chữ ký nội dung dưới trình phát, tránh dựng lại khi dữ liệu không đổi. */
     private var detailsSignature: DetailsSignature? = null
@@ -303,6 +329,10 @@ class PlayerNativeView @JvmOverloads constructor(
         playerHud.onSkipSponsor = { onSkipSponsor() }
         playerHud.onUnskipSponsor = { onUnskipSponsor() }
         playerHud.onClose = { onClose() }
+        playerHud.onMinimize = { minimizePlayer() }
+        playerHud.onMinimizeBegin = { beginMinimize() }
+        playerHud.onMinimizeProgress = { setMinimizeProgress(it) }
+        playerHud.onMinimizeEnd = { commit -> settleMinimize(commit) }
         playerHud.onEnterPiP = { onEnterPiP() }
         playerHud.onPrevious = { onPrevious() }
         playerHud.onNext = { onNext() }
@@ -396,6 +426,8 @@ class PlayerNativeView @JvmOverloads constructor(
     fun onResume() = playerHud.onResume()
 
     fun release() {
+        minimizeAnimator?.cancel()
+        minimizeAnimator = null
         playerHud.release()
         dismissSheets()
     }
@@ -405,6 +437,179 @@ class PlayerNativeView @JvmOverloads constructor(
         playerHud.setPipMode(inPip)
         updateLayoutMetrics()
         windowInsets?.let { applyWindowInsets(it) }
+    }
+
+    // ------------------------------------------------------------------
+    // Thu nhỏ kiểu YouTube
+    // ------------------------------------------------------------------
+
+    /**
+     * Bấm nút chevron xuống: chạy cùng hiệu ứng với thao tác vuốt xuống.
+     * Khung hình thu nhỏ dần về đúng chỗ mini player rồi mới đóng trang xem.
+     */
+    private fun minimizePlayer() {
+        // Đang chạy hiệu ứng thì bỏ qua, tránh chồng animator.
+        if (minimizeAnimator?.isRunning == true) return
+        beginMinimize()
+        animateMinimizeTo(1f) { onClose() }
+    }
+
+    private fun beginMinimize() {
+        minimizeAnimator?.cancel()
+        minimizeAnimator = null
+        // Áp dụng cho cả nút chevron: hiệu ứng chỉ còn khung hình.
+        playerHud.hideControlsForMinimize()
+        if (!minimizeBaseCaptured) captureMinimizeBase()
+        minimizeTargetCache = resolveMinimizeTarget()
+        // Bo góc giống mini player trong suốt hiệu ứng.
+        setMinimizeCorners(true)
+    }
+
+    private fun captureMinimizeBase() {
+        videoContainer.translationX = 0f
+        videoContainer.translationY = 0f
+        videoContainer.scaleX = 1f
+        videoContainer.scaleY = 1f
+        videoContainer.pivotX = 0f
+        videoContainer.pivotY = 0f
+        val location = IntArray(2)
+        videoContainer.getLocationOnScreen(location)
+        minimizeBaseLeft = location[0]
+        minimizeBaseTop = location[1]
+        minimizeBaseWidth = videoContainer.width
+        minimizeBaseHeight = videoContainer.height
+        minimizeBaseCaptured = minimizeBaseWidth > 0 && minimizeBaseHeight > 0
+    }
+
+    private fun setMinimizeProgress(progress: Float) {
+        if (!minimizeBaseCaptured) captureMinimizeBase()
+        if (!minimizeBaseCaptured) return
+        val fraction = progress.coerceIn(0f, 1f)
+        minimizeProgress = fraction
+        val target = minimizeTargetCache ?: resolveMinimizeTarget()
+        val targetScale = (target.width() / minimizeBaseWidth).coerceIn(0.02f, 1f)
+        val targetHeight = minimizeBaseHeight * targetScale
+        val targetX = target.left - minimizeBaseLeft
+        val targetY = target.bottom - targetHeight - minimizeBaseTop
+        videoContainer.translationX = targetX * fraction
+        videoContainer.translationY = targetY * fraction
+        val scale = 1f + (targetScale - 1f) * fraction
+        videoContainer.scaleX = scale
+        videoContainer.scaleY = scale
+        // Bán kính góc nằm trong hệ toạ độ chưa scale, nên chia cho scale để
+        // góc bo trên màn hình luôn đúng 8dp như khung mini player.
+        minimizeCornerDrawable?.let {
+            it.cornerRadius = context.dp(MINIMIZE_CORNER_DP).toFloat() / scale
+            videoContainer.invalidateOutline()
+        }
+        // Nội dung dưới trình phát mờ dần và nhích lên, giống YouTube.
+        detailsScroll.alpha = 1f - fraction
+        detailsScroll.translationY = -context.dp(24f).toFloat() * fraction
+        if (fraction <= 0f) setMinimizeCorners(false)
+    }
+
+    private fun settleMinimize(commit: Boolean) {
+        if (commit) {
+            animateMinimizeTo(1f) { onClose() }
+        } else {
+            animateMinimizeTo(0f) { resetMinimizeTransform() }
+        }
+    }
+
+    private fun animateMinimizeTo(target: Float, onEnd: () -> Unit) {
+        minimizeAnimator?.cancel()
+        val from = minimizeProgress
+        val distance = abs(target - from)
+        if (distance < 0.001f) {
+            setMinimizeProgress(target)
+            onEnd()
+            return
+        }
+        val animator = ValueAnimator.ofFloat(from, target).apply {
+            duration = (80L + (200L * distance).toLong()).coerceAtMost(280L)
+            interpolator = DecelerateInterpolator()
+            addUpdateListener { setMinimizeProgress(it.animatedValue as Float) }
+            addListener(object : AnimatorListenerAdapter() {
+                private var cancelled = false
+
+                override fun onAnimationCancel(animation: Animator) {
+                    cancelled = true
+                }
+
+                override fun onAnimationEnd(animation: Animator) {
+                    if (animation === minimizeAnimator) minimizeAnimator = null
+                    // Huỷ (do thao tác mới) không được kích hoạt onEnd, tránh
+                    // đóng trang xem ngoài ý muốn.
+                    if (!cancelled) onEnd()
+                }
+            })
+        }
+        minimizeAnimator = animator
+        animator.start()
+    }
+
+    private fun resetMinimizeTransform() {
+        minimizeProgress = 0f
+        minimizeTargetCache = null
+        videoContainer.translationX = 0f
+        videoContainer.translationY = 0f
+        videoContainer.scaleX = 1f
+        videoContainer.scaleY = 1f
+        detailsScroll.alpha = 1f
+        detailsScroll.translationY = 0f
+        setMinimizeCorners(false)
+        minimizeBaseCaptured = false
+    }
+
+    /** Bo góc khung hình trong lúc thu nhỏ để khớp thẻ mini player. */
+    private fun setMinimizeCorners(enabled: Boolean) {
+        if (enabled) {
+            val drawable = GradientDrawable().apply {
+                cornerRadius = context.dp(MINIMIZE_CORNER_DP).toFloat()
+                setColor(Color.BLACK)
+            }
+            minimizeCornerDrawable = drawable
+            videoContainer.background = drawable
+            videoContainer.clipToOutline = true
+        } else {
+            minimizeCornerDrawable = null
+            videoContainer.background = null
+            videoContainer.clipToOutline = false
+        }
+    }
+
+    /** Đích thu nhỏ: khung video mini player, hoặc vị trí ước lượng nếu chưa có. */
+    private fun resolveMinimizeTarget(): RectF {
+        minimizeTargetProvider?.invoke()?.let { rect ->
+            if (rect.width() > 0 && rect.height() > 0) return RectF(rect)
+        }
+        val density = resources.displayMetrics.density.coerceAtLeast(1f)
+        fun dp(value: Float) = value * density
+        val metrics = resources.displayMetrics
+        val widthDp = metrics.widthPixels / density
+        val compact = widthDp < 600f
+        val bars = windowInsets?.getInsets(
+            WindowInsetsCompat.Type.systemBars() or
+                WindowInsetsCompat.Type.displayCutout()
+        )
+        val bottomInset = bars?.bottom ?: 0
+        // Mini player nằm trên thanh điều hướng ở bố cục compact, còn bố cục
+        // rộng đặt nó sát đáy sau rail/drawer bên trái.
+        val bottomMargin = if (compact) {
+            dp(56f) + dp(1f) + dp(6f) + dp(2f) + dp(5.5f)
+        } else {
+            dp(6f) + dp(2f) + dp(5.5f)
+        }
+        val sideNavWidth = when {
+            compact -> 0f
+            widthDp < 840f -> dp(80f)
+            else -> dp(240f)
+        }
+        val width = dp(84f)
+        val height = dp(47f)
+        val left = (bars?.left ?: 0) + sideNavWidth + dp(16f)
+        val bottom = metrics.heightPixels - bottomInset - bottomMargin
+        return RectF(left, bottom - height, left + width, bottom)
     }
 
     /**
@@ -1495,5 +1700,8 @@ class PlayerNativeView @JvmOverloads constructor(
 
     private companion object {
         const val WRAP_CONTENT = ViewGroup.LayoutParams.WRAP_CONTENT
+
+        /** Bo góc khung hình khi thu nhỏ, khớp khung thumbnail mini player. */
+        const val MINIMIZE_CORNER_DP = 8f
     }
 }

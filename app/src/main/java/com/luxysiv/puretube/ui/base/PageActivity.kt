@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.content.res.Configuration
+import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
 import android.view.View
@@ -112,6 +113,26 @@ abstract class PageActivity : AppCompatActivity() {
         miniPlayer.onTogglePlayPause = viewModel::togglePlayPause
         miniPlayer.onNext = { viewModel.playNextVideo(force = true) }
         miniPlayer.onClose = viewModel::closePlayer
+    }
+
+    /**
+     * Vị trí khung video của mini player trên màn hình, dùng làm đích cho hiệu
+     * ứng thu nhỏ trình phát. Trả về null khi mini player chưa hiển thị hoặc
+     * chưa được đo (PlayerActivity sẽ tự ước lượng vị trí dự phòng).
+     */
+    fun miniPlayerVideoBoundsOnScreen(): Rect? {
+        if (miniPlayer.visibility != View.VISIBLE) return null
+        val target = miniPlayer.findViewById<View>(R.id.mini_player_video_container)
+            ?: return null
+        if (target.width <= 0 || target.height <= 0) return null
+        val location = IntArray(2)
+        target.getLocationOnScreen(location)
+        return Rect(
+            location[0],
+            location[1],
+            location[0] + target.width,
+            location[1] + target.height
+        )
     }
 
     private fun collectUiState() {

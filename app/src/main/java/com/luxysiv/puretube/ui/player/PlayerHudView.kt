@@ -124,6 +124,18 @@ class PlayerHudView @JvmOverloads constructor(
     var onSkipSponsor: () -> Unit = {}
     var onUnskipSponsor: () -> Unit = {}
     var onClose: () -> Unit = {}
+
+    /**
+     * Hiệu ứng thu nhỏ kiểu YouTube. View cha ([PlayerNativeView]) sở hữu
+     * khung video nên nó dựng chuyển động; HUD chỉ báo tiến độ kéo và thời
+     * điểm thả tay.
+     */
+    var onMinimizeBegin: (() -> Unit)? = null
+    var onMinimizeProgress: ((Float) -> Unit)? = null
+    var onMinimizeEnd: ((Boolean) -> Unit)? = null
+
+    /** Bấm nút chevron xuống: chạy đúng hiệu ứng của thao tác vuốt xuống. */
+    var onMinimize: (() -> Unit)? = null
     var onEnterPiP: () -> Unit = {}
     var onPrevious: () -> Unit = {}
     var onNext: () -> Unit = {}
@@ -297,8 +309,16 @@ class PlayerHudView @JvmOverloads constructor(
         (playerView.videoSurfaceView?.parent as? ViewGroup)?.clipChildren = false
 
         closeButton.setOnClickListener {
-            showControls()
-            if (state?.isFullscreen == true) onToggleFullscreen() else onClose()
+            if (state?.isFullscreen == true) {
+                showControls()
+                onToggleFullscreen()
+            } else if (onMinimize != null) {
+                hideControlsForMinimize()
+                onMinimize?.invoke()
+            } else {
+                showControls()
+                onClose()
+            }
         }
         playPauseButton.setOnClickListener {
             showControls()
@@ -434,6 +454,7 @@ class PlayerHudView @JvmOverloads constructor(
                 dragStartSeconds = position.currentSeconds
                 dragFraction = position.progressFraction
                 volumeLevel = null
+                minimizeFling = false
                 return true
             }
 
@@ -489,6 +510,25 @@ class PlayerHudView @JvmOverloads constructor(
                 return true
             }
 
+            override fun onFling(
+                e1: MotionEvent?,
+                e2: MotionEvent,
+                velocityX: Float,
+                velocityY: Float
+            ): Boolean {
+                // Vuốt xuống nhanh cũng thu nhỏ dù chưa đi đủ quãng đường.
+                if (dragMode == DragMode.SWIPE_DOWN && onMinimizeEnd != null &&
+                    velocityY > minimizeFlingVelocityPx.toFloat() &&
+                    abs(velocityY) > abs(velocityX)
+                ) {
+                    // Không nhảy thẳng tới đích: để settleMinimize chạy nốt
+                    // phần còn lại cho mượt như khi kéo đủ quãng.
+                    minimizeFling = true
+                    return true
+                }
+                return false
+            }
+
             override fun onScroll(
                 e1: MotionEvent?,
                 e2: MotionEvent,
@@ -508,15 +548,23 @@ class PlayerHudView @JvmOverloads constructor(
                         dragMode = DragMode.SEEK
                     } else if (abs(dragTotalY) > touchSlop) {
                         // Fullscreen: vuốt dọc trái = độ sáng, phải = âm lượng
-                        // (tham khảo Just Player). Trình phát nhúng giữ thao tác
-                        // vuốt xuống để thu nhỏ.
+                        // (tham khảo Just Player). Trình phát nhúng chỉ nhận
+                        // vuốt xuống để thu nhỏ; vuốt lên không làm gì.
                         dragMode = if (state?.isFullscreen == true) {
                             // Chốt nửa màn hình ngay khi bắt đầu để vuốt không
                             // nhảy qua lại giữa độ sáng và âm lượng.
                             levelAdjustsVolume = e2.x >= width / 2f
                             DragMode.LEVEL
-                        } else {
+                        } else if (dragTotalY < 0f) {
+                            // Bắt đầu thu nhỏ: ẩn HUD để hiệu ứng chỉ còn khung
+                            // hình, giống thao tác vuốt xuống của YouTube.
+                            if (onMinimizeBegin != null) {
+                                hideControlsForMinimize()
+                                onMinimizeBegin?.invoke()
+                            }
                             DragMode.SWIPE_DOWN
+                        } else {
+                            DragMode.NONE
                         }
                     }
                 }
@@ -550,8 +598,12 @@ class PlayerHudView @JvmOverloads constructor(
 
                     DragMode.SWIPE_DOWN -> {
                         // distanceY dương khi ngón tay đi lên, nên chỉ giữ lại
-                        // phần đi xuống (giá trị âm) để đóng trình phát nhúng.
+                        // phần đi xuống (giá trị âm) để thu nhỏ trình phát nhúng.
                         if (dragTotalY > 0f) dragTotalY = 0f
+                        val progress =
+                            (-dragTotalY / minimizeDistancePx.coerceAtLeast(1))
+                                .coerceIn(0f, 1f)
+                        onMinimizeProgress?.invoke(progress)
                     }
 
                     DragMode.NONE -> Unit
@@ -590,7 +642,8 @@ class PlayerHudView @JvmOverloads constructor(
             scaleDetector.onTouchEvent(event)
             gestureDetector.onTouchEvent(event)
             when (event.actionMasked) {
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> finishDrag()
+                MotionEvent.ACTION_UP -> finishDrag(cancelled = false)
+                MotionEvent.ACTION_CANCEL -> finishDrag(cancelled = true)
             }
             true
         }
@@ -604,7 +657,14 @@ class PlayerHudView @JvmOverloads constructor(
     private var dragTotalY = 0f
     private var dragStartSeconds = 0f
     private var dragFraction = 0f
+    private var minimizeFling = false
     private val touchSlop: Int get() = ViewConfiguration.get(context).scaledTouchSlop
+
+    /** Quãng vuốt xuống (px) để thu nhỏ hoàn toàn, giống ngưỡng cũ 120dp. */
+    private val minimizeDistancePx: Int get() = context.dp(120f)
+
+    /** Vận tốc vuốt xuống tối thiểu (px/s) để thu nhỏ ngay cả khi quãng ngắn. */
+    private val minimizeFlingVelocityPx: Int get() = context.dp(900f)
 
     private enum class DragMode { NONE, SEEK, LEVEL, SWIPE_DOWN }
 
@@ -1130,6 +1190,12 @@ class PlayerHudView @JvmOverloads constructor(
         }
     }
 
+    /** Ẩn HUD để hiệu ứng thu nhỏ chỉ còn khung hình (nút chevron/vuốt xuống). */
+    fun hideControlsForMinimize() {
+        controlsVisible = false
+        applyControlsVisibility()
+    }
+
     private fun showControls() {
         controlsVisible = true
         removeCallbacks(hideRunnable)
@@ -1318,18 +1384,33 @@ class PlayerHudView @JvmOverloads constructor(
         Typeface.create("sans-serif-medium", Typeface.NORMAL)
     )
 
-    private fun finishDrag() {
-        if (dragMode == DragMode.SEEK && !isLive && position.durationSeconds > 0f) {
-            onSeekTo(dragFraction * position.durationSeconds)
-        } else if (dragMode == DragMode.SWIPE_DOWN &&
-            dragTotalY < -context.dp(120f) &&
-            state?.isFullscreen != true
-        ) {
-            onClose()
+    private fun finishDrag(cancelled: Boolean = false) {
+        when (dragMode) {
+            DragMode.SEEK -> {
+                if (!isLive && position.durationSeconds > 0f) {
+                    onSeekTo(dragFraction * position.durationSeconds)
+                }
+            }
+
+            DragMode.SWIPE_DOWN -> {
+                val commit = !cancelled &&
+                    (minimizeFling || dragTotalY <= -minimizeDistancePx)
+                val settle = onMinimizeEnd
+                if (settle != null) {
+                    settle(commit)
+                } else if (commit && state?.isFullscreen != true) {
+                    // Dự phòng khi HUD dùng độc lập (không có hiệu ứng).
+                    onClose()
+                }
+                if (!commit) showControls()
+            }
+
+            DragMode.LEVEL, DragMode.NONE -> Unit
         }
         dragMode = DragMode.NONE
         isSeeking = false
         volumeLevel = null
+        minimizeFling = false
         hideSeekPreview()
         updatePosition(position)
         scheduleAutoHide()
