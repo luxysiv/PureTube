@@ -29,6 +29,7 @@ import com.luxysiv.puretube.ui.adaptive.windowWidthClassForWidth
 import com.luxysiv.puretube.ui.navigation.AppTab
 import com.luxysiv.puretube.ui.navigation.PageNavigator
 import com.luxysiv.puretube.ui.scaffold.MiniPlayerView
+import java.lang.ref.WeakReference
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -370,6 +371,16 @@ abstract class PageActivity : AppCompatActivity() {
         ViewCompat.requestApplyInsets(pageRoot)
     }
 
+    override fun onResume() {
+        super.onResume()
+        latestInstance = WeakReference(this)
+    }
+
+    override fun onDestroy() {
+        if (latestInstance?.get() === this) latestInstance = null
+        super.onDestroy()
+    }
+
     // ------------------------------------------------------------------
     // Quyền thông báo + Back
     // ------------------------------------------------------------------
@@ -416,8 +427,22 @@ abstract class PageActivity : AppCompatActivity() {
         notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
 
-    private companion object {
+    companion object {
         /** Chỉ hỏi quyền thông báo một lần trong toàn bộ phiên app. */
-        val notificationPermissionRequested = java.util.concurrent.atomic.AtomicBoolean(false)
+        private val notificationPermissionRequested = java.util.concurrent.atomic.AtomicBoolean(false)
+
+        /** Trang hiển thị gần nhất; xem [latestVisiblePage]. */
+        private var latestInstance: WeakReference<PageActivity>? = null
+
+        /**
+         * Trang đang hiển thị gần nhất (chưa finish/destroy).
+         *
+         * [com.luxysiv.puretube.ui.player.PlayerActivity] dùng tham chiếu này để
+         * đưa task chứa trang nền xuống dưới khi người dùng bấm nút PiP. PiP chỉ
+         * ghim Activity trên cùng, nên nếu không đưa task xuống nền thì trang
+         * phía sau sẽ lộ ra và ứng dụng trông như vẫn đang mở.
+         */
+        fun latestVisiblePage(): PageActivity? =
+            latestInstance?.get()?.takeIf { !it.isFinishing && !it.isDestroyed }
     }
 }

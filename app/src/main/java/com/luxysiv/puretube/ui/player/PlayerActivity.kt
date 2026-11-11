@@ -1,5 +1,6 @@
 package com.luxysiv.puretube.ui.player
 
+import android.app.ActivityManager
 import android.app.PendingIntent
 import android.app.PictureInPictureParams
 import android.app.RemoteAction
@@ -33,6 +34,7 @@ import com.luxysiv.puretube.player.PlaybackPosition
 import com.luxysiv.puretube.player.PlayerPipActionReceiver
 import com.luxysiv.puretube.player.PurePlayerState
 import com.luxysiv.puretube.player.QueueUiState
+import com.luxysiv.puretube.ui.base.PageActivity
 import com.luxysiv.puretube.ui.components.watchProgressMap
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -64,6 +66,22 @@ class PlayerActivity : AppCompatActivity() {
 
     private var lastFullscreen = false
     private var lastOrientation = Configuration.ORIENTATION_UNDEFINED
+
+    /**
+     * PiP được yêu cầu từ nút bấm (khác với tự vào PiP khi người dùng vuốt về
+     * Home). Chỉ trường hợp này mới cần chủ động đưa app ra nền.
+     */
+    private var pipRequestedByUser = false
+
+    /** Activity đã ở trong PiP và cần nhận biết lần resume tiếp theo. */
+    private var waitingForPipExpand = false
+
+    /**
+     * Người dùng đã mở rộng cửa sổ PiP. Lúc này PlayerActivity nằm ở task PiP
+     * riêng, còn trang nền vẫn ở task cũ phía sau; khi PlayerActivity kết thúc
+     * phải đưa task trang nền lên lại thay vì để người dùng rơi ra Home.
+     */
+    private var pipExpanded = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -358,9 +376,50 @@ class PlayerActivity : AppCompatActivity() {
     private fun enterPiPMode() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || isInPictureInPictureMode) return
         playerView.dismissSheets()
-        runCatching {
+        // Đánh dấu trước khi gọi: callback vào PiP có thể chạy ngay sau đó.
+        pipRequestedByUser = true
+        val entered = runCatching {
             enterPictureInPictureMode(buildPipParams(autoEnter = false))
+        }.getOrDefault(false)
+        if (!entered) pipRequestedByUser = false
+    }
+
+    /**
+     * Đưa task chứa trang nằm dưới PlayerActivity xuống nền.
+     *
+     * PiP chỉ ghim Activity trên cùng; các Activity còn lại trong task cũ vẫn
+     * ở nguyên và sẽ lộ ra phía sau cửa sổ PiP. Đưa task đó xuống nền giúp PiP
+     * nổi trên Home (hoặc ứng dụng trước đó), đúng nghĩa "thoát khỏi app".
+     * Nếu không tìm được trang nền (ví dụ mở Player từ deep link), mở màn hình
+     * Home làm phương án dự phòng.
+     */
+    private fun movePageTaskToBack() {
+        if (isFinishing || isDestroyed) return
+        val page = PageActivity.latestVisiblePage()
+        if (page != null && page.moveTaskToBack(true)) return
+        runCatching {
+            startActivity(
+                Intent(Intent.ACTION_MAIN)
+                    .addCategory(Intent.CATEGORY_HOME)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
         }
+    }
+
+    /**
+     * Đưa task chứa trang nền trở lại trước khi PlayerActivity kết thúc.
+     *
+     * PiP tách PlayerActivity sang một task riêng. Khi người dùng mở rộng PiP
+     * rồi thoát, task PiP bị xoá; nếu không đưa task trang nền lên, họ sẽ bị
+     * đẩy ra Home thay vì quay lại trang đang xem.
+     */
+    private fun restorePageTask() {
+        val page = PageActivity.latestVisiblePage() ?: return
+        val activityManager = getSystemService(ActivityManager::class.java) ?: return
+        val task = activityManager.appTasks.firstOrNull {
+            it.taskInfo.taskId == page.taskId
+        } ?: return
+        runCatching { task.moveToFront() }
     }
 
     /** Cập nhật tham số PiP (tỉ lệ thật, nút điều khiển, tự động vào PiP). */
@@ -450,6 +509,18 @@ class PlayerActivity : AppCompatActivity() {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         isInPipMode = isInPictureInPictureMode
         playerView.setPipMode(isInPictureInPictureMode)
+        if (isInPictureInPictureMode) {
+            waitingForPipExpand = true
+            pipExpanded = false
+            if (pipRequestedByUser) {
+                pipRequestedByUser = false
+                // Chờ PiP tách Activity khỏi task xong rồi mới đưa trang nền
+                // xuống dưới; gọi quá sớm có thể rơi vào lúc task chưa chuyển.
+                playerView.post { movePageTaskToBack() }
+            }
+        } else {
+            pipRequestedByUser = false
+        }
     }
 
     override fun onUserLeaveHint() {
@@ -493,6 +564,16 @@ class PlayerActivity : AppCompatActivity() {
         playerView.onResume()
     }
 
+    override fun onResume() {
+        super.onResume()
+        // PiP pause Activity lại; resume nghĩa là người dùng đã mở rộng cửa sổ
+        // (đóng PiP thì Activity bị finish chứ không resume).
+        if (waitingForPipExpand && !isInPictureInPictureMode) {
+            waitingForPipExpand = false
+            pipExpanded = true
+        }
+    }
+
     override fun onStop() {
         super.onStop()
         // App không còn hiển thị: nhả cờ giữ sáng (sẽ bật lại ở onStart).
@@ -500,6 +581,10 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        if (pipExpanded && isFinishing) restorePageTask()
+        // Đóng PiP bằng nút X có thể không đi qua onPictureInPictureModeChanged;
+        // xoá cờ để lần chuyển nền sau không bị coi là vẫn đang trong PiP.
+        isInPipMode = false
         playerView.release()
         super.onDestroy()
     }
