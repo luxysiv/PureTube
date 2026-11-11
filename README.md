@@ -29,7 +29,7 @@ PureTube lấy dữ liệu công khai từ YouTube qua InnerTube (giao thức we
 ### Phát nền & PiP
 - Player dùng chung ở cấp tiến trình: thu nhỏ trình phát vẫn tiếp tục phát audio.
 - `MediaSessionService` + notification điều khiển (phát/tạm dừng, chuyển bài) trên lock screen và tai nghe Bluetooth.
-- Phát nền bật sẵn; tự chuyển PiP khi rời ứng dụng mặc định tắt (bật trong Cài đặt), hoặc bấm nút PiP trong trình phát.
+- Phát nền bật sẵn; tự chuyển PiP khi rời ứng dụng mặc định tắt (bật trong Cài đặt), hoặc bấm nút PiP trong trình phát. Khi bấm nút PiP, ứng dụng thu xuống nền và cửa sổ PiP nổi trên Home hoặc ứng dụng trước đó; mở rộng PiP rồi thoát sẽ quay lại đúng trang đang xem.
 - Toàn màn hình ngang, ẩn thanh hệ thống, thoát bằng nút Back hoặc nút thu nhỏ.
 - Hẹn giờ tắt (sleep timer) 15–60 phút.
 
