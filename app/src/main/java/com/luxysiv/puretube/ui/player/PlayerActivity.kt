@@ -8,7 +8,6 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.graphics.Color
-import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Build
@@ -88,9 +87,8 @@ class PlayerActivity : AppCompatActivity() {
         enableEdgeToEdge()
         lastOrientation = resources.configuration.orientation
 
-        // Trang xem là một lớp nổi: cửa sổ trong suốt để trang phía sau còn
-        // hiển thị, không bị Activity dim đen.
-        window.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        // Cửa sổ đục: nền do layout trang xem vẽ, không đặt nền trong suốt để
+        // PiP không bị đen (Android không hỗ trợ cửa sổ trong suốt cho PiP).
         window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
 
         // Cho video tràn vào vùng tai thỏ ở landscape; inset trái/phải sẽ được

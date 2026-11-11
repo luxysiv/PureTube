@@ -800,6 +800,9 @@ class PlayerHudView @JvmOverloads constructor(
             isLocked = false
             resetZoom()
             applyControlsVisibility()
+            // PiP tách Activity sang task riêng và có thể dựng lại cửa sổ. Gắn
+            // lại surface sau khi bố cục ổn định để chắc chắn video không đen.
+            post { attachSurface() }
         } else {
             showControls()
         }

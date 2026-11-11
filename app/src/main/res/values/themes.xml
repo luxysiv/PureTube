@@ -21,13 +21,17 @@
     </style>
 
     <!--
-        Trang xem là một lớp nổi trên các trang khác: cửa sổ trong suốt để
-        trang phía sau vẫn hiển thị và không bị dim đen.
+        Trang xem dùng cửa sổ **đục** (không trong suốt).
+
+        Trước đây theme này bật `windowIsTranslucent` để trang phía sau lộ ra
+        khi thu nhỏ. Tuy nhiên Android không hỗ trợ cửa sổ trong suốt cho PiP:
+        cửa sổ PiP bị đen và việc vào/ra PiP bị trễ vài giây. Vì vậy trang xem
+        dùng nền đục; khi thu nhỏ, trang phía sau (đã nằm dưới trong cùng task)
+        vẫn hiện ra bình thường. Không dùng animation hệ thống để việc chuyển
+        trang không bị nháy.
     -->
     <style name="Theme.MyApplication.Player" parent="@style/Theme.MyApplication">
-        <item name="android:windowIsTranslucent">true</item>
-        <item name="android:windowBackground">@android:color/transparent</item>
-        <item name="android:colorBackgroundCacheHint">@null</item>
+        <item name="android:windowBackground">@color/pure_background</item>
         <item name="android:backgroundDimEnabled">false</item>
         <item name="android:windowDisablePreview">true</item>
         <item name="android:windowAnimationStyle">@style/Animation.MyApplication.Player</item>
