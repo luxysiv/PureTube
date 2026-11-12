@@ -87,7 +87,15 @@ class HomeAdapter(
         this.onRetry = onRetry
         this.onExploreTrending = onExploreTrending
         this.onMixClick = onMixClick
-        if (!sameRows || !sameState) notifyDataSetChanged()
+        if (!sameRows || !sameState) {
+            if (sameRows && !sameState) {
+                // Rows không đổi, chỉ state hiển thị (yêu thích/xem sau/tiến độ/đang phát):
+                // cập nhật các item có thể bị ảnh hưởng thay vì rebind toàn bộ feed.
+                notifyItemRangeChanged(0, itemCount)
+            } else {
+                notifyDataSetChanged()
+            }
+        }
     }
 
     /** true nếu dòng tại [position] phải chiếm toàn bộ số cột của lưới. */
