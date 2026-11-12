@@ -24,13 +24,14 @@ import com.luxysiv.puretube.error.AppError
 import com.luxysiv.puretube.ui.adaptive.videoGridColumnsForWidth
 import com.luxysiv.puretube.ui.components.watchProgressMap
 import com.luxysiv.puretube.ui.home.HomeTab
+import com.luxysiv.puretube.ui.home.HomeUiState
 
 /**
  * Nội dung Trang chủ native.
  *
  * Giữ nguyên hai tab và toàn bộ hành vi của bản Compose: chip danh mục, lưới
  * thịnh hành, Xem tiếp, Danh sách kết hợp và Đề xuất cho bạn. Activity chỉ cần
- * đẩy trạng thái từ ViewModel vào các hàm `set...` bên dưới.
+ * gọi [render] với một ảnh chụp [HomeUiState] duy nhất.
  */
 class HomeNativeView @JvmOverloads constructor(
     context: Context,
@@ -135,61 +136,46 @@ class HomeNativeView @JvmOverloads constructor(
     // Trạng thái từ ViewModel
     // ------------------------------------------------------------------
 
-    fun setTab(tab: HomeTab) {
-        selectedTab = tab
-        applyTabUi()
-    }
+    /**
+     * Render toàn bộ Trang chủ từ một ảnh chụp [HomeUiState].
+     *
+     * Một entry point duy nhất thay cho 6 hàm `set...` trước đây: mọi thay đổi
+     * (tab, danh mục, feed, cá nhân hoá, thư viện, video đang phát) đều đi qua
+     * đây nên không còn thứ tự render phụ thuộc vào thứ tự collector.
+     */
+    fun render(state: HomeUiState) {
+        val previousTab = selectedTab
+        val previousCategory = selectedCategory
 
-    fun setCategory(category: VideoCategory) {
-        val oldCategory = selectedCategory
-        if (oldCategory == category) return
-        val oldIndex = VideoCategory.entries.indexOf(oldCategory)
-        val newIndex = VideoCategory.entries.indexOf(category)
-        selectedCategory = category
-        if (oldIndex >= 0) categoryAdapter.notifyItemChanged(oldIndex)
-        if (newIndex >= 0) categoryAdapter.notifyItemChanged(newIndex)
-    }
+        selectedTab = state.selectedTab
+        selectedCategory = state.selectedCategory
+        trendingVideos = state.trendingVideos
+        history = state.history
+        isLoadingFeed = state.isLoadingFeed
+        isLoadingPersonalization = state.isLoadingPersonalization
+        isHistoryLoaded = state.historyLoaded
+        feedError = state.feedError
+        favoriteIds = state.favoriteIds
+        watchLaterIds = state.watchLaterIds
+        homeMixes = state.homeMixes
+        homeSuggestions = state.homeSuggestions
+        currentVideoId = state.currentVideoId
 
-    fun setTrending(videos: List<VideoItem>, isLoading: Boolean, error: AppError?) {
-        trendingVideos = videos
-        isLoadingFeed = isLoading
-        feedError = error
-        render()
-    }
-
-    fun setPersonalization(
-        history: List<VideoEntity>,
-        mixes: List<HomeMix>,
-        suggestions: List<VideoItem>,
-        isLoading: Boolean,
-        historyLoaded: Boolean,
-        error: AppError?
-    ) {
-        this.history = history
-        homeMixes = mixes
-        homeSuggestions = suggestions
-        isLoadingPersonalization = isLoading
-        isHistoryLoaded = historyLoaded
-        feedError = error
-        render()
-    }
-
-    fun setLibrary(favorites: Set<String>, watchLater: Set<String>) {
-        favoriteIds = favorites
-        watchLaterIds = watchLater
-        render()
-    }
-
-    fun setCurrentVideo(videoId: String?) {
-        currentVideoId = videoId
-        render()
+        if (previousTab != selectedTab) applyTabUi()
+        if (previousCategory != selectedCategory) {
+            val oldIndex = VideoCategory.entries.indexOf(previousCategory)
+            val newIndex = VideoCategory.entries.indexOf(selectedCategory)
+            if (oldIndex >= 0) categoryAdapter.notifyItemChanged(oldIndex)
+            if (newIndex >= 0) categoryAdapter.notifyItemChanged(newIndex)
+        }
+        renderRows()
     }
 
     // ------------------------------------------------------------------
     // Dựng dữ liệu lưới
     // ------------------------------------------------------------------
 
-    private fun render() {
+    private fun renderRows() {
         val actions = buildActions()
         val progress = watchProgressMap(history)
 
@@ -218,13 +204,13 @@ class HomeNativeView @JvmOverloads constructor(
         forYouRefresh.isRefreshing = isLoadingPersonalization && history.isNotEmpty()
     }
 
-    private fun buildActions(): VideoCardActions = VideoCardActions(
+    private fun buildActions(): VideoCardActions = videoCardActions(
         onClick = { onVideoClick?.invoke(it) },
-        onToggleFavorite = onToggleFavorite?.let { callback -> { video -> callback(video) } },
-        onToggleWatchLater = onToggleWatchLater?.let { callback -> { video -> callback(video) } },
+        onToggleFavorite = onToggleFavorite,
+        onToggleWatchLater = onToggleWatchLater,
         currentVideoId = currentVideoId,
-        onPlayNext = onPlayNext?.let { callback -> { video -> callback(video) } },
-        onAddToQueue = onAddToQueue?.let { callback -> { video -> callback(video) } }
+        onPlayNext = onPlayNext,
+        onAddToQueue = onAddToQueue
     )
 
     private fun buildTrendingRows(): List<HomeRow> {
@@ -336,7 +322,7 @@ class HomeNativeView @JvmOverloads constructor(
             context.dp(32f)
         )
 
-        render()
+        renderRows()
     }
 
     private fun homeAdapter(compact: Boolean): HomeAdapter = HomeAdapter(

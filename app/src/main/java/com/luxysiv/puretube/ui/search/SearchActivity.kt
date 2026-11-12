@@ -67,6 +67,27 @@ class SearchActivity : PageActivity() {
         onBackPressedDispatcher.addCallback(this, clearSearchCallback)
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        if (::searchView.isInitialized) {
+            outState.putString(KEY_QUERY, searchView.currentQuery())
+        }
+    }
+
+    /**
+     * Khôi phục từ khoá sau khi tiến trình bị thu hồi.
+     *
+     * Khi chỉ xoay màn hình, ViewModel vẫn giữ query và view đã có nội dung nên
+     * bỏ qua; chỉ chạy lại tìm kiếm khi view thực sự trống.
+     */
+    override fun onRestoreInstanceState(savedInstanceState: Bundle) {
+        super.onRestoreInstanceState(savedInstanceState)
+        val query = savedInstanceState.getString(KEY_QUERY).orEmpty()
+        if (query.isNotBlank() && ::searchView.isInitialized && !searchView.hasActiveSearch()) {
+            searchView.submitText(query)
+        }
+    }
+
     private fun launchVoiceSearch() {
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(
@@ -141,4 +162,8 @@ class SearchActivity : PageActivity() {
         val watched: Set<String>,
         val progress: Map<String, Float>
     )
+
+    private companion object {
+        const val KEY_QUERY = "search_query"
+    }
 }

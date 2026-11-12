@@ -21,6 +21,7 @@ import com.luxysiv.puretube.ui.navigation.AppTab
 import com.luxysiv.puretube.ui.navigation.PageNavigator
 import com.luxysiv.puretube.ui.views.SettingsNativeView
 import com.luxysiv.puretube.ui.views.SettingsState
+import com.luxysiv.puretube.ui.views.toSettingsState
 import com.luxysiv.puretube.util.Formatters
 import kotlinx.coroutines.launch
 
@@ -104,34 +105,7 @@ class SettingsActivity : PageActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 viewModel.playerState.collect { player ->
-                    currentState = SettingsState(
-                        isBackgroundPlayEnabled = player.isBackgroundPlayEnabled,
-                        isAutoNextEnabled = player.isAutoNextEnabled,
-                        isAutoPiPEnabled = player.isAutoPiPEnabled,
-                        isResumeEnabled = player.isResumeEnabled,
-                        isSponsorBlockEnabled = player.isSponsorBlockEnabled,
-                        isSkipSilenceEnabled = player.isSkipSilenceEnabled,
-                        sleepTimerMinutes = player.sleepTimerMinutes,
-                        playbackSpeed = player.playbackSpeed,
-                        playbackPitch = player.playbackPitch,
-                        wifiQualityLabel = player.wifiQualityLabel,
-                        mobileQualityLabel = player.mobileQualityLabel,
-                        wifiQualityHeight = player.wifiQualityHeight,
-                        mobileQualityHeight = player.mobileQualityHeight,
-                        isDataSaverEnabled = player.isDataSaverEnabled,
-                        availableQualities = player.availableQualities,
-                        sponsorNotify = player.sponsorNotify,
-                        sponsorShowSkipButton = player.sponsorShowSkipButton,
-                        sponsorGracefulRewind = player.sponsorGracefulRewind,
-                        sponsorApiUrl = player.sponsorApiUrl,
-                        sponsorCategoryModes = player.sponsorCategoryModes,
-                        sponsorWhitelistCount = player.sponsorWhitelistCount,
-                        isCurrentChannelSponsorWhitelisted =
-                            player.isCurrentChannelSponsorWhitelisted,
-                        hideComments = player.hideComments,
-                        hideRelated = player.hideRelated,
-                        hideDescription = player.hideDescription
-                    )
+                    currentState = player.toSettingsState()
                     settingsView.setState(currentState)
                 }
             }

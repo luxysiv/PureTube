@@ -1271,14 +1271,14 @@ class PlayerNativeView @JvmOverloads constructor(
                     isFavorite = favoriteIds.contains(relatedVideo.id),
                     isWatchLater = watchLaterIds.contains(relatedVideo.id),
                     progressFraction = watchProgress[relatedVideo.id] ?: 0f,
-                    actions = VideoCardActions(
+                    actions = videoCardActions(
                         onClick = { onSelectVideo(it) },
-                        onToggleFavorite = { onToggleFavorite(it) },
-                        onToggleWatchLater = { onToggleWatchLater(it) },
+                        onToggleFavorite = onToggleFavorite,
+                        onToggleWatchLater = onToggleWatchLater,
                         onShare = { shareVideo(context, it) },
                         currentVideoId = video.id,
-                        onPlayNext = { onPlayNext(it) },
-                        onAddToQueue = { onAddToQueue(it) }
+                        onPlayNext = onPlayNext,
+                        onAddToQueue = onAddToQueue
                     )
                 )
                 relatedContainer.addView(card, matchWrap(top = 4))
@@ -1663,17 +1663,17 @@ class PlayerNativeView @JvmOverloads constructor(
                 isWatchLater = watchLaterIds.contains(mixVideo.id),
                 progressFraction = watchProgress[mixVideo.id] ?: 0f,
                 isCurrent = mixVideo.id == video?.id,
-                actions = VideoCardActions(
+                actions = videoCardActions(
                     onClick = {
                         sheet.dismiss()
                         onSelectVideo(it)
                     },
-                    onToggleFavorite = { onToggleFavorite(it) },
-                    onToggleWatchLater = { onToggleWatchLater(it) },
+                    onToggleFavorite = onToggleFavorite,
+                    onToggleWatchLater = onToggleWatchLater,
                     onShare = { shareVideo(context, it) },
                     currentVideoId = video?.id,
-                    onPlayNext = { onPlayNext(it) },
-                    onAddToQueue = { onAddToQueue(it) }
+                    onPlayNext = onPlayNext,
+                    onAddToQueue = onAddToQueue
                 )
             )
             container.addView(card)

@@ -121,10 +121,10 @@ class SubscriptionsNativeView @JvmOverloads constructor(
     }
 
     private fun render() {
-        actions = VideoCardActions(
+        actions = videoCardActions(
             onClick = { onVideoClick?.invoke(it) },
-            onToggleFavorite = onToggleFavorite?.let { callback -> { video -> callback(video) } },
-            onToggleWatchLater = onToggleWatchLater?.let { callback -> { video -> callback(video) } }
+            onToggleFavorite = onToggleFavorite,
+            onToggleWatchLater = onToggleWatchLater
         )
 
         val isEmpty = videos.isEmpty()

@@ -38,3 +38,21 @@ val AppError.messageRes: Int
 fun AppError.userTitle(context: Context): String = context.getString(titleRes)
 
 fun AppError.userMessage(context: Context): String = context.getString(messageRes)
+
+/**
+ * Nội dung hiển thị đầy đủ cho một bề mặt lỗi (overlay, empty state, snackbar).
+ *
+ * Gom tiêu đề, hướng dẫn và nhãn nút thử lại vào một chỗ để mọi màn hình dùng
+ * cùng câu chữ và cùng hành vi, tránh mỗi view tự ghép chuỗi khác nhau.
+ */
+data class ErrorPresentation(
+    val title: String,
+    val message: String,
+    val retryLabel: String
+)
+
+fun AppError.presentation(context: Context): ErrorPresentation = ErrorPresentation(
+    title = userTitle(context),
+    message = userMessage(context),
+    retryLabel = context.getString(R.string.action_retry)
+)

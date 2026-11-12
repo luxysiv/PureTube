@@ -93,11 +93,11 @@ class LibraryNativeView @JvmOverloads constructor(
     fun selectedTab(): Int = selectedTabIndex
 
     private fun render() {
-        actions = VideoCardActions(
+        actions = videoCardActions(
             onClick = { onVideoClick?.invoke(it) },
-            onToggleFavorite = onToggleFavorite?.let { callback -> { video -> callback(video) } },
-            onToggleWatchLater = onToggleWatchLater?.let { callback -> { video -> callback(video) } },
-            onRemove = onRemoveHistory?.let { callback -> { video -> callback(video.id) } },
+            onToggleFavorite = onToggleFavorite,
+            onToggleWatchLater = onToggleWatchLater,
+            onRemove = onRemoveHistory,
             removeLabel = context.getString(R.string.video_remove_history)
         )
 

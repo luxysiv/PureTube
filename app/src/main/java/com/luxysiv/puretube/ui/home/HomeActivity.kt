@@ -7,13 +7,11 @@ import androidx.activity.viewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.luxysiv.puretube.data.model.VideoCategory
 import com.luxysiv.puretube.ui.base.PageActivity
 import com.luxysiv.puretube.ui.navigation.AppTab
 import com.luxysiv.puretube.ui.navigation.PageNavigator
 import com.luxysiv.puretube.ui.views.HomeNativeView
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /** Trang chủ - Activity riêng, dùng [HomeViewModel] và giao diện XML native. */
@@ -35,7 +33,7 @@ class HomeActivity : PageActivity() {
         view.onVideoClick = { video -> playAndOpenPlayer(video) }
         view.onHomeMixClick = { mix ->
             viewModel.playHomeMix(mix)
-            PageNavigator.openPlayer(this)
+            openPlayer()
         }
         view.onToggleFavorite = viewModel::toggleFavorite
         view.onToggleWatchLater = viewModel::toggleWatchLater
@@ -47,67 +45,40 @@ class HomeActivity : PageActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        restoreState(savedInstanceState)
         observeHomeState()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        val state = viewModel.uiState.value
+        outState.putString(KEY_SELECTED_TAB, state.selectedTab.name)
+        outState.putString(KEY_SELECTED_CATEGORY, state.selectedCategory.name)
+    }
+
+    /**
+     * Khôi phục tab/danh mục sau khi tiến trình bị hệ thống thu hồi.
+     * ViewModel tự giữ state khi chỉ xoay màn hình, nên ở đây chỉ cần chạy khi
+     * có bundle; [HomeViewModel] sẽ tự bỏ qua tab mặc định nếu người dùng đã
+     * chọn tab (tabPinnedByUser).
+     */
+    private fun restoreState(bundle: Bundle?) {
+        if (bundle == null) return
+        val current = viewModel.uiState.value
+        bundle.getString(KEY_SELECTED_TAB)
+            ?.let { name -> runCatching { HomeTab.valueOf(name) }.getOrNull() }
+            ?.takeIf { it != current.selectedTab }
+            ?.let(viewModel::selectTab)
+        bundle.getString(KEY_SELECTED_CATEGORY)
+            ?.let { name -> runCatching { VideoCategory.valueOf(name) }.getOrNull() }
+            ?.takeIf { it != current.selectedCategory }
+            ?.let(viewModel::selectCategory)
     }
 
     private fun observeHomeState() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                launch {
-                    viewModel.selectedTab.collect { homeView.setTab(it) }
-                }
-                launch {
-                    viewModel.selectedCategory.collect { homeView.setCategory(it) }
-                }
-                launch {
-                    combine(
-                        viewModel.trendingVideos,
-                        viewModel.isLoadingFeed,
-                        viewModel.feedError
-                    ) { videos, loading, error -> Triple(videos, loading, error) }
-                        .collect { (videos, loading, error) ->
-                            homeView.setTrending(videos, loading, error)
-                        }
-                }
-                launch {
-                    combine(
-                        viewModel.history,
-                        viewModel.homeMixes,
-                        viewModel.homeSuggestions
-                    ) { history, mixes, suggestions ->
-                        Triple(history, mixes, suggestions)
-                    }.combine(
-                        combine(
-                            viewModel.isLoadingPersonalization,
-                            viewModel.isHistoryLoaded,
-                            viewModel.feedError
-                        ) { loading, loaded, error -> Triple(loading, loaded, error) }
-                    ) { content, flags ->
-                        homeView.setPersonalization(
-                            history = content.first,
-                            mixes = content.second,
-                            suggestions = content.third,
-                            isLoading = flags.first,
-                            historyLoaded = flags.second,
-                            error = flags.third
-                        )
-                    }.collect { }
-                }
-                launch {
-                    combine(
-                        viewModel.favoriteIds,
-                        viewModel.watchLaterIds
-                    ) { favorites, watchLater -> favorites to watchLater }
-                        .collect { (favorites, watchLater) ->
-                            homeView.setLibrary(favorites, watchLater)
-                        }
-                }
-                launch {
-                    viewModel.playerState
-                        .map { it.currentVideo?.id }
-                        .distinctUntilChanged()
-                        .collect { homeView.setCurrentVideo(it) }
-                }
+                viewModel.uiState.collect { state -> homeView.render(state) }
             }
         }
     }
@@ -115,5 +86,10 @@ class HomeActivity : PageActivity() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         if (::homeView.isInitialized) homeView.updateLayoutMetrics()
+    }
+
+    private companion object {
+        const val KEY_SELECTED_TAB = "home_selected_tab"
+        const val KEY_SELECTED_CATEGORY = "home_selected_category"
     }
 }

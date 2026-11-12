@@ -50,7 +50,7 @@
     <string name="home_tab_trending">Thịnh hành</string>
     <string name="home_tab_for_you">Dành cho bạn</string>
     <string name="home_offline">Bạn đang ngoại tuyến</string>
-    <string name="home_retry">Thử lại</string>
+    <string name="action_retry">Thử lại</string>
     <string name="home_continue_watching">Xem tiếp</string>
     <string name="home_mixes">Danh sách kết hợp</string>
     <string name="home_suggestions">Đề xuất cho bạn</string>
@@ -96,7 +96,6 @@
     <string name="search_no_results_hint">Hãy thử từ khóa khác hoặc kiểm tra chính tả.</string>
     <string name="search_error_title">Không thể tìm kiếm</string>
     <string name="search_error_message">Kiểm tra kết nối mạng rồi thử lại.</string>
-    <string name="search_retry">Thử lại</string>
     <string name="search_query_fallback">Tìm \"%1$s\"</string>
 
     <!-- Trang Bạn -->
@@ -169,7 +168,6 @@
     <string name="settings_pitch">Cao độ</string>
     <string name="settings_sponsor_api_title">Máy chủ SponsorBlock</string>
     <string name="settings_clear_history_confirm">Xóa hết</string>
-    <string name="player_retry">Thử lại</string>
     <string name="player_live">TRỰC TIẾP</string>
     <string name="player_comments">Bình luận</string>
     <string name="player_description">Giới thiệu</string>

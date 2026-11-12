@@ -37,7 +37,7 @@
         android:clickable="true"
         android:focusable="true"
         android:padding="12dp"
-        android:text="@string/search_retry"
+        android:text="@string/action_retry"
         android:textColor="@color/pure_tertiary"
         android:textSize="14sp"
         android:textStyle="bold" />

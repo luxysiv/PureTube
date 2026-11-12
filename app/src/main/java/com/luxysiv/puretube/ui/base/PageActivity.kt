@@ -112,11 +112,22 @@ abstract class PageActivity : AppCompatActivity() {
         miniPlayer.attachToLifecycle(this)
         miniPlayer.bindPlayer(viewModel.player)
         miniPlayer.onExpand = {
-            PageNavigator.openPlayer(this, fromMiniPlayer = true)
+            openPlayer(fromMiniPlayer = true)
         }
         miniPlayer.onTogglePlayPause = viewModel::togglePlayPause
         miniPlayer.onNext = { viewModel.playNextVideo(force = true) }
         miniPlayer.onClose = viewModel::closePlayer
+    }
+
+    /** Phát video và mở trình phát (dùng chung cho các trang nội dung). */
+    protected fun playAndOpenPlayer(video: com.luxysiv.puretube.data.model.VideoItem) {
+        viewModel.playVideo(video)
+        openPlayer()
+    }
+
+    /** Mở trình phát, dùng chung cho mọi luồng phát (kể cả mix ở Trang chủ). */
+    protected fun openPlayer(fromMiniPlayer: Boolean = false) {
+        PageNavigator.openPlayer(this, fromMiniPlayer)
     }
 
     /**
@@ -124,12 +135,6 @@ abstract class PageActivity : AppCompatActivity() {
      * ứng thu nhỏ trình phát. Trả về null khi mini player chưa hiển thị hoặc
      * chưa được đo (PlayerActivity sẽ tự ước lượng vị trí dự phòng).
      */
-    /** Phát video và mở trình phát (dùng chung cho các trang nội dung). */
-    protected fun playAndOpenPlayer(video: com.luxysiv.puretube.data.model.VideoItem) {
-        viewModel.playVideo(video)
-        PageNavigator.openPlayer(this)
-    }
-
     fun miniPlayerVideoBoundsOnScreen(): Rect? {
         if (miniPlayer.visibility != View.VISIBLE) return null
         val target = miniPlayer.findViewById<View>(R.id.mini_player_video_container)

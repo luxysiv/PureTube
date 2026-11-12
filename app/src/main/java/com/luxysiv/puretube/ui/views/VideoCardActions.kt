@@ -26,6 +26,38 @@ class VideoCardActions(
     val onAddToQueue: ((VideoItem) -> Unit)? = null
 )
 
+/**
+ * Bộ lắp hành động chuẩn cho thẻ video.
+ *
+ * Mọi màn (Trang chủ, Đăng ký, Bạn, Tìm kiếm, Trình phát) dùng chung hàm này
+ * thay vì tự bọc lại từng callback. Nhờ đó:
+ * - callback nullable được truyền thẳng, không cần `?.let { { v -> it(v) } }`;
+ * - `onRemove` nhận `videoId` (đúng nhu cầu xoá lịch sử), tránh mỗi màn tự map;
+ * - hành vi thiếu callback (ví dụ chia sẻ) rơi về mặc định trong
+ *   [showVideoCardMenu] một cách nhất quán.
+ */
+fun videoCardActions(
+    onClick: (VideoItem) -> Unit,
+    onToggleFavorite: ((VideoItem) -> Unit)? = null,
+    onToggleWatchLater: ((VideoItem) -> Unit)? = null,
+    onPlayNext: ((VideoItem) -> Unit)? = null,
+    onAddToQueue: ((VideoItem) -> Unit)? = null,
+    onRemove: ((String) -> Unit)? = null,
+    onShare: ((VideoItem) -> Unit)? = null,
+    removeLabel: String? = null,
+    currentVideoId: String? = null
+): VideoCardActions = VideoCardActions(
+    onClick = onClick,
+    onToggleFavorite = onToggleFavorite,
+    onToggleWatchLater = onToggleWatchLater,
+    onShare = onShare,
+    onRemove = onRemove?.let { callback -> { video: VideoItem -> callback(video.id) } },
+    removeLabel = removeLabel,
+    currentVideoId = currentVideoId,
+    onPlayNext = onPlayNext,
+    onAddToQueue = onAddToQueue
+)
+
 /** Chia sẻ link video qua ứng dụng khác, giống hành động mặc định của Compose. */
 fun shareVideo(context: Context, video: VideoItem) {
     val sendIntent = Intent().apply {

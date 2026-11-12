@@ -26,8 +26,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.luxysiv.puretube.R
 import com.luxysiv.puretube.data.model.VideoItem
 import com.luxysiv.puretube.error.AppError
-import com.luxysiv.puretube.util.userMessage
-import com.luxysiv.puretube.util.userTitle
+import com.luxysiv.puretube.util.presentation
 
 /**
  * Nội dung Tìm kiếm native.
@@ -193,6 +192,9 @@ class SearchNativeView @JvmOverloads constructor(
     /** true nếu Back nên xoá tìm kiếm thay vì rời trang. */
     fun hasActiveSearch(): Boolean = query.isNotEmpty() || isShowingResults
 
+    /** Từ khoá hiện tại, dùng để lưu/khôi phục state. */
+    fun currentQuery(): String = query
+
     fun clearSearchAndFocus() {
         setQuery("")
         onQueryChange?.invoke("")
@@ -234,9 +236,9 @@ class SearchNativeView @JvmOverloads constructor(
         loading.visibility = if (isSearching) View.VISIBLE else View.GONE
         list.visibility = if (isSearching) View.GONE else View.VISIBLE
 
-        actions = VideoCardActions(
+        actions = videoCardActions(
             onClick = { onVideoClick?.invoke(it) },
-            onToggleFavorite = onToggleFavorite?.let { callback -> { video -> callback(video) } },
+            onToggleFavorite = onToggleFavorite,
             onToggleWatchLater = onWatchLaterIdsCallback()
         )
 
@@ -570,8 +572,10 @@ class SearchNativeView @JvmOverloads constructor(
         private val retry: TextView = view.findViewById(R.id.search_error_retry)
 
         fun bind(error: AppError, onRetry: () -> Unit) {
-            title.text = error.userTitle(context)
-            message.text = error.userMessage(context)
+            val presentation = error.presentation(context)
+            title.text = presentation.title
+            message.text = presentation.message
+            retry.text = presentation.retryLabel
             retry.setOnClickListener { onRetry() }
         }
     }

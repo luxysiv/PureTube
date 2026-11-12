@@ -17,6 +17,7 @@ import com.luxysiv.puretube.BuildConfig
 import com.luxysiv.puretube.R
 import com.luxysiv.puretube.data.model.SponsorCategory
 import com.luxysiv.puretube.data.model.SponsorMode
+import com.luxysiv.puretube.player.PurePlayerState
 import com.luxysiv.puretube.ui.adaptive.WindowWidthClass
 import com.luxysiv.puretube.ui.adaptive.windowWidthClassForWidth
 import com.luxysiv.puretube.util.Formatters
@@ -48,6 +49,40 @@ data class SettingsState(
     val hideComments: Boolean = false,
     val hideRelated: Boolean = false,
     val hideDescription: Boolean = false
+)
+
+/**
+ * Chuyển trạng thái phát/cài đặt thành [SettingsState] hiển thị.
+ *
+ * Trước đây Activity chép tay từng trường; gom vào một mapping duy nhất để
+ * thêm trường mới không bị bỏ sót và có thể test mà không cần Activity.
+ */
+fun PurePlayerState.toSettingsState(): SettingsState = SettingsState(
+    isBackgroundPlayEnabled = isBackgroundPlayEnabled,
+    isAutoNextEnabled = isAutoNextEnabled,
+    isAutoPiPEnabled = isAutoPiPEnabled,
+    isResumeEnabled = isResumeEnabled,
+    isSponsorBlockEnabled = isSponsorBlockEnabled,
+    isSkipSilenceEnabled = isSkipSilenceEnabled,
+    sleepTimerMinutes = sleepTimerMinutes,
+    playbackSpeed = playbackSpeed,
+    playbackPitch = playbackPitch,
+    wifiQualityLabel = wifiQualityLabel,
+    mobileQualityLabel = mobileQualityLabel,
+    wifiQualityHeight = wifiQualityHeight,
+    mobileQualityHeight = mobileQualityHeight,
+    isDataSaverEnabled = isDataSaverEnabled,
+    availableQualities = availableQualities,
+    sponsorNotify = sponsorNotify,
+    sponsorShowSkipButton = sponsorShowSkipButton,
+    sponsorGracefulRewind = sponsorGracefulRewind,
+    sponsorApiUrl = sponsorApiUrl,
+    sponsorCategoryModes = sponsorCategoryModes,
+    sponsorWhitelistCount = sponsorWhitelistCount,
+    isCurrentChannelSponsorWhitelisted = isCurrentChannelSponsorWhitelisted,
+    hideComments = hideComments,
+    hideRelated = hideRelated,
+    hideDescription = hideDescription
 )
 
 /**

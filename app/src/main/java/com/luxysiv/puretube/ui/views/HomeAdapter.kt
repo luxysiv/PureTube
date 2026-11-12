@@ -9,6 +9,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
+import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.button.MaterialButton
@@ -16,8 +17,7 @@ import com.luxysiv.puretube.R
 import com.luxysiv.puretube.data.model.HomeMix
 import com.luxysiv.puretube.data.model.VideoItem
 import com.luxysiv.puretube.error.AppError
-import com.luxysiv.puretube.util.userMessage
-import com.luxysiv.puretube.util.userTitle
+import com.luxysiv.puretube.util.presentation
 
 /** Một dòng trong lưới Trang chủ. Dữ liệu thuần để so sánh/rebuild dễ dàng. */
 sealed interface HomeRow {
@@ -74,7 +74,8 @@ class HomeAdapter(
         // kể cả khi trang chỉ resume sau khi đóng trình phát. Bỏ qua
         // notifyDataSetChanged() khi dữ liệu không đổi để RecyclerView không
         // rebind toàn bộ thẻ (nguồn gốc của cú nháy đen thumbnail).
-        val sameRows = rows == this.rows
+        val oldRows = this.rows
+        val sameRows = rows == oldRows
         val sameState = favoriteIds == this.favoriteIds &&
             watchLaterIds == this.watchLaterIds &&
             watchProgress == this.watchProgress &&
@@ -87,14 +88,17 @@ class HomeAdapter(
         this.onRetry = onRetry
         this.onExploreTrending = onExploreTrending
         this.onMixClick = onMixClick
-        if (!sameRows || !sameState) {
-            if (sameRows && !sameState) {
-                // Rows không đổi, chỉ state hiển thị (yêu thích/xem sau/tiến độ/đang phát):
-                // cập nhật các item có thể bị ảnh hưởng thay vì rebind toàn bộ feed.
-                notifyItemRangeChanged(0, itemCount)
-            } else {
-                notifyDataSetChanged()
+        when {
+            !sameRows -> {
+                // DiffUtil giữ nguyên ViewHolder/thẻ không đổi: chỉ chèn/xoá/di
+                // chuyển đúng phần thay đổi nên thumbnail không bị nháy.
+                DiffUtil.calculateDiff(HomeRowDiff(oldRows, rows))
+                    .dispatchUpdatesTo(this)
             }
+
+            // Rows không đổi, chỉ state hiển thị (yêu thích/xem sau/tiến độ/đang
+            // phát): cập nhật tại chỗ thay vì rebind toàn bộ feed.
+            !sameState -> notifyItemRangeChanged(0, itemCount)
         }
     }
 
@@ -216,7 +220,7 @@ class HomeAdapter(
         val retry: View = view.findViewById(R.id.home_offline_retry)
 
         fun bind(error: AppError) {
-            title.text = error.userTitle(itemView.context)
+            title.text = error.presentation(itemView.context).title
         }
     }
 
@@ -250,6 +254,7 @@ class HomeAdapter(
 
         fun bind(kind: EmptyKind, error: AppError?, onAction: () -> Unit) {
             val context = itemView.context
+            val presentation = error?.presentation(context)
             val data = when (kind) {
                 EmptyKind.NO_HISTORY -> Triple(
                     R.drawable.ic_history,
@@ -265,9 +270,9 @@ class HomeAdapter(
 
                 EmptyKind.OFFLINE_SUGGESTIONS -> Triple(
                     R.drawable.ic_cloud_off,
-                    error?.userTitle(context)
+                    presentation?.title
                         ?: context.getString(R.string.home_no_suggestions_offline_title),
-                    error?.userMessage(context)
+                    presentation?.message
                         ?: context.getString(R.string.home_no_suggestions_offline_message)
                 )
 
@@ -279,19 +284,20 @@ class HomeAdapter(
 
                 EmptyKind.EMPTY_FEED_OFFLINE -> Triple(
                     R.drawable.ic_cloud_off,
-                    error?.userTitle(context)
+                    presentation?.title
                         ?: context.getString(R.string.home_empty_feed_offline_title),
-                    error?.userMessage(context)
+                    presentation?.message
                         ?: context.getString(R.string.home_empty_feed_offline_message)
                 )
             }
             icon.setImageResource(data.first)
             title.text = data.second
             message.text = data.third
-            action.text = context.getString(
-                if (kind == EmptyKind.NO_HISTORY) R.string.home_explore_trending
-                else R.string.home_retry
-            )
+            action.text = if (kind == EmptyKind.NO_HISTORY) {
+                context.getString(R.string.home_explore_trending)
+            } else {
+                presentation?.retryLabel ?: context.getString(R.string.action_retry)
+            }
             action.setOnClickListener { onAction() }
         }
     }
@@ -305,6 +311,34 @@ class HomeAdapter(
         const val TYPE_MIXES = 5
         const val TYPE_EMPTY = 6
     }
+}
+
+/** So sánh hai danh sách [HomeRow] để RecyclerView chỉ cập nhật phần thay đổi. */
+private class HomeRowDiff(
+    private val oldRows: List<HomeRow>,
+    private val newRows: List<HomeRow>
+) : DiffUtil.Callback() {
+
+    override fun getOldListSize(): Int = oldRows.size
+
+    override fun getNewListSize(): Int = newRows.size
+
+    override fun areItemsTheSame(oldPosition: Int, newPosition: Int): Boolean {
+        val old = oldRows[oldPosition]
+        val new = newRows[newPosition]
+        return when (old) {
+            is HomeRow.Video -> (new as? HomeRow.Video)?.video?.id == old.video.id
+            is HomeRow.Header -> (new as? HomeRow.Header)?.title == old.title
+            is HomeRow.Empty -> (new as? HomeRow.Empty)?.kind == old.kind
+            is HomeRow.Offline -> new is HomeRow.Offline
+            is HomeRow.Continue -> new is HomeRow.Continue
+            is HomeRow.Mixes -> new is HomeRow.Mixes
+            HomeRow.Skeleton -> new is HomeRow.Skeleton
+        }
+    }
+
+    override fun areContentsTheSame(oldPosition: Int, newPosition: Int): Boolean =
+        oldRows[oldPosition] == newRows[newPosition]
 }
 
 /** Kệ ngang "Xem tiếp" dùng lại [VideoCardView]. */
