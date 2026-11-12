@@ -1392,9 +1392,6 @@ class PlaybackCoordinator(
         }
     }
 
-    private fun sponsorChannelKey(video: VideoItem): String =
-        video.channelId.ifBlank { video.channelTitle }
-
     /**
      * Nhãn chất lượng hiển thị trên UI.
      *
