@@ -1,6 +1,7 @@
 package com.luxysiv.puretube.data.local
 
 import android.content.Context
+import com.luxysiv.puretube.error.runAppCatchingBlocking
 import org.json.JSONArray
 
 /**
@@ -16,14 +17,12 @@ class SearchHistoryStore(context: Context) {
 
     fun load(): List<String> {
         val raw = prefs.getString(KEY_HISTORY, null) ?: return emptyList()
-        return try {
+        return runAppCatchingBlocking {
             val array = JSONArray(raw)
             (0 until array.length()).mapNotNull { index ->
                 array.optString(index).trim().takeIf { it.isNotEmpty() }
             }
-        } catch (_: Exception) {
-            emptyList()
-        }
+        }.getOrElse(emptyList())
     }
 
     fun add(query: String, limit: Int = 10): List<String> {

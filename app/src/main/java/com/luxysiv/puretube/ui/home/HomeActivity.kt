@@ -66,10 +66,10 @@ class HomeActivity : PageActivity() {
                     combine(
                         viewModel.trendingVideos,
                         viewModel.isLoadingFeed,
-                        viewModel.isFeedOnline
-                    ) { videos, loading, online -> Triple(videos, loading, online) }
-                        .collect { (videos, loading, online) ->
-                            homeView.setTrending(videos, loading, online)
+                        viewModel.feedError
+                    ) { videos, loading, error -> Triple(videos, loading, error) }
+                        .collect { (videos, loading, error) ->
+                            homeView.setTrending(videos, loading, error)
                         }
                 }
                 launch {
@@ -83,8 +83,8 @@ class HomeActivity : PageActivity() {
                         combine(
                             viewModel.isLoadingPersonalization,
                             viewModel.isHistoryLoaded,
-                            viewModel.isFeedOnline
-                        ) { loading, loaded, online -> Triple(loading, loaded, online) }
+                            viewModel.feedError
+                        ) { loading, loaded, error -> Triple(loading, loaded, error) }
                     ) { content, flags ->
                         homeView.setPersonalization(
                             history = content.first,
@@ -92,7 +92,7 @@ class HomeActivity : PageActivity() {
                             suggestions = content.third,
                             isLoading = flags.first,
                             historyLoaded = flags.second,
-                            online = flags.third
+                            error = flags.third
                         )
                     }.collect { }
                 }

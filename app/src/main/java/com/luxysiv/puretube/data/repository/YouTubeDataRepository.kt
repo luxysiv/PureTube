@@ -6,6 +6,9 @@ import com.luxysiv.puretube.data.model.PlaybackData
 import com.luxysiv.puretube.data.model.VideoCategory
 import com.luxysiv.puretube.data.model.VideoDetails
 import com.luxysiv.puretube.data.model.VideoItem
+import com.luxysiv.puretube.error.AppError
+import com.luxysiv.puretube.error.AppResult
+import com.luxysiv.puretube.error.runAppCatching
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -21,26 +24,22 @@ import kotlinx.coroutines.withContext
  *  3. InnerTube `browse` — feed danh mục Trang chủ (không dùng tìm kiếm).
  *  4. InnerTube `search` + parse trang youtube.com — tìm kiếm dự phòng.
  *
- * Không còn danh sách video hard-code: khi ngoại tuyến, feed trả về rỗng và
- * UI hiển thị trạng thái lỗi/ngoại tuyến để người dùng thử lại.
+ * Không còn danh sách video hard-code: khi ngoại tuyến, feed trả về lỗi để UI
+ * hiển thị trạng thái ngoại tuyến và nút thử lại.
+ *
+ * Mọi API công khai trả [AppResult] thay vì `null`/danh sách rỗng, nhờ đó tầng
+ * UI phân biệt được "không có dữ liệu" với lỗi mạng/dữ liệu hỏng.
  */
-/** Kết quả tải feed kèm nguồn dữ liệu, thay cho cờ global dễ bị race. */
-data class FeedResult(
-    val videos: List<VideoItem>,
-    val isOnline: Boolean
-)
-
-/** Kết quả tìm kiếm: phân biệt "không có kết quả" với "lỗi mạng". */
-data class SearchResult(
-    val videos: List<VideoItem>,
-    val isOnline: Boolean,
-    val failed: Boolean
-)
-
 object YouTubeDataRepository {
 
     private const val FEED_CACHE_TTL_MS = 5 * 60 * 1000L
     private val feedCache = mutableMapOf<VideoCategory, Pair<Long, List<VideoItem>>>()
+
+    /** Kết quả tải feed nội bộ: giữ cả trường hợp request thành công nhưng rỗng. */
+    private data class FeedFetch(
+        val videos: List<VideoItem>,
+        val loaded: Boolean
+    )
 
     /**
      * Feed công khai của từng tab Trang chủ.
@@ -76,46 +75,53 @@ object YouTubeDataRepository {
     suspend fun loadTrendingVideos(
         category: VideoCategory = VideoCategory.ALL,
         forceRefresh: Boolean = false
-    ): FeedResult = withContext(Dispatchers.IO) {
+    ): AppResult<List<VideoItem>> = withContext(Dispatchers.IO) {
         if (!forceRefresh) {
-            cachedFeed(category)?.let { return@withContext FeedResult(it, true) }
+            cachedFeed(category)?.let { return@withContext AppResult.Success(it) }
         }
 
-        val result = if (category == VideoCategory.ALL) {
-            fetchAllCategoryFeeds()
+        val fetched = runAppCatching {
+            if (category == VideoCategory.ALL) {
+                fetchAllCategoryFeeds()
+            } else {
+                fetchCategoryFeed(category)
+            }
+        }
+        val fetch = fetched.getOrNull()
+            ?: return@withContext AppResult.Failure(
+                fetched.errorOrNull() ?: AppError.Unknown()
+            )
+
+        if (fetch.videos.isNotEmpty()) {
+            putFeedCache(category, fetch.videos)
+        }
+        if (fetch.loaded) {
+            AppResult.Success(fetch.videos)
         } else {
-            fetchCategoryFeed(category)
+            AppResult.Failure(AppError.Network())
         }
-
-        if (result.videos.isNotEmpty()) {
-            putFeedCache(category, result.videos)
-        }
-        result
     }
 
-    suspend fun getTrendingVideos(category: VideoCategory = VideoCategory.ALL): List<VideoItem> =
-        loadTrendingVideos(category).videos
-
-    /** Tìm kiếm video — trả kèm trạng thái mạng để UI phân biệt rỗng và lỗi. */
-    suspend fun searchVideosWithStatus(query: String): SearchResult =
+    /** Tìm kiếm video — trả lỗi có phân loại để UI phân biệt rỗng và lỗi. */
+    suspend fun searchVideosWithStatus(query: String): AppResult<List<VideoItem>> =
         withContext(Dispatchers.IO) {
             val trimmed = query.trim()
             if (trimmed.isEmpty()) {
-                return@withContext SearchResult(emptyList(), isOnline = true, failed = false)
+                return@withContext AppResult.Success(emptyList())
             }
 
-            // InnerTube `search`; nếu lỗi thì parse trang kết quả youtube.com.
-            val online = searchOnline(trimmed)
-            if (online.isNotEmpty()) {
-                return@withContext SearchResult(online, isOnline = true, failed = false)
-            }
-
-            // Không còn danh sách video hard-code để tìm khi ngoại tuyến.
-            SearchResult(emptyList(), isOnline = false, failed = true)
+            // InnerTube `search`; nếu lỗi/rỗng thì parse trang kết quả youtube.com.
+            runAppCatching { YouTubeWebDataSource.search(trimmed) }.fold(
+                onSuccess = { videos ->
+                    if (videos.isNotEmpty()) {
+                        AppResult.Success(videos)
+                    } else {
+                        AppResult.Failure(AppError.Network())
+                    }
+                },
+                onFailure = { AppResult.Failure(it) }
+            )
         }
-
-    suspend fun searchVideos(query: String): List<VideoItem> =
-        searchVideosWithStatus(query).videos
 
     private fun cachedFeed(category: VideoCategory): List<VideoItem>? =
         synchronized(feedCache) {
@@ -134,38 +140,45 @@ object YouTubeDataRepository {
     }
 
     /** Gợi ý tìm kiếm THẬT (YouTube autocomplete) — danh sách chữ như khi gõ trên youtube.com. */
-    suspend fun getSearchSuggestions(query: String, limit: Int = 10): List<String> =
-        SearchSuggestionDataSource.suggestions(query, limit)
+    suspend fun getSearchSuggestions(query: String, limit: Int = 10): AppResult<List<String>> =
+        runAppCatching { SearchSuggestionDataSource.suggestions(query, limit) }
 
     /**
      * Lấy kế hoạch phát (DASH tự dựng/HLS/progressive) và danh sách video liên
      * quan của video bằng InnerTube `player` + `next`.
-     * Trả về null khi mọi client player đều không trả luồng dùng được.
+     * Trả lỗi khi mọi client player đều không trả luồng dùng được.
      */
-    suspend fun getPlaybackData(video: VideoItem): PlaybackData? = withContext(Dispatchers.IO) {
-        runCatching {
-            val player = YouTubePlayerDataSource.playbackBlocking(video.id) ?: return@runCatching null
-            val metadata = YouTubeMetadataDataSource.fetchBlocking(video.id)
-            PlaybackData(
-                plan = player.plan,
-                related = metadata?.related.orEmpty(),
-                details = mergeDetails(player.details, metadata?.details)
-            )
-        }.getOrNull()
-    }
+    suspend fun getPlaybackData(video: VideoItem): AppResult<PlaybackData> =
+        withContext(Dispatchers.IO) {
+            load {
+                YouTubePlayerDataSource.playbackBlocking(video.id)?.let { player ->
+                    // Metadata `next` là phần phụ: lỗi ở đây không làm mất luồng phát.
+                    val metadata = runAppCatching {
+                        YouTubeMetadataDataSource.fetchBlocking(video.id)
+                    }.getOrNull()
+                    PlaybackData(
+                        plan = player.plan,
+                        related = metadata?.related.orEmpty(),
+                        details = mergeDetails(player.details, metadata?.details)
+                    )
+                }
+            }
+        }
 
     /** Thông tin chi tiết của video (mô tả đầy đủ...) khi khôi phục phiên xem. */
-    suspend fun getVideoDetails(videoId: String): VideoDetails? = withContext(Dispatchers.IO) {
-        runCatching {
-            YouTubeMetadataDataSource.cachedBlocking(videoId)?.details
-                ?: YouTubeMetadataDataSource.fetchBlocking(videoId)?.details
-        }.getOrNull()
-    }
+    suspend fun getVideoDetails(videoId: String): AppResult<VideoDetails> =
+        withContext(Dispatchers.IO) {
+            load {
+                YouTubeMetadataDataSource.cachedBlocking(videoId)?.details
+                    ?: YouTubeMetadataDataSource.fetchBlocking(videoId)?.details
+            }
+        }
 
-    /** "Danh sách kết hợp" YouTube của video; null khi không lấy được (dùng related làm dự phòng). */
-    suspend fun getMixPlaylist(videoId: String): MixPlaylist? = withContext(Dispatchers.IO) {
-        runCatching { YouTubeMixDataSource.mixPlaylistBlocking(videoId) }.getOrNull()
-    }
+    /** "Danh sách kết hợp" YouTube của video; lỗi khi không lấy được (dùng related làm dự phòng). */
+    suspend fun getMixPlaylist(videoId: String): AppResult<MixPlaylist> =
+        withContext(Dispatchers.IO) {
+            load { YouTubeMixDataSource.mixPlaylistBlocking(videoId) }
+        }
 
     /**
      * Mix của một video vừa xem để dựng kệ gợi ý ở trang chủ.
@@ -173,60 +186,74 @@ object YouTubeDataRepository {
      * Không đụng tới phiên mix của trình phát, nhờ vậy trang chủ có thể tải
      * nhiều mix nền mà không làm lệch nút Next/Previous của video đang phát.
      */
-    suspend fun getHomeMix(videoId: String): MixPlaylist? = withContext(Dispatchers.IO) {
-        runCatching { YouTubeMixDataSource.homeMixBlocking(videoId) }.getOrNull()
-    }
-
-    /** Trang kế tiếp của mix đang phát (tối đa 25 video). */
-    suspend fun getMoreMix(mixId: String): MixPlaylist? = withContext(Dispatchers.IO) {
-        runCatching { YouTubeMixDataSource.moreMixBlocking(mixId) }.getOrNull()
-    }
-
-    /** Một trang bình luận thật; null nghĩa là lỗi mạng. */
-    suspend fun getComments(videoId: String, loadMore: Boolean): CommentPage? =
+    suspend fun getHomeMix(videoId: String): AppResult<MixPlaylist> =
         withContext(Dispatchers.IO) {
-            runCatching {
-                YouTubeCommentsDataSource.commentsBlocking(videoId, loadMore)
-            }.getOrNull()
+            load { YouTubeMixDataSource.homeMixBlocking(videoId) }
         }
 
-    /** Phản hồi thật của một bình luận; null nghĩa là lỗi mạng. */
+    /** Trang kế tiếp của mix đang phát (tối đa 25 video). */
+    suspend fun getMoreMix(mixId: String): AppResult<MixPlaylist> =
+        withContext(Dispatchers.IO) {
+            load { YouTubeMixDataSource.moreMixBlocking(mixId) }
+        }
+
+    /** Một trang bình luận thật; lỗi khi không tải được (mạng/JSON). */
+    suspend fun getComments(videoId: String, loadMore: Boolean): AppResult<CommentPage> =
+        withContext(Dispatchers.IO) {
+            load { YouTubeCommentsDataSource.commentsBlocking(videoId, loadMore) }
+        }
+
+    /** Phản hồi thật của một bình luận; lỗi khi không tải được (mạng/JSON). */
     suspend fun getCommentReplies(
         videoId: String,
         commentId: String,
         loadMore: Boolean
-    ): CommentPage? = withContext(Dispatchers.IO) {
-        runCatching {
+    ): AppResult<CommentPage> = withContext(Dispatchers.IO) {
+        load {
             YouTubeCommentsDataSource.commentRepliesBlocking(videoId, commentId, loadMore)
-        }.getOrNull()
+        }
     }
 
-    /** Tìm kiếm online: InnerTube `search`, dự phòng parse trang kết quả. */
-    private suspend fun searchOnline(query: String): List<VideoItem> =
-        runCatching { YouTubeWebDataSource.search(query) }.getOrDefault(emptyList())
+    /**
+     * Gọi một nguồn trả nullable rồi chuẩn hoá thành [AppResult].
+     *
+     * `null` nghĩa là nguồn đã trả lời nhưng không có dữ liệu dùng được; exception
+     * được quy về [AppError] tương ứng. Cancellation luôn được ném lại.
+     */
+    private suspend fun <T : Any> load(block: suspend () -> T?): AppResult<T> =
+        runAppCatching { block() }.fold(
+            onSuccess = { value ->
+                if (value == null) {
+                    AppResult.Failure(AppError.Unavailable())
+                } else {
+                    AppResult.Success(value)
+                }
+            },
+            onFailure = { AppResult.Failure(it) }
+        )
 
-    /** Tải feed của một tab; `isOnline = false` khi mọi request đều thất bại. */
-    private suspend fun fetchCategoryFeed(category: VideoCategory): FeedResult {
+    /** Tải feed của một tab; `loaded = false` khi request thất bại. */
+    private suspend fun fetchCategoryFeed(category: VideoCategory): FeedFetch {
         val feeds = CATEGORY_FEEDS[category].orEmpty()
-        if (feeds.isEmpty()) return FeedResult(emptyList(), isOnline = false)
+        if (feeds.isEmpty()) return FeedFetch(emptyList(), loaded = false)
 
         val pages = feeds.map { YouTubeWebDataSource.categoryVideos(it) }
-        return FeedResult(
+        return FeedFetch(
             videos = pages.filterNotNull().flatten().distinctBy { it.id },
-            isOnline = pages.any { it != null }
+            loaded = pages.any { it != null }
         )
     }
 
     /** "Tất cả": tải song song các feed danh mục rồi trộn xen kẽ. */
-    private suspend fun fetchAllCategoryFeeds(): FeedResult = coroutineScope {
+    private suspend fun fetchAllCategoryFeeds(): FeedFetch = coroutineScope {
         val feeds = CATEGORY_FEEDS.values.flatten()
         val pages = feeds.map { feed ->
             async { YouTubeWebDataSource.categoryVideos(feed) }
         }.awaitAll()
 
-        FeedResult(
+        FeedFetch(
             videos = interleave(pages.filterNotNull()).distinctBy { it.id }.take(60),
-            isOnline = pages.any { it != null }
+            loaded = pages.any { it != null }
         )
     }
 

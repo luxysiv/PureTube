@@ -5,6 +5,7 @@ import com.luxysiv.puretube.data.model.SponsorCategory
 import com.luxysiv.puretube.data.model.SponsorMode
 import com.luxysiv.puretube.data.model.defaultSponsorCategoryModes
 import com.luxysiv.puretube.data.repository.SponsorBlockDataSource
+import com.luxysiv.puretube.error.runAppCatchingBlocking
 
 /** Toàn bộ tuỳ chọn người dùng, lưu bền trên thiết bị. */
 data class AppSettings(
@@ -126,7 +127,7 @@ class SettingsStore(context: Context) {
             if (separator <= 0 || separator == entry.lastIndex) return@mapNotNull null
             val category = SponsorCategory.fromApiName(entry.substring(0, separator))
                 ?: return@mapNotNull null
-            val mode = runCatching {
+            val mode = runAppCatchingBlocking {
                 SponsorMode.valueOf(entry.substring(separator + 1))
             }.getOrNull() ?: return@mapNotNull null
             category.apiName to mode

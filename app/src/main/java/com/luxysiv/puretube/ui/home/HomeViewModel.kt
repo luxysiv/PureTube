@@ -6,8 +6,9 @@ import com.luxysiv.puretube.data.database.VideoEntity
 import com.luxysiv.puretube.data.model.HomeMix
 import com.luxysiv.puretube.data.model.VideoCategory
 import com.luxysiv.puretube.data.model.VideoItem
-import com.luxysiv.puretube.data.repository.FeedResult
 import com.luxysiv.puretube.data.repository.YouTubeDataRepository
+import com.luxysiv.puretube.error.AppError
+import com.luxysiv.puretube.error.runAppCatching
 import com.luxysiv.puretube.ui.base.PureTubeViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -55,9 +56,9 @@ class HomeViewModel(application: Application) : PureTubeViewModel(application) {
     private val _isHistoryLoaded = MutableStateFlow(false)
     val isHistoryLoaded: StateFlow<Boolean> = _isHistoryLoaded.asStateFlow()
 
-    /** true = feed lấy được từ YouTube; false = ngoại tuyến/lỗi mạng (feed rỗng). */
-    private val _isFeedOnline = MutableStateFlow(true)
-    val isFeedOnline: StateFlow<Boolean> = _isFeedOnline.asStateFlow()
+    /** Lỗi feed gần nhất; null = tải được từ YouTube (kể cả khi danh mục rỗng). */
+    private val _feedError = MutableStateFlow<AppError?>(null)
+    val feedError: StateFlow<AppError?> = _feedError.asStateFlow()
 
     /**
      * Mix của những video vừa xem, dùng cho kệ "Danh sách kết hợp" ở trang chủ.
@@ -104,8 +105,8 @@ class HomeViewModel(application: Application) : PureTubeViewModel(application) {
         loadTrendingFeed(_selectedCategory.value, forceRefresh = true)
         // Làm mới cả phần cá nhân hoá: mix và gợi ý dựa trên lịch sử hiện tại.
         viewModelScope.launch {
-            val entries = runCatching { videoDao.getHistory().first() }
-                .getOrDefault(emptyList())
+            val entries = runAppCatching { videoDao.getHistory().first() }
+                .getOrElse(emptyList())
             val seeds = entries.take(HOME_MIX_SEED_COUNT)
             homeMixSeedIds = seeds.map { it.videoId }
             loadHomeMixes(seeds)
@@ -119,17 +120,14 @@ class HomeViewModel(application: Application) : PureTubeViewModel(application) {
         val requestId = ++feedRequestId
         viewModelScope.launch {
             _isLoadingFeed.value = true
-            val result = runCatching {
-                YouTubeDataRepository.loadTrendingVideos(category, forceRefresh)
-            }.getOrElse {
-                FeedResult(emptyList(), isOnline = false)
-            }
+            val result = YouTubeDataRepository.loadTrendingVideos(category, forceRefresh)
 
             if (requestId != feedRequestId) return@launch
-            _trendingVideos.value = result.videos
+            val videos = result.getOrNull().orEmpty()
+            _trendingVideos.value = videos
             // Coordinator dùng danh sách này làm phương án cuối khi hết mix/related.
-            playbackController.setTrending(result.videos)
-            _isFeedOnline.value = result.isOnline
+            playbackController.setTrending(videos)
+            _feedError.value = result.errorOrNull()
             _isLoadingFeed.value = false
         }
     }
@@ -196,7 +194,7 @@ class HomeViewModel(application: Application) : PureTubeViewModel(application) {
             try {
                 val mixes = seeds.mapNotNull { entry ->
                     val playlist = YouTubeDataRepository.getHomeMix(entry.videoId)
-                        ?: return@mapNotNull null
+                        .getOrNull() ?: return@mapNotNull null
                     HomeMix(seed = entry.toVideoItem(), playlist = playlist)
                 }
                 // Lịch sử có thể đã đổi trong lúc mạng trả kết quả.
@@ -217,8 +215,8 @@ class HomeViewModel(application: Application) : PureTubeViewModel(application) {
     /** Ghép video của các mix thành dải gợi ý, bỏ video đã xem và video trùng. */
     private suspend fun buildHomeSuggestions(mixes: List<HomeMix>): List<VideoItem> {
         if (mixes.isEmpty()) return emptyList()
-        val watched = runCatching { videoDao.getWatchedVideoIds() }
-            .getOrDefault(emptyList())
+        val watched = runAppCatching { videoDao.getWatchedVideoIds() }
+            .getOrElse(emptyList())
             .toSet()
         val excluded = watched + mixes.map { it.seed.id }
         val lists = mixes.map { homeMix ->

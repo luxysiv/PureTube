@@ -13,8 +13,10 @@ import com.luxysiv.puretube.data.model.SponsorCategory
 import com.luxysiv.puretube.data.model.SponsorMode
 import com.luxysiv.puretube.data.model.VideoDetails
 import com.luxysiv.puretube.data.model.VideoItem
+import com.luxysiv.puretube.error.AppError
 import com.luxysiv.puretube.player.AutoPlayMode
 import com.luxysiv.puretube.player.LibraryFlags
+import com.luxysiv.puretube.player.PlaybackFailure
 import com.luxysiv.puretube.player.PlaybackControllerProvider
 import com.luxysiv.puretube.player.PlaybackOrigin
 import com.luxysiv.puretube.player.PlaybackPosition
@@ -23,6 +25,7 @@ import com.luxysiv.puretube.player.PurePlayerState
 import com.luxysiv.puretube.player.QueueUiState
 import com.luxysiv.puretube.player.SponsorUiState
 import com.luxysiv.puretube.util.Formatters
+import com.luxysiv.puretube.util.userMessage
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -69,13 +72,9 @@ abstract class PureTubeViewModel(application: Application) : AndroidViewModel(ap
     /** Mô tả đầy đủ + lượt xem/thích/avatar kênh thật của video đang xem. */
     val videoDetails: StateFlow<VideoDetails?> = playbackController.details
 
-    /** true = không trích/phát được video -> hiển thị màn hình lỗi có nút thử lại. */
-    private val _playbackFailed = MutableStateFlow(false)
-    val playbackFailed: StateFlow<Boolean> = _playbackFailed.asStateFlow()
-
-    /** Chi tiết lỗi phát gần nhất (mã lỗi ExoPlayer hoặc bước trích xuất). */
-    private val _playbackFailureDetail = MutableStateFlow<String?>(null)
-    val playbackFailureDetail: StateFlow<String?> = _playbackFailureDetail.asStateFlow()
+    /** Lỗi phát gần nhất; null = đang phát/tải bình thường. */
+    private val _playbackFailure = MutableStateFlow<PlaybackFailure?>(null)
+    val playbackFailure: StateFlow<PlaybackFailure?> = _playbackFailure.asStateFlow()
 
     /** Snackbar/toast ngắn cho lỗi link, clipboard, khôi phục dữ liệu... */
     private val _message = MutableStateFlow<String?>(null)
@@ -129,8 +128,7 @@ abstract class PureTubeViewModel(application: Application) : AndroidViewModel(ap
         val metered = projection.metered
         val failure = playback.failure
 
-        _playbackFailed.value = failure != null
-        _playbackFailureDetail.value = failure?.detail ?: failure?.message
+        _playbackFailure.value = failure
 
         _playerState.update { current ->
             current.copy(
@@ -187,6 +185,11 @@ abstract class PureTubeViewModel(application: Application) : AndroidViewModel(ap
     /** Cho ViewModel con đẩy thông báo ngắn lên snackbar của trang. */
     protected fun postMessage(text: String) {
         _message.value = text
+    }
+
+    /** Đẩy lỗi đã chuẩn hoá lên snackbar với nội dung hướng dẫn thống nhất. */
+    protected fun postError(error: AppError) {
+        postMessage(error.userMessage(getApplication<Application>()))
     }
 
     // ------------------------------------------------------------------

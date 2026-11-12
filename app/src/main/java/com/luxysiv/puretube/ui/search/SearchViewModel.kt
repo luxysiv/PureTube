@@ -4,8 +4,9 @@ import android.app.Application
 import androidx.lifecycle.viewModelScope
 import com.luxysiv.puretube.data.model.VideoCategory
 import com.luxysiv.puretube.data.model.VideoItem
-import com.luxysiv.puretube.data.repository.SearchResult
 import com.luxysiv.puretube.data.repository.YouTubeDataRepository
+import com.luxysiv.puretube.error.AppError
+import com.luxysiv.puretube.error.runAppCatching
 import com.luxysiv.puretube.ui.base.PureTubeViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -33,9 +34,9 @@ class SearchViewModel(application: Application) : PureTubeViewModel(application)
     private val _isShowingResults = MutableStateFlow(false)
     val isShowingResults: StateFlow<Boolean> = _isShowingResults.asStateFlow()
 
-    /** true = lần tìm gần nhất lỗi mạng (khác với "không có kết quả"). */
-    private val _searchError = MutableStateFlow(false)
-    val searchError: StateFlow<Boolean> = _searchError.asStateFlow()
+    /** Lỗi của lần tìm gần nhất (khác với "không có kết quả"); null = thành công. */
+    private val _searchError = MutableStateFlow<AppError?>(null)
+    val searchError: StateFlow<AppError?> = _searchError.asStateFlow()
 
     /** Gợi ý tìm kiếm THẬT từ YouTube autocomplete (giống danh sách chữ của youtube.com). */
     private val _searchSuggestions = MutableStateFlow<List<String>>(emptyList())
@@ -60,9 +61,9 @@ class SearchViewModel(application: Application) : PureTubeViewModel(application)
 
     init {
         viewModelScope.launch {
-            val videos = runCatching {
-                YouTubeDataRepository.loadTrendingVideos(VideoCategory.ALL).videos
-            }.getOrDefault(emptyList())
+            val videos = YouTubeDataRepository.loadTrendingVideos(VideoCategory.ALL)
+                .getOrNull()
+                .orEmpty()
             _popularSearches.value = buildPopularSearches(videos)
         }
     }
@@ -72,7 +73,7 @@ class SearchViewModel(application: Application) : PureTubeViewModel(application)
         searchJob?.cancel()
         suggestionJob?.cancel()
         searchRequestId++
-        _searchError.value = false
+        _searchError.value = null
 
         if (query.isBlank()) {
             _searchResults.value = emptyList()
@@ -95,9 +96,9 @@ class SearchViewModel(application: Application) : PureTubeViewModel(application)
 
         suggestionJob = viewModelScope.launch {
             delay(250) // debounce
-            val remote = runCatching {
-                YouTubeDataRepository.getSearchSuggestions(typed)
-            }.getOrDefault(emptyList())
+            val remote = YouTubeDataRepository.getSearchSuggestions(typed)
+                .getOrNull()
+                .orEmpty()
 
             // Bỏ kết quả cũ nếu người dùng đã gõ từ khóa khác hoặc đã tìm kiếm
             if (_searchQuery.value.trim() != typed) return@launch
@@ -124,7 +125,7 @@ class SearchViewModel(application: Application) : PureTubeViewModel(application)
         _searchSuggestions.value = emptyList()
         _searchQuery.value = trimmed
         _isShowingResults.value = true
-        _searchError.value = false
+        _searchError.value = null
 
         val requestId = ++searchRequestId
         searchJob = viewModelScope.launch {
@@ -132,15 +133,11 @@ class SearchViewModel(application: Application) : PureTubeViewModel(application)
             // Lưu từ khóa vào lịch sử tìm kiếm thật trên thiết bị
             _recentSearches.value = searchHistoryStore.add(trimmed)
 
-            val result = runCatching {
-                YouTubeDataRepository.searchVideosWithStatus(trimmed)
-            }.getOrElse {
-                SearchResult(emptyList(), isOnline = false, failed = true)
-            }
+            val result = YouTubeDataRepository.searchVideosWithStatus(trimmed)
 
             if (requestId == searchRequestId) {
-                _searchResults.value = prioritizeWatched(result.videos)
-                _searchError.value = result.failed
+                _searchResults.value = prioritizeWatched(result.getOrNull().orEmpty())
+                _searchError.value = result.errorOrNull()
                 _isSearching.value = false
             }
         }
@@ -153,8 +150,8 @@ class SearchViewModel(application: Application) : PureTubeViewModel(application)
      */
     private suspend fun prioritizeWatched(videos: List<VideoItem>): List<VideoItem> {
         if (videos.isEmpty()) return videos
-        val watchedIds = runCatching { videoDao.getWatchedVideoIds() }
-            .getOrDefault(emptyList())
+        val watchedIds = runAppCatching { videoDao.getWatchedVideoIds() }
+            .getOrElse(emptyList())
         if (watchedIds.isEmpty()) return videos
 
         val rankById = watchedIds.withIndex().associate { (index, id) -> id to index }

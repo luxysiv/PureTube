@@ -5,6 +5,7 @@ import com.luxysiv.puretube.data.model.PlaybackPlan
 import com.luxysiv.puretube.data.model.SponsorSegment
 import com.luxysiv.puretube.data.model.VideoDetails
 import com.luxysiv.puretube.data.model.VideoItem
+import com.luxysiv.puretube.error.AppError
 
 /**
  * Trạng thái phát mà UI đọc trực tiếp.
@@ -37,6 +38,7 @@ data class PlaybackUiState(
 
 /** Lỗi phát đã được chuẩn hoá để UI hiện thông điệp + nút "Thử lại". */
 data class PlaybackFailure(
+    val error: AppError,
     val message: String,
     val detail: String? = null,
     val canRetry: Boolean = true
@@ -89,7 +91,8 @@ data class ResolvedMedia(
 data class PlaybackResolution(
     val plan: PlaybackPlan?,
     val related: List<VideoItem> = emptyList(),
-    val details: VideoDetails? = null
+    val details: VideoDetails? = null,
+    val error: AppError? = null
 )
 
 /** Nguồn gốc của lệnh phát, dùng để quyết định playStack và mix. */

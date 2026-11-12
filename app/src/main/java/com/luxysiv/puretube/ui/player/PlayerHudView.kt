@@ -36,6 +36,7 @@ import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
 import com.luxysiv.puretube.R
 import com.luxysiv.puretube.player.AutoPlayMode
+import com.luxysiv.puretube.player.PlaybackFailure
 import com.luxysiv.puretube.player.PlaybackPosition
 import com.luxysiv.puretube.player.PurePlayerState
 import com.luxysiv.puretube.ui.views.dp
@@ -794,8 +795,7 @@ class PlayerHudView @JvmOverloads constructor(
         autoPlayMode: AutoPlayMode,
         hasMix: Boolean,
         isLive: Boolean,
-        playbackFailed: Boolean,
-        failureDetail: String?
+        failure: PlaybackFailure?
     ) {
         val previousPlaying = this.state?.isPlaying
         val previousVideoId = this.state?.currentVideo?.id
@@ -803,7 +803,7 @@ class PlayerHudView @JvmOverloads constructor(
         this.autoPlayMode = autoPlayMode
         this.hasMix = hasMix
         this.isLive = isLive
-        this.playbackFailed = playbackFailed
+        this.playbackFailed = failure != null
 
         titleView.text = state.currentVideo?.title ?: getString(R.string.player_now_playing)
         channelView.text = state.currentVideo?.channelTitle.orEmpty()
@@ -850,18 +850,14 @@ class PlayerHudView @JvmOverloads constructor(
         playPauseButton.visibility = if (showBuffering) View.INVISIBLE else View.VISIBLE
         bufferingView.visibility = if (showBuffering) View.VISIBLE else View.GONE
 
-        errorOverlay.visibility = if (playbackFailed) View.VISIBLE else View.GONE
-        if (playbackFailed) {
-            if (state.isWaitingForNetwork) {
-                errorTitle.setText(R.string.player_waiting_network)
-            } else {
-                errorTitle.setText(R.string.player_error_title)
-            }
-            if (failureDetail.isNullOrBlank()) {
+        errorOverlay.visibility = if (failure != null) View.VISIBLE else View.GONE
+        if (failure != null) {
+            errorTitle.text = failure.message
+            if (failure.detail.isNullOrBlank()) {
                 errorDetail.visibility = View.GONE
             } else {
                 errorDetail.visibility = View.VISIBLE
-                errorDetail.text = failureDetail
+                errorDetail.text = failure.detail
             }
         }
 

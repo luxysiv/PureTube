@@ -7,7 +7,10 @@ import androidx.lifecycle.viewModelScope
 import com.luxysiv.puretube.data.database.VideoEntity
 import com.luxysiv.puretube.data.local.AppSettings
 import com.luxysiv.puretube.data.local.BackupManager
+import com.luxysiv.puretube.error.AppError
+import com.luxysiv.puretube.error.runAppCatching
 import com.luxysiv.puretube.ui.base.PureTubeViewModel
+import com.luxysiv.puretube.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -23,23 +26,25 @@ class SettingsViewModel(application: Application) : PureTubeViewModel(applicatio
     /** Xuất cài đặt + video đã lưu + lịch sử tìm kiếm ra tệp JSON người dùng chọn. */
     fun exportBackup(context: Context, uri: Uri) {
         viewModelScope.launch {
-            val videos = runCatching { videoDao.getAllVideosOnce() }
-                .getOrDefault(emptyList())
+            val videos = runAppCatching { videoDao.getAllVideosOnce() }
+                .getOrElse(emptyList())
             val json = BackupManager.export(
                 settings = settings,
                 videos = videos,
                 recentSearches = searchHistoryStore.load()
             )
-            val success = withContext(Dispatchers.IO) {
-                runCatching {
+            val write = withContext(Dispatchers.IO) {
+                runAppCatching {
                     context.contentResolver.openOutputStream(uri)?.use { stream ->
                         stream.write(json.toByteArray(Charsets.UTF_8))
                     } ?: error("Không mở được tệp đích")
-                }.isSuccess
+                }
             }
-            postMessage(
-                if (success) "Đã xuất bản sao lưu" else "Không thể xuất bản sao lưu"
-            )
+            if (write.isSuccess) {
+                postMessage(getApplication<Application>().getString(R.string.backup_export_success))
+            } else {
+                postMessage(getApplication<Application>().getString(R.string.backup_export_failed))
+            }
         }
     }
 
@@ -47,40 +52,47 @@ class SettingsViewModel(application: Application) : PureTubeViewModel(applicatio
     fun importBackup(context: Context, uri: Uri) {
         viewModelScope.launch {
             val raw = withContext(Dispatchers.IO) {
-                runCatching {
+                runAppCatching {
                     context.contentResolver.openInputStream(uri)
                         ?.bufferedReader(Charsets.UTF_8)
                         ?.use { it.readText() }
-                }.getOrNull()
+                }
+            }
+            if (raw.isFailure) {
+                postError(raw.errorOrNull() ?: AppError.Storage())
+                return@launch
             }
             // Kiểm tra toàn bộ tệp trước khi chạm vào dữ liệu người dùng.
-            val payload = raw?.let { BackupManager.parse(it) }
+            val payload = raw.getOrNull()?.let { BackupManager.parse(it) }
             if (payload == null) {
-                postMessage("Tệp sao lưu không hợp lệ")
+                postError(AppError.InvalidBackup())
                 return@launch
             }
 
             // Chụp trạng thái hiện tại để hoàn tác nếu ghi dở dang.
             val previousSettings = settings
             val previousSearches = searchHistoryStore.load()
-            val previousVideos = runCatching { videoDao.getAllVideosOnce() }
-                .getOrDefault(emptyList())
+            val previousVideos = runAppCatching { videoDao.getAllVideosOnce() }
+                .getOrElse(emptyList())
 
-            val restored = runCatching {
+            val restored = runAppCatching {
                 if (payload.videos.isNotEmpty()) {
                     videoDao.insertAll(payload.videos)
                 }
                 searchHistoryStore.replaceAll(payload.recentSearches)
                 // Coordinator tự áp cài đặt vào player, SponsorBlock và network quality.
                 playbackController.replaceSettings(payload.settings)
-            }.isSuccess
+            }
 
-            if (!restored) {
+            if (restored.isFailure) {
                 rollbackImport(previousSettings, previousSearches, previousVideos)
-                postMessage("Không thể khôi phục dữ liệu, đã hoàn tác thay đổi")
+                postMessage(
+                    getApplication<Application>()
+                        .getString(R.string.backup_import_rollback)
+                )
                 return@launch
             }
-            postMessage("Đã khôi phục bản sao lưu")
+            postMessage(getApplication<Application>().getString(R.string.backup_import_success))
         }
     }
 
@@ -95,7 +107,7 @@ class SettingsViewModel(application: Application) : PureTubeViewModel(applicatio
         previousSearches: List<String>,
         previousVideos: List<VideoEntity>
     ) {
-        runCatching {
+        runAppCatching {
             val previousIds = previousVideos.mapTo(HashSet()) { it.videoId }
             // Bản ghi mới thêm bởi bản sao lưu không có trong ảnh chụp -> xoá.
             videoDao.getAllVideosOnce()

@@ -1,6 +1,7 @@
 package com.luxysiv.puretube.data.repository
 
 import com.luxysiv.puretube.data.model.MixPlaylist
+import com.luxysiv.puretube.error.runAppCatchingBlocking
 
 /**
  * "Danh sách kết hợp" (mix) của YouTube, lấy từ `ytInitialData` của trang watch.
@@ -33,7 +34,7 @@ object YouTubeMixDataSource {
         val mixId = "RD$videoId"
         synchronized(lock) { requestedMixId = mixId }
 
-        val page = runCatching {
+        val page = runAppCatchingBlocking {
             YouTubeWebDataSource.mixPageBlocking(videoId, mixId, includeAnchor = true)
         }.getOrNull() ?: return null
 
@@ -61,7 +62,7 @@ object YouTubeMixDataSource {
     fun homeMixBlocking(videoId: String): MixPlaylist? {
         if (videoId.isBlank()) return null
         val mixId = "RD$videoId"
-        val page = runCatching {
+        val page = runAppCatchingBlocking {
             YouTubeWebDataSource.mixPageBlocking(videoId, mixId, includeAnchor = true)
         }.getOrNull() ?: return null
         if (page.videos.size <= 1) return null
@@ -74,7 +75,7 @@ object YouTubeMixDataSource {
             session?.takeIf { it.id == mixId }
         } ?: return null
 
-        val page = runCatching {
+        val page = runAppCatchingBlocking {
             YouTubeWebDataSource.mixPageBlocking(
                 anchorVideoId = current.lastVideoId,
                 playlistId = current.id,

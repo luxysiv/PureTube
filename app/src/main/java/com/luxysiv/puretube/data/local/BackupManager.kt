@@ -5,6 +5,7 @@ import com.luxysiv.puretube.data.model.SponsorCategory
 import com.luxysiv.puretube.data.model.SponsorMode
 import com.luxysiv.puretube.data.model.defaultSponsorCategoryModes
 import com.luxysiv.puretube.data.repository.SponsorBlockDataSource
+import com.luxysiv.puretube.error.runAppCatchingBlocking
 import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
@@ -48,7 +49,7 @@ object BackupManager {
 
     /** Trả về null nếu tệp không phải bản sao lưu của PureTube. */
     fun parse(raw: String): BackupPayload? {
-        val root = runCatching { JSONTokener(raw).nextValue() as? JSONObject }
+        val root = runAppCatchingBlocking { JSONTokener(raw).nextValue() as? JSONObject }
             .getOrNull() ?: return null
         if (root.optString("app") != APP_NAME) return null
 
@@ -119,7 +120,7 @@ object BackupManager {
             SponsorCategory.entries.forEach { category ->
                 val rawMode = json.optString(category.apiName)
                 if (rawMode.isBlank()) return@forEach
-                val mode = runCatching { SponsorMode.valueOf(rawMode) }.getOrNull()
+                val mode = runAppCatchingBlocking { SponsorMode.valueOf(rawMode) }.getOrNull()
                     ?: return@forEach
                 modes[category.apiName] = mode
             }

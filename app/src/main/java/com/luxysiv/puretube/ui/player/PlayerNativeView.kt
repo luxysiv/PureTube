@@ -46,7 +46,9 @@ import com.luxysiv.puretube.data.model.PlaybackPlan
 import com.luxysiv.puretube.data.model.VideoDetails
 import com.luxysiv.puretube.data.model.VideoItem
 import com.luxysiv.puretube.data.model.formatCompactCount
+import com.luxysiv.puretube.error.AppError
 import com.luxysiv.puretube.player.AutoPlayMode
+import com.luxysiv.puretube.player.PlaybackFailure
 import com.luxysiv.puretube.player.PlaybackPosition
 import com.luxysiv.puretube.player.PurePlayerState
 import com.luxysiv.puretube.player.QueueUiState
@@ -59,6 +61,7 @@ import com.luxysiv.puretube.ui.views.VideoCardActions
 import com.luxysiv.puretube.ui.views.dp
 import com.luxysiv.puretube.ui.views.shareVideo
 import com.luxysiv.puretube.util.Formatters
+import com.luxysiv.puretube.util.userMessage
 import kotlin.math.abs
 import kotlin.math.sqrt
 
@@ -168,19 +171,18 @@ class PlayerNativeView @JvmOverloads constructor(
     private var queue = QueueUiState()
     private var plan: PlaybackPlan? = null
     private var details: VideoDetails? = null
-    private var playbackFailed = false
-    private var failureDetail: String? = null
+    private var playbackFailure: PlaybackFailure? = null
 
     private var comments: List<CommentItem> = emptyList()
     private var commentsLoading = false
     private var commentsHasMore = false
     private var commentsTotal = 0
     private var commentsDisabled = false
-    private var commentsError = false
+    private var commentsError: AppError? = null
     private var commentReplies: Map<String, List<CommentItem>> = emptyMap()
     private var replyLoading: Set<String> = emptySet()
     private var replyHasMore: Set<String> = emptySet()
-    private var replyError: Set<String> = emptySet()
+    private var replyError: Map<String, AppError> = emptyMap()
 
     private var favoriteIds: Set<String> = emptySet()
     private var watchLaterIds: Set<String> = emptySet()
@@ -459,14 +461,12 @@ class PlayerNativeView @JvmOverloads constructor(
         state: PurePlayerState,
         position: PlaybackPosition,
         plan: PlaybackPlan?,
-        playbackFailed: Boolean,
-        failureDetail: String?
+        failure: PlaybackFailure?
     ) {
         this.state = state
         this.position = position
         this.plan = plan
-        this.playbackFailed = playbackFailed
-        this.failureDetail = failureDetail
+        this.playbackFailure = failure
         renderPlayer()
         renderDetails()
         // Video tự chuyển khi sheet mix đang mở: cập nhật dòng "Đang phát".
@@ -1093,8 +1093,7 @@ class PlayerNativeView @JvmOverloads constructor(
             autoPlayMode = autoPlayMode,
             hasMix = hasMix,
             isLive = plan?.isLive == true,
-            playbackFailed = playbackFailed,
-            failureDetail = failureDetail
+            failure = playbackFailure
         )
         playerHud.renderPosition(position)
         if (fullscreen != state.isFullscreen) {
@@ -1308,9 +1307,9 @@ class PlayerNativeView @JvmOverloads constructor(
                 commentsStatus.setText(R.string.player_comments_disabled)
             }
 
-            commentsError && comments.isEmpty() -> {
+            commentsError != null && comments.isEmpty() -> {
                 commentsStatus.visibility = View.VISIBLE
-                commentsStatus.setText(R.string.player_comments_error)
+                commentsStatus.text = commentsError?.userMessage(context)
             }
 
             commentsLoading && comments.isEmpty() -> {
@@ -1410,15 +1409,15 @@ class PlayerNativeView @JvmOverloads constructor(
         if (commentsDisabled) {
             items += statusItem("disabled", getString(R.string.player_comments_disabled))
         }
-        if (commentsError) {
-            items += statusItem("error", getString(R.string.player_comments_error))
+        commentsError?.let { error ->
+            items += statusItem("error", error.userMessage(context))
             items += actionItem(
                 key = "retry-comments",
                 label = getString(R.string.player_retry_comments),
                 action = CommentAction.RETRY_COMMENTS
             )
         }
-        if (!commentsLoading && !commentsDisabled && !commentsError && comments.isEmpty()) {
+        if (!commentsLoading && !commentsDisabled && commentsError == null && comments.isEmpty()) {
             items += statusItem("empty", getString(R.string.player_comments_empty))
         }
 
@@ -1449,12 +1448,18 @@ class PlayerNativeView @JvmOverloads constructor(
                     getString(R.string.player_replies_loading)
                 )
 
-                comment.id in replyError -> items += actionItem(
-                    key = "replies-retry-${comment.id}",
-                    label = getString(R.string.player_retry_comments),
-                    action = CommentAction.RETRY_REPLIES,
-                    commentId = comment.id
-                )
+                comment.id in replyError -> {
+                    items += statusItem(
+                        "replies-error-${comment.id}",
+                        replyError.getValue(comment.id).userMessage(context)
+                    )
+                    items += actionItem(
+                        key = "replies-retry-${comment.id}",
+                        label = getString(R.string.player_retry_comments),
+                        action = CommentAction.RETRY_REPLIES,
+                        commentId = comment.id
+                    )
+                }
 
                 comment.id in replyHasMore -> items += actionItem(
                     key = "replies-more-${comment.id}",

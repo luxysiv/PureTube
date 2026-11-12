@@ -20,6 +20,7 @@ import com.luxysiv.puretube.data.model.HomeMix
 import com.luxysiv.puretube.data.model.VideoCategory
 import com.luxysiv.puretube.data.model.VideoItem
 import com.luxysiv.puretube.data.model.parseDurationSeconds
+import com.luxysiv.puretube.error.AppError
 import com.luxysiv.puretube.ui.adaptive.videoGridColumnsForWidth
 import com.luxysiv.puretube.ui.components.watchProgressMap
 import com.luxysiv.puretube.ui.home.HomeTab
@@ -63,7 +64,7 @@ class HomeNativeView @JvmOverloads constructor(
     private var isLoadingFeed = false
     private var isLoadingPersonalization = false
     private var isHistoryLoaded = false
-    private var isOnline = true
+    private var feedError: AppError? = null
     private var favoriteIds: Set<String> = emptySet()
     private var watchLaterIds: Set<String> = emptySet()
     private var homeMixes: List<HomeMix> = emptyList()
@@ -144,10 +145,10 @@ class HomeNativeView @JvmOverloads constructor(
         categoryAdapter.notifyDataSetChanged()
     }
 
-    fun setTrending(videos: List<VideoItem>, isLoading: Boolean, online: Boolean) {
+    fun setTrending(videos: List<VideoItem>, isLoading: Boolean, error: AppError?) {
         trendingVideos = videos
         isLoadingFeed = isLoading
-        isOnline = online
+        feedError = error
         render()
     }
 
@@ -157,14 +158,14 @@ class HomeNativeView @JvmOverloads constructor(
         suggestions: List<VideoItem>,
         isLoading: Boolean,
         historyLoaded: Boolean,
-        online: Boolean
+        error: AppError?
     ) {
         this.history = history
         homeMixes = mixes
         homeSuggestions = suggestions
         isLoadingPersonalization = isLoading
         isHistoryLoaded = historyLoaded
-        isOnline = online
+        feedError = error
         render()
     }
 
@@ -223,7 +224,8 @@ class HomeNativeView @JvmOverloads constructor(
 
     private fun buildTrendingRows(): List<HomeRow> {
         val rows = ArrayList<HomeRow>()
-        if (!isOnline && !isLoadingFeed) rows += HomeRow.Offline
+        val error = feedError
+        if (error != null && !isLoadingFeed) rows += HomeRow.Offline(error)
 
         when {
             isLoadingFeed && trendingVideos.isEmpty() -> {
@@ -232,7 +234,8 @@ class HomeNativeView @JvmOverloads constructor(
 
             trendingVideos.isEmpty() -> {
                 rows += HomeRow.Empty(
-                    if (isOnline) EmptyKind.EMPTY_FEED else EmptyKind.EMPTY_FEED_OFFLINE
+                    kind = if (error == null) EmptyKind.EMPTY_FEED else EmptyKind.EMPTY_FEED_OFFLINE,
+                    error = error
                 )
             }
 
@@ -243,7 +246,8 @@ class HomeNativeView @JvmOverloads constructor(
 
     private fun buildForYouRows(): List<HomeRow> {
         val rows = ArrayList<HomeRow>()
-        if (!isOnline && !isLoadingPersonalization) rows += HomeRow.Offline
+        val error = feedError
+        if (error != null && !isLoadingPersonalization) rows += HomeRow.Offline(error)
 
         val continueWatching = continueWatching()
         val hasHistory = history.isNotEmpty()
@@ -273,7 +277,8 @@ class HomeNativeView @JvmOverloads constructor(
             repeat(columns * 2) { rows += HomeRow.Skeleton }
         } else if (continueWatching.isEmpty() && homeMixes.isEmpty()) {
             rows += HomeRow.Empty(
-                if (isOnline) EmptyKind.NO_SUGGESTIONS else EmptyKind.OFFLINE_SUGGESTIONS
+                kind = if (error == null) EmptyKind.NO_SUGGESTIONS else EmptyKind.OFFLINE_SUGGESTIONS,
+                error = error
             )
         }
         return rows

@@ -17,6 +17,30 @@
     <string name="mini_player_next">Video tiếp theo</string>
     <string name="mini_player_close">Đóng</string>
 
+    <!-- Lỗi dùng chung (AppError) -->
+    <string name="error_offline_title">Bạn đang ngoại tuyến</string>
+    <string name="error_offline_message">Kiểm tra kết nối mạng rồi thử lại.</string>
+    <string name="error_network_title">Không kết nối được YouTube</string>
+    <string name="error_network_message">Không thể kết nối tới máy chủ. Kiểm tra mạng rồi thử lại.</string>
+    <string name="error_timeout_title">Kết nối quá chậm</string>
+    <string name="error_timeout_message">YouTube phản hồi quá lâu. Kiểm tra mạng rồi thử lại.</string>
+    <string name="error_unavailable_title">Nội dung không khả dụng</string>
+    <string name="error_unavailable_message">YouTube không trả về dữ liệu cho nội dung này. Thử lại hoặc chọn nội dung khác.</string>
+    <string name="error_invalid_data_title">Dữ liệu không hợp lệ</string>
+    <string name="error_invalid_data_message">Phản hồi từ YouTube không đọc được. Thử lại sau.</string>
+    <string name="error_storage_title">Không truy cập được bộ nhớ</string>
+    <string name="error_storage_message">Không đọc hoặc ghi được dữ liệu trên thiết bị. Thử lại.</string>
+    <string name="error_invalid_backup_title">Tệp sao lưu không hợp lệ</string>
+    <string name="error_invalid_backup_message">Tệp không phải bản sao lưu PureTube hợp lệ.</string>
+    <string name="error_playback_title">Không phát được video</string>
+    <string name="error_playback_message">Lỗi khi phát video. Thử lại hoặc chọn video khác.</string>
+    <string name="error_unknown_title">Đã xảy ra lỗi</string>
+    <string name="error_unknown_message">Có lỗi không mong muốn. Vui lòng thử lại.</string>
+    <string name="backup_export_success">Đã xuất bản sao lưu</string>
+    <string name="backup_export_failed">Không thể xuất bản sao lưu</string>
+    <string name="backup_import_success">Đã khôi phục bản sao lưu</string>
+    <string name="backup_import_rollback">Không thể khôi phục dữ liệu, đã hoàn tác thay đổi</string>
+
     <!-- Trang chủ -->
     <string name="home_region">VN</string>
     <string name="home_cast">Truyền phát</string>

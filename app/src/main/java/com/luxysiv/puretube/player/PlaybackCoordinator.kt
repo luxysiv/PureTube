@@ -21,7 +21,9 @@ import com.luxysiv.puretube.data.model.VideoItem
 import com.luxysiv.puretube.data.model.sponsorChannelKey
 import com.luxysiv.puretube.data.repository.SponsorBlockDataSource
 import com.luxysiv.puretube.data.repository.YouTubeDataRepository
+import com.luxysiv.puretube.error.AppError
 import com.luxysiv.puretube.util.Formatters
+import com.luxysiv.puretube.util.userMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -63,8 +65,12 @@ class PlaybackCoordinator(
 
     private val queue = PlaybackQueue(
         initialQueue = queueStore.load(),
-        mixLoader = { videoId -> YouTubeDataRepository.getMixPlaylist(videoId) },
-        moreMixLoader = { mixId -> YouTubeDataRepository.getMoreMix(mixId) },
+        mixLoader = { videoId ->
+            YouTubeDataRepository.getMixPlaylist(videoId).getOrNull()
+        },
+        moreMixLoader = { mixId ->
+            YouTubeDataRepository.getMoreMix(mixId).getOrNull()
+        },
         persistQueue = { items -> queueStore.save(items) }
     )
 
@@ -220,10 +226,15 @@ class PlaybackCoordinator(
                 return
             }
             engine.pause()
+            val waitingForNetwork = !networkMonitor.isNetworkAvailable()
             onFailure(
-                message = appContext.getString(R.string.player_error_title),
+                error = if (waitingForNetwork) {
+                    AppError.Offline(error)
+                } else {
+                    AppError.Playback(error)
+                },
                 detail = describe(error),
-                waitingForNetwork = !networkMonitor.isNetworkAvailable()
+                waitingForNetwork = waitingForNetwork
             )
         }
     }
@@ -376,7 +387,7 @@ class PlaybackCoordinator(
                 if (!networkMonitor.isNetworkAvailable()) {
                     engine.stop()
                     onFailure(
-                        message = appContext.getString(R.string.player_error_no_network),
+                        error = AppError.Offline(),
                         detail = null,
                         waitingForNetwork = true
                     )
@@ -386,20 +397,21 @@ class PlaybackCoordinator(
                 val resolution = resolver.resolve(video)
                 if (generation != requestGeneration) return@launch
 
-                val plan = resolution?.plan
-                if (resolution == null || plan == null) {
+                val plan = resolution.plan
+                if (plan == null) {
+                    val noNetwork = !networkMonitor.isNetworkAvailable()
                     engine.stop()
                     _plan.value = null
-                    _details.value = resolution?.details
-                    queue.setRelated(resolution?.related.orEmpty())
+                    _details.value = resolution.details
+                    queue.setRelated(resolution.related)
                     onFailure(
-                        message = appContext.getString(R.string.player_error_no_stream),
-                        detail = if (networkMonitor.isNetworkAvailable()) {
-                            null
+                        error = if (noNetwork) {
+                            AppError.Offline()
                         } else {
-                            appContext.getString(R.string.player_error_no_network)
+                            resolution.error ?: AppError.Unavailable()
                         },
-                        waitingForNetwork = !networkMonitor.isNetworkAvailable()
+                        detail = null,
+                        waitingForNetwork = noNetwork
                     )
                     return@launch
                 }
@@ -979,7 +991,8 @@ class PlaybackCoordinator(
 
     fun refreshDetails(video: VideoItem) {
         scope.launch {
-            val details = YouTubeDataRepository.getVideoDetails(video.id) ?: return@launch
+            val details = YouTubeDataRepository.getVideoDetails(video.id)
+                .getOrNull() ?: return@launch
             if (currentVideo?.id == video.id) _details.value = details
         }
     }
@@ -1086,7 +1099,7 @@ class PlaybackCoordinator(
             val resolution = resolver.resolve(target)
             if (generation != requestGeneration) return@launch
             if (currentVideo?.id != queue.current?.id) return@launch
-            val plan = resolution?.plan ?: return@launch
+            val plan = resolution.plan ?: return@launch
             queueManager.prefetchNext(
                 ResolvedMedia(
                     video = target,
@@ -1130,7 +1143,7 @@ class PlaybackCoordinator(
         }
     }
 
-    private fun onFailure(message: String, detail: String?, waitingForNetwork: Boolean) {
+    private fun onFailure(error: AppError, detail: String?, waitingForNetwork: Boolean) {
         suppressAutoAdvance = true
         _playback.update {
             it.copy(
@@ -1138,7 +1151,8 @@ class PlaybackCoordinator(
                 isBuffering = false,
                 isWaitingForNetwork = waitingForNetwork,
                 failure = PlaybackFailure(
-                    message = message,
+                    error = error,
+                    message = error.userMessage(appContext),
                     detail = detail,
                     canRetry = true
                 )

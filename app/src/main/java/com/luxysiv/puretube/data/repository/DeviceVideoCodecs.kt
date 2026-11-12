@@ -1,6 +1,7 @@
 package com.luxysiv.puretube.data.repository
 
 import android.media.MediaCodecList
+import com.luxysiv.puretube.error.runAppCatchingBlocking
 import java.util.Locale
 
 /**
@@ -22,7 +23,7 @@ internal object DeviceVideoCodecs {
         detect()
     }
 
-    private fun detect(): Set<String> = runCatching {
+    private fun detect(): Set<String> = runAppCatchingBlocking {
         val mimeTypes = HashSet<String>()
         for (info in MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos) {
             if (info.isEncoder) continue
@@ -35,5 +36,5 @@ internal object DeviceVideoCodecs {
             if ("video/av01" in mimeTypes) add("av01")
             if ("video/hevc" in mimeTypes) add("hevc")
         }
-    }.getOrDefault(emptySet())
+    }.getOrElse(emptySet())
 }

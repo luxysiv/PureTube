@@ -2,6 +2,8 @@ package com.luxysiv.puretube.data.repository
 
 import com.luxysiv.puretube.data.model.SponsorCategory
 import com.luxysiv.puretube.data.model.SponsorSegment
+import com.luxysiv.puretube.error.runAppCatching
+import com.luxysiv.puretube.error.runAppCatchingBlocking
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -68,7 +70,7 @@ object SponsorBlockDataSource {
 
         // Lỗi mạng không được cache: nếu cache "rỗng" 30 phút thì khi mạng trở
         // lại video vẫn không có SponsorBlock cho tới khi hết TTL.
-        val fetched = runCatching { fetch(videoId, apiUrl, categories) }.getOrNull()
+        val fetched = runAppCatching { fetch(videoId, apiUrl, categories) }.getOrNull()
             ?: return@withContext emptyList()
         // Lọc lại ở client: server tự host có thể bỏ qua tham số categories.
         val result = fetched.filter { it.category in categories }
@@ -143,7 +145,7 @@ object SponsorBlockDataSource {
      * được truyền vào, nhóm/đoạn của video khác sẽ bị bỏ qua.
      */
     internal fun parseSegments(body: String, videoId: String = ""): List<SponsorSegment> {
-        val root = runCatching { JSONTokener(body).nextValue() }.getOrNull()
+        val root = runAppCatchingBlocking { JSONTokener(body).nextValue() }.getOrNull()
         val segments = ArrayList<SponsorSegment>()
 
         fun addFromArray(array: JSONArray) {

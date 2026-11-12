@@ -2,6 +2,7 @@ package com.luxysiv.puretube.data.repository
 
 import com.luxysiv.puretube.data.model.MixPlaylist
 import com.luxysiv.puretube.data.model.VideoItem
+import com.luxysiv.puretube.error.runAppCatching
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -66,10 +67,12 @@ object YouTubeWebDataSource {
             val trimmed = query.trim()
             if (trimmed.isEmpty()) return@withContext emptyList()
 
-            val fromApi = runCatching { innerTubeSearch(trimmed) }.getOrDefault(emptyList())
+            val fromApi = runAppCatching { innerTubeSearch(trimmed) }
+                .getOrElse(emptyList())
             if (fromApi.isNotEmpty()) return@withContext fromApi.take(limit)
 
-            val fromPage = runCatching { scrapeSearchPage(trimmed) }.getOrDefault(emptyList())
+            val fromPage = runAppCatching { scrapeSearchPage(trimmed) }
+                .getOrElse(emptyList())
             fromPage.take(limit)
         }
 

@@ -29,6 +29,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.google.android.material.snackbar.Snackbar
 import com.luxysiv.puretube.R
 import com.luxysiv.puretube.data.model.PlaybackPlan
+import com.luxysiv.puretube.player.PlaybackFailure
 import com.luxysiv.puretube.player.PlaybackPosition
 import com.luxysiv.puretube.player.PlayerPipActionReceiver
 import com.luxysiv.puretube.player.PurePlayerState
@@ -57,8 +58,7 @@ class PlayerActivity : AppCompatActivity() {
     private var currentPlan: PlaybackPlan? = null
     private var currentQueue = QueueUiState()
 
-    private var playbackFailed = false
-    private var failureDetail: String? = null
+    private var playbackFailure: PlaybackFailure? = null
 
     private var favoriteIds: Set<String> = emptySet()
     private var watchLaterIds: Set<String> = emptySet()
@@ -87,8 +87,7 @@ class PlayerActivity : AppCompatActivity() {
     private data class RenderInputs(
         val state: PurePlayerState,
         val plan: PlaybackPlan?,
-        val failed: Boolean,
-        val failureDetail: String?
+        val failure: PlaybackFailure?
     )
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -227,15 +226,13 @@ class PlayerActivity : AppCompatActivity() {
                     combine(
                         viewModel.playerState,
                         viewModel.playbackPlan,
-                        viewModel.playbackFailed,
-                        viewModel.playbackFailureDetail
-                    ) { state, plan, failed, detail ->
-                        RenderInputs(state, plan, failed, detail)
+                        viewModel.playbackFailure
+                    ) { state, plan, failure ->
+                        RenderInputs(state, plan, failure)
                     }.collect { input ->
                         currentState = input.state
                         currentPlan = input.plan
-                        playbackFailed = input.failed
-                        failureDetail = input.failureDetail
+                        playbackFailure = input.failure
                         // Player có thể được tạo lại khi engine khởi động.
                         playerView.bindPlayer(viewModel.player)
                         if (input.state.currentVideo == null) {
@@ -313,8 +310,7 @@ class PlayerActivity : AppCompatActivity() {
             state = currentState,
             position = currentPosition,
             plan = currentPlan,
-            playbackFailed = playbackFailed,
-            failureDetail = failureDetail
+            failure = playbackFailure
         )
         updatePipParams()
     }

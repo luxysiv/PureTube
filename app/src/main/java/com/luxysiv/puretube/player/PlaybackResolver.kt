@@ -10,6 +10,9 @@ import com.luxysiv.puretube.data.model.PlaybackData
 import com.luxysiv.puretube.data.model.PlaybackPlan
 import com.luxysiv.puretube.data.model.VideoItem
 import com.luxysiv.puretube.data.repository.YouTubeDataRepository
+import com.luxysiv.puretube.error.AppError
+import com.luxysiv.puretube.error.AppResult
+import com.luxysiv.puretube.error.runAppCatchingBlocking
 
 /**
  * Chuyển [VideoItem] + [PlaybackPlan] thành [MediaItem] cho ExoPlayer.
@@ -18,20 +21,34 @@ import com.luxysiv.puretube.data.repository.YouTubeDataRepository
  * với bản 1.5.0 (title, artist, artworkUri) để Bluetooth/AVRCP không bị regress.
  */
 class PlaybackResolver(
-    private val loadPlaybackData: suspend (VideoItem) -> PlaybackData? = {
+    private val loadPlaybackData: suspend (VideoItem) -> AppResult<PlaybackData> = {
         YouTubeDataRepository.getPlaybackData(it)
     }
 ) {
 
-    /** Resolve URL stream + related/details. Null khi mạng/nguồn dữ liệu lỗi hoàn toàn. */
-    suspend fun resolve(video: VideoItem): PlaybackResolution? {
-        val data = loadPlaybackData(video) ?: return null
-        return PlaybackResolution(
-            plan = data.plan,
-            related = data.related,
-            details = data.details
+    /** Resolve URL stream + related/details; lỗi được mang theo trong kết quả. */
+    suspend fun resolve(video: VideoItem): PlaybackResolution =
+        loadPlaybackData(video).fold(
+            onSuccess = { data ->
+                if (data.plan == null) {
+                    PlaybackResolution(
+                        plan = null,
+                        related = data.related,
+                        details = data.details,
+                        error = AppError.Unavailable()
+                    )
+                } else {
+                    PlaybackResolution(
+                        plan = data.plan,
+                        related = data.related,
+                        details = data.details
+                    )
+                }
+            },
+            onFailure = { error ->
+                PlaybackResolution(plan = null, error = error)
+            }
         )
-    }
 
     /**
      * Dựng MediaItem cho candidate hiện tại. Trả null khi plan không có link phát
@@ -69,7 +86,7 @@ class PlaybackResolver(
             .setArtist(video.channelTitle)
             .apply {
                 if (video.thumbnailUrl.isNotBlank()) {
-                    runCatching { setArtworkUri(Uri.parse(video.thumbnailUrl)) }
+                    runAppCatchingBlocking { setArtworkUri(Uri.parse(video.thumbnailUrl)) }
                 }
             }
             .build()

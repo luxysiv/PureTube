@@ -24,6 +24,9 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.luxysiv.puretube.R
 import com.luxysiv.puretube.data.model.VideoItem
+import com.luxysiv.puretube.error.AppError
+import com.luxysiv.puretube.util.userMessage
+import com.luxysiv.puretube.util.userTitle
 
 /**
  * Nội dung Tìm kiếm native.
@@ -51,7 +54,7 @@ class SearchNativeView @JvmOverloads constructor(
     private var query: String = ""
     private var isSearching = false
     private var isShowingResults = false
-    private var searchError = false
+    private var searchError: AppError? = null
     private var suggestions: List<String> = emptyList()
     private var recentSearches: List<String> = emptyList()
     private var popularSearches: List<String> = emptyList()
@@ -148,7 +151,7 @@ class SearchNativeView @JvmOverloads constructor(
         render()
     }
 
-    fun setSearchError(value: Boolean) {
+    fun setSearchError(value: AppError?) {
         searchError = value
         render()
     }
@@ -316,8 +319,9 @@ class SearchNativeView @JvmOverloads constructor(
         val rows = ArrayList<SearchRow>()
         rows += SearchRow.SortChips
 
-        if (searchError && results.isEmpty()) {
-            rows += SearchRow.Error
+        val error = searchError
+        if (error != null && results.isEmpty()) {
+            rows += SearchRow.Error(error)
         } else if (results.isEmpty()) {
             rows += SearchRow.Empty(query)
         }
@@ -352,6 +356,8 @@ class SearchNativeView @JvmOverloads constructor(
     // ------------------------------------------------------------------
 
     private sealed interface SearchRow {
+        data class Error(val error: AppError) : SearchRow
+
         data class Header(
             val title: String,
             val iconRes: Int,
@@ -371,8 +377,6 @@ class SearchNativeView @JvmOverloads constructor(
         data class Video(val video: VideoItem) : SearchRow
 
         data class Empty(val query: String) : SearchRow
-
-        data object Error : SearchRow
     }
 
     private inner class SearchAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
@@ -394,7 +398,7 @@ class SearchNativeView @JvmOverloads constructor(
             SearchRow.SortChips -> TYPE_CHIPS
             is SearchRow.Video -> TYPE_VIDEO
             is SearchRow.Empty -> TYPE_EMPTY
-            SearchRow.Error -> TYPE_ERROR
+            is SearchRow.Error -> TYPE_ERROR
         }
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
@@ -440,7 +444,9 @@ class SearchNativeView @JvmOverloads constructor(
                 }
 
                 is SearchRow.Empty -> (holder as EmptyHolder).bind(row.query)
-                SearchRow.Error -> (holder as ErrorHolder).bind { host?.submitSearch(query) }
+                is SearchRow.Error -> (holder as ErrorHolder).bind(row.error) {
+                    host?.submitSearch(query)
+                }
             }
         }
     }
@@ -535,9 +541,13 @@ class SearchNativeView @JvmOverloads constructor(
     }
 
     private inner class ErrorHolder(view: View) : RecyclerView.ViewHolder(view) {
+        private val title: TextView = view.findViewById(R.id.search_error_title)
+        private val message: TextView = view.findViewById(R.id.search_error_message)
         private val retry: TextView = view.findViewById(R.id.search_error_retry)
 
-        fun bind(onRetry: () -> Unit) {
+        fun bind(error: AppError, onRetry: () -> Unit) {
+            title.text = error.userTitle(context)
+            message.text = error.userMessage(context)
             retry.setOnClickListener { onRetry() }
         }
     }

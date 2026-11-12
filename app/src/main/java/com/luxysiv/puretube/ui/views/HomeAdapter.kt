@@ -15,16 +15,19 @@ import com.google.android.material.button.MaterialButton
 import com.luxysiv.puretube.R
 import com.luxysiv.puretube.data.model.HomeMix
 import com.luxysiv.puretube.data.model.VideoItem
+import com.luxysiv.puretube.error.AppError
+import com.luxysiv.puretube.util.userMessage
+import com.luxysiv.puretube.util.userTitle
 
 /** Một dòng trong lưới Trang chủ. Dữ liệu thuần để so sánh/rebuild dễ dàng. */
 sealed interface HomeRow {
     data class Video(val video: VideoItem) : HomeRow
     data object Skeleton : HomeRow
-    data object Offline : HomeRow
+    data class Offline(val error: AppError) : HomeRow
     data class Header(val title: String) : HomeRow
     data class Continue(val videos: List<VideoItem>) : HomeRow
     data class Mixes(val mixes: List<HomeMix>) : HomeRow
-    data class Empty(val kind: EmptyKind) : HomeRow
+    data class Empty(val kind: EmptyKind, val error: AppError? = null) : HomeRow
 }
 
 /** Các trạng thái rỗng khác nhau của Trang chủ. */
@@ -100,7 +103,7 @@ class HomeAdapter(
     override fun getItemViewType(position: Int): Int = when (rows[position]) {
         is HomeRow.Video -> TYPE_VIDEO
         HomeRow.Skeleton -> TYPE_SKELETON
-        HomeRow.Offline -> TYPE_OFFLINE
+        is HomeRow.Offline -> TYPE_OFFLINE
         is HomeRow.Header -> TYPE_HEADER
         is HomeRow.Continue -> TYPE_CONTINUE
         is HomeRow.Mixes -> TYPE_MIXES
@@ -155,8 +158,9 @@ class HomeAdapter(
 
             HomeRow.Skeleton -> Unit
 
-            HomeRow.Offline -> {
+            is HomeRow.Offline -> {
                 val current = onRetry
+                (holder as OfflineHolder).bind(row.error)
                 (holder as OfflineHolder).retry.setOnClickListener { current() }
             }
 
@@ -188,7 +192,7 @@ class HomeAdapter(
             is HomeRow.Empty -> {
                 val currentRetry = onRetry
                 val currentExplore = onExploreTrending
-                (holder as EmptyHolder).bind(row.kind) {
+                (holder as EmptyHolder).bind(row.kind, row.error) {
                     if (row.kind == EmptyKind.NO_HISTORY) currentExplore() else currentRetry()
                 }
             }
@@ -200,7 +204,12 @@ class HomeAdapter(
     private class SkeletonHolder(view: View) : RecyclerView.ViewHolder(view)
 
     private class OfflineHolder(view: View) : RecyclerView.ViewHolder(view) {
+        private val title: TextView = view.findViewById(R.id.home_offline_title)
         val retry: View = view.findViewById(R.id.home_offline_retry)
+
+        fun bind(error: AppError) {
+            title.text = error.userTitle(itemView.context)
+        }
     }
 
     private class HeaderHolder(context: android.content.Context) :
@@ -231,7 +240,7 @@ class HomeAdapter(
         private val message: TextView = view.findViewById(R.id.home_empty_message)
         private val action: MaterialButton = view.findViewById(R.id.home_empty_action)
 
-        fun bind(kind: EmptyKind, onAction: () -> Unit) {
+        fun bind(kind: EmptyKind, error: AppError?, onAction: () -> Unit) {
             val context = itemView.context
             val data = when (kind) {
                 EmptyKind.NO_HISTORY -> Triple(
@@ -248,8 +257,10 @@ class HomeAdapter(
 
                 EmptyKind.OFFLINE_SUGGESTIONS -> Triple(
                     R.drawable.ic_cloud_off,
-                    context.getString(R.string.home_no_suggestions_offline_title),
-                    context.getString(R.string.home_no_suggestions_offline_message)
+                    error?.userTitle(context)
+                        ?: context.getString(R.string.home_no_suggestions_offline_title),
+                    error?.userMessage(context)
+                        ?: context.getString(R.string.home_no_suggestions_offline_message)
                 )
 
                 EmptyKind.EMPTY_FEED -> Triple(
@@ -260,8 +271,10 @@ class HomeAdapter(
 
                 EmptyKind.EMPTY_FEED_OFFLINE -> Triple(
                     R.drawable.ic_cloud_off,
-                    context.getString(R.string.home_empty_feed_offline_title),
-                    context.getString(R.string.home_empty_feed_offline_message)
+                    error?.userTitle(context)
+                        ?: context.getString(R.string.home_empty_feed_offline_title),
+                    error?.userMessage(context)
+                        ?: context.getString(R.string.home_empty_feed_offline_message)
                 )
             }
             icon.setImageResource(data.first)

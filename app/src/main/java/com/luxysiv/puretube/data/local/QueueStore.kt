@@ -2,6 +2,7 @@ package com.luxysiv.puretube.data.local
 
 import android.content.Context
 import com.luxysiv.puretube.data.model.VideoItem
+import com.luxysiv.puretube.error.runAppCatchingBlocking
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -19,7 +20,7 @@ class QueueStore(context: Context) {
 
     fun load(): List<VideoItem> {
         val raw = prefs.getString(KEY_QUEUE, null) ?: return emptyList()
-        return runCatching {
+        return runAppCatchingBlocking {
             val array = JSONArray(raw)
             buildList {
                 for (index in 0 until array.length()) {
@@ -27,7 +28,7 @@ class QueueStore(context: Context) {
                     item.toVideoItem()?.let(::add)
                 }
             }
-        }.getOrDefault(emptyList())
+        }.getOrElse(emptyList())
     }
 
     fun save(queue: List<VideoItem>) {
@@ -53,7 +54,8 @@ class QueueStore(context: Context) {
 
     fun loadNowPlaying(): NowPlayingState? {
         val raw = prefs.getString(KEY_NOW_PLAYING, null) ?: return null
-        val video = runCatching { JSONObject(raw).toVideoItem() }.getOrNull() ?: return null
+        val video = runAppCatchingBlocking { JSONObject(raw).toVideoItem() }
+            .getOrNull() ?: return null
         return NowPlayingState(
             video = video,
             positionMs = prefs.getLong(KEY_NOW_PLAYING_POSITION, 0L)

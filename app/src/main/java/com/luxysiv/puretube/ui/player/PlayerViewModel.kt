@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.viewModelScope
 import com.luxysiv.puretube.data.model.CommentItem
 import com.luxysiv.puretube.data.repository.YouTubeDataRepository
+import com.luxysiv.puretube.error.AppError
 import com.luxysiv.puretube.ui.base.PureTubeViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,11 +26,11 @@ data class CommentsUiState(
     val hasMore: Boolean = false,
     val total: Int = 0,
     val disabled: Boolean = false,
-    val error: Boolean = false,
+    val error: AppError? = null,
     val replies: Map<String, List<CommentItem>> = emptyMap(),
     val replyLoading: Set<String> = emptySet(),
     val replyHasMore: Set<String> = emptySet(),
-    val replyError: Set<String> = emptySet()
+    val replyError: Map<String, AppError> = emptyMap()
 )
 
 /**
@@ -67,24 +68,27 @@ class PlayerViewModel(application: Application) : PureTubeViewModel(application)
         val state = _commentsState.value
         if (state.loading || !state.hasMore) return
         val videoId = commentsVideoId ?: return
-        _commentsState.update { it.copy(loading = true, error = false) }
+        _commentsState.update { it.copy(loading = true, error = null) }
         commentsJob = viewModelScope.launch {
-            val page = YouTubeDataRepository.getComments(videoId, loadMore = true)
+            val result = YouTubeDataRepository.getComments(videoId, loadMore = true)
             if (commentsVideoId != videoId) return@launch
-            if (page == null) {
-                _commentsState.update { it.copy(error = true, loading = false) }
-            } else {
-                _commentsState.update { current ->
-                    val existingIds = current.comments.mapTo(mutableSetOf()) { it.id }
-                    current.copy(
-                        comments = current.comments +
-                            page.comments.filter { it.id !in existingIds },
-                        hasMore = page.hasMore,
-                        total = if (page.totalCount > 0) page.totalCount else current.total,
-                        loading = false
-                    )
+            result.fold(
+                onSuccess = { page ->
+                    _commentsState.update { current ->
+                        val existingIds = current.comments.mapTo(mutableSetOf()) { it.id }
+                        current.copy(
+                            comments = current.comments +
+                                page.comments.filter { it.id !in existingIds },
+                            hasMore = page.hasMore,
+                            total = if (page.totalCount > 0) page.totalCount else current.total,
+                            loading = false
+                        )
+                    }
+                },
+                onFailure = { error ->
+                    _commentsState.update { it.copy(error = error, loading = false) }
                 }
-            }
+            )
         }
     }
 
@@ -111,39 +115,42 @@ class PlayerViewModel(application: Application) : PureTubeViewModel(application)
             )
         }
         val job = viewModelScope.launch {
-            val page = YouTubeDataRepository.getCommentReplies(
+            val result = YouTubeDataRepository.getCommentReplies(
                 videoId = videoId,
                 commentId = commentId,
                 loadMore = alreadyLoaded
             )
             if (commentsVideoId != videoId) return@launch
-            if (page == null) {
-                _commentsState.update {
-                    it.copy(
-                        replyError = it.replyError + commentId,
-                        replyLoading = it.replyLoading - commentId
-                    )
-                }
-            } else {
-                _commentsState.update { current ->
-                    val previous = current.replies[commentId].orEmpty()
-                    val merged = if (alreadyLoaded) {
-                        val existingIds = previous.mapTo(mutableSetOf()) { it.id }
-                        previous + page.comments.filter { it.id !in existingIds }
-                    } else {
-                        page.comments
-                    }
-                    current.copy(
-                        replies = current.replies + (commentId to merged),
-                        replyHasMore = if (page.hasMore) {
-                            current.replyHasMore + commentId
+            result.fold(
+                onSuccess = { page ->
+                    _commentsState.update { current ->
+                        val previous = current.replies[commentId].orEmpty()
+                        val merged = if (alreadyLoaded) {
+                            val existingIds = previous.mapTo(mutableSetOf()) { it.id }
+                            previous + page.comments.filter { it.id !in existingIds }
                         } else {
-                            current.replyHasMore - commentId
-                        },
-                        replyLoading = current.replyLoading - commentId
-                    )
+                            page.comments
+                        }
+                        current.copy(
+                            replies = current.replies + (commentId to merged),
+                            replyHasMore = if (page.hasMore) {
+                                current.replyHasMore + commentId
+                            } else {
+                                current.replyHasMore - commentId
+                            },
+                            replyLoading = current.replyLoading - commentId
+                        )
+                    }
+                },
+                onFailure = { error ->
+                    _commentsState.update {
+                        it.copy(
+                            replyError = it.replyError + (commentId to error),
+                            replyLoading = it.replyLoading - commentId
+                        )
+                    }
                 }
-            }
+            )
             replyJobs.remove(commentId)
         }
         replyJobs[commentId] = job
@@ -178,21 +185,24 @@ class PlayerViewModel(application: Application) : PureTubeViewModel(application)
         }
         _commentsState.update { it.copy(loading = true) }
         commentsJob = viewModelScope.launch {
-            val page = YouTubeDataRepository.getComments(videoId, loadMore = false)
+            val result = YouTubeDataRepository.getComments(videoId, loadMore = false)
             if (commentsVideoId != videoId) return@launch
-            if (page == null) {
-                _commentsState.update { it.copy(error = true, loading = false) }
-            } else {
-                _commentsState.update {
-                    it.copy(
-                        comments = page.comments,
-                        hasMore = page.hasMore,
-                        total = page.totalCount,
-                        disabled = page.isDisabled,
-                        loading = false
-                    )
+            result.fold(
+                onSuccess = { page ->
+                    _commentsState.update {
+                        it.copy(
+                            comments = page.comments,
+                            hasMore = page.hasMore,
+                            total = page.totalCount,
+                            disabled = page.isDisabled,
+                            loading = false
+                        )
+                    }
+                },
+                onFailure = { error ->
+                    _commentsState.update { it.copy(error = error, loading = false) }
                 }
-            }
+            )
         }
     }
 
