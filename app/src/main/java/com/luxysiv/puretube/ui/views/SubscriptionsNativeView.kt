@@ -10,6 +10,7 @@ import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
+import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -154,10 +155,24 @@ class SubscriptionsNativeView @JvmOverloads constructor(
         private var channels: List<String> = emptyList()
         private var selected: String? = null
 
-        fun submit(channels: List<String>, selected: String?) {
-            this.channels = channels
-            this.selected = selected
-            notifyDataSetChanged()
+        fun submit(newChannels: List<String>, newSelected: String?) {
+            val oldChannels = channels
+            val oldSelected = selected
+            val oldLabels = listOf(null) + oldChannels
+            val newLabels = listOf(null) + newChannels
+            val diff = DiffUtil.calculateDiff(object : DiffUtil.Callback() {
+                override fun getOldListSize(): Int = oldLabels.size
+                override fun getNewListSize(): Int = newLabels.size
+                override fun areItemsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean =
+                    oldLabels[oldItemPosition] == newLabels[newItemPosition]
+                override fun areContentsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean =
+                    oldLabels[oldItemPosition] == newLabels[newItemPosition] &&
+                        (oldLabels[oldItemPosition] == oldSelected) ==
+                        (newLabels[newItemPosition] == newSelected)
+            })
+            channels = newChannels
+            selected = newSelected
+            diff.dispatchUpdatesTo(this)
         }
 
         override fun getItemCount(): Int = channels.size + 1
@@ -219,9 +234,18 @@ class SubscriptionsNativeView @JvmOverloads constructor(
     private inner class VideoGridAdapter : RecyclerView.Adapter<VideoHolder>() {
         private var items: List<VideoItem> = emptyList()
 
-        fun submit(items: List<VideoItem>) {
-            this.items = items
-            notifyDataSetChanged()
+        fun submit(newItems: List<VideoItem>) {
+            val oldItems = items
+            val diff = DiffUtil.calculateDiff(object : DiffUtil.Callback() {
+                override fun getOldListSize(): Int = oldItems.size
+                override fun getNewListSize(): Int = newItems.size
+                override fun areItemsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean =
+                    oldItems[oldItemPosition].id == newItems[newItemPosition].id
+                override fun areContentsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean =
+                    oldItems[oldItemPosition] == newItems[newItemPosition]
+            })
+            items = newItems
+            diff.dispatchUpdatesTo(this)
         }
 
         override fun getItemCount(): Int = items.size

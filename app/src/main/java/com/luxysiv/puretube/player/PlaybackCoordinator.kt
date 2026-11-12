@@ -119,6 +119,12 @@ class PlaybackCoordinator(
 
     val player: Player get() = engine.player
 
+    /** Pha phiên phát cấp cao, dùng để làm rõ vòng đời resolve/playback. */
+    private enum class SessionPhase { IDLE, RESOLVING, READY, FAILED, CLOSED }
+
+    @Volatile
+    private var sessionPhase: SessionPhase = SessionPhase.IDLE
+
     private var currentVideo: VideoItem? = null
     private var currentResolved: ResolvedMedia? = null
 
@@ -326,6 +332,7 @@ class PlaybackCoordinator(
         generation += 1
         val requestGeneration = generation
         isResolving = true
+        sessionPhase = SessionPhase.RESOLVING
         pendingPlayAfterResolve = null
 
         if (clearFailure) {

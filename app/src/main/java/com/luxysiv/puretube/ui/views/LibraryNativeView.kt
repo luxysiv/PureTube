@@ -11,6 +11,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
+import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.luxysiv.puretube.R
@@ -157,9 +158,32 @@ class LibraryNativeView @JvmOverloads constructor(
 
         private var rows: List<LibraryRow> = emptyList()
 
-        fun submit(rows: List<LibraryRow>) {
-            this.rows = rows
-            notifyDataSetChanged()
+        fun submit(newRows: List<LibraryRow>) {
+            val oldRows = rows
+            val diff = DiffUtil.calculateDiff(object : DiffUtil.Callback() {
+                override fun getOldListSize(): Int = oldRows.size
+                override fun getNewListSize(): Int = newRows.size
+
+                override fun areItemsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean {
+                    val old = oldRows[oldItemPosition]
+                    val new = newRows[newItemPosition]
+                    return when {
+                        old is LibraryRow.Video && new is LibraryRow.Video ->
+                            old.entity.videoId == new.entity.videoId && old.removable == new.removable
+                        old is LibraryRow.DayHeader && new is LibraryRow.DayHeader -> old.label == new.label
+                        old is LibraryRow.Empty && new is LibraryRow.Empty -> old.tabIndex == new.tabIndex
+                        old is LibraryRow.Chips && new is LibraryRow.Chips -> true
+                        old is LibraryRow.Profile && new is LibraryRow.Profile -> true
+                        old is LibraryRow.ClearAction && new is LibraryRow.ClearAction -> true
+                        else -> false
+                    }
+                }
+
+                override fun areContentsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean =
+                    oldRows[oldItemPosition] == newRows[newItemPosition]
+            })
+            rows = newRows
+            diff.dispatchUpdatesTo(this)
         }
 
         override fun getItemCount(): Int = rows.size

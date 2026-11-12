@@ -20,6 +20,7 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.core.content.ContextCompat
+import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.luxysiv.puretube.R
@@ -317,7 +318,7 @@ class SearchNativeView @JvmOverloads constructor(
 
     private fun buildResultRows(): List<SearchRow> {
         val rows = ArrayList<SearchRow>()
-        rows += SearchRow.SortChips
+        rows += SearchRow.SortChips(sortIndex)
 
         val error = searchError
         if (error != null && results.isEmpty()) {
@@ -372,7 +373,7 @@ class SearchNativeView @JvmOverloads constructor(
             val trailingRemove: String?
         ) : SearchRow
 
-        data object SortChips : SearchRow
+        data class SortChips(val selectedIndex: Int) : SearchRow
 
         data class Video(val video: VideoItem) : SearchRow
 
@@ -384,10 +385,33 @@ class SearchNativeView @JvmOverloads constructor(
         private var rows: List<SearchRow> = emptyList()
         private var host: SearchNativeView? = null
 
-        fun submit(rows: List<SearchRow>, host: SearchNativeView) {
-            this.rows = rows
+        fun submit(newRows: List<SearchRow>, host: SearchNativeView) {
+            val oldRows = rows
+            val diff = DiffUtil.calculateDiff(object : DiffUtil.Callback() {
+                override fun getOldListSize(): Int = oldRows.size
+                override fun getNewListSize(): Int = newRows.size
+
+                override fun areItemsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean {
+                    val old = oldRows[oldItemPosition]
+                    val new = newRows[newItemPosition]
+                    return when {
+                        old is SearchRow.Video && new is SearchRow.Video -> old.video.id == new.video.id
+                        old is SearchRow.Suggestion && new is SearchRow.Suggestion ->
+                            old.text == new.text && old.trailingRemove == new.trailingRemove
+                        old is SearchRow.Header && new is SearchRow.Header -> old.title == new.title
+                        old is SearchRow.Empty && new is SearchRow.Empty -> old.query == new.query
+                        old is SearchRow.Error && new is SearchRow.Error -> true
+                        old is SearchRow.SortChips && new is SearchRow.SortChips -> true
+                        else -> false
+                    }
+                }
+
+                override fun areContentsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean =
+                    oldRows[oldItemPosition] == newRows[newItemPosition]
+            })
+            rows = newRows
             this.host = host
-            notifyDataSetChanged()
+            diff.dispatchUpdatesTo(this)
         }
 
         override fun getItemCount(): Int = rows.size
@@ -395,7 +419,7 @@ class SearchNativeView @JvmOverloads constructor(
         override fun getItemViewType(position: Int): Int = when (rows[position]) {
             is SearchRow.Header -> TYPE_HEADER
             is SearchRow.Suggestion -> TYPE_SUGGESTION
-            SearchRow.SortChips -> TYPE_CHIPS
+            is SearchRow.SortChips -> TYPE_CHIPS
             is SearchRow.Video -> TYPE_VIDEO
             is SearchRow.Empty -> TYPE_EMPTY
             is SearchRow.Error -> TYPE_ERROR
@@ -429,7 +453,7 @@ class SearchNativeView @JvmOverloads constructor(
             when (val row = rows[position]) {
                 is SearchRow.Header -> (holder as HeaderHolder).bind(row)
                 is SearchRow.Suggestion -> (holder as SuggestionHolder).bind(row)
-                SearchRow.SortChips -> (holder as ChipsHolder).bind(sortIndex)
+                is SearchRow.SortChips -> (holder as ChipsHolder).bind(row.selectedIndex)
                 is SearchRow.Video -> {
                     val currentActions = actions ?: return
                     val video = row.video
