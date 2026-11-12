@@ -141,8 +141,13 @@ class HomeNativeView @JvmOverloads constructor(
     }
 
     fun setCategory(category: VideoCategory) {
+        val oldCategory = selectedCategory
+        if (oldCategory == category) return
+        val oldIndex = VideoCategory.entries.indexOf(oldCategory)
+        val newIndex = VideoCategory.entries.indexOf(category)
         selectedCategory = category
-        categoryAdapter.notifyDataSetChanged()
+        if (oldIndex >= 0) categoryAdapter.notifyItemChanged(oldIndex)
+        if (newIndex >= 0) categoryAdapter.notifyItemChanged(newIndex)
     }
 
     fun setTrending(videos: List<VideoItem>, isLoading: Boolean, error: AppError?) {
@@ -406,8 +411,12 @@ class HomeNativeView @JvmOverloads constructor(
                 if (selected) Typeface.BOLD else Typeface.NORMAL
             )
             chip.setOnClickListener {
+                val oldCategory = selectedCategory
+                if (oldCategory == category) return@setOnClickListener
+                val oldIndex = VideoCategory.entries.indexOf(oldCategory)
                 selectedCategory = category
-                notifyDataSetChanged()
+                if (oldIndex >= 0) notifyItemChanged(oldIndex)
+                notifyItemChanged(position)
                 onSelectCategory?.invoke(category)
             }
         }

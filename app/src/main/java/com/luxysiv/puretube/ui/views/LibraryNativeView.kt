@@ -254,8 +254,12 @@ class LibraryNativeView @JvmOverloads constructor(
         )
 
         fun submit(index: Int) {
-            selectedIndex = index
-            notifyDataSetChanged()
+            val normalized = index.coerceIn(0, labels.lastIndex)
+            if (selectedIndex == normalized) return
+            val oldIndex = selectedIndex
+            selectedIndex = normalized
+            notifyItemChanged(oldIndex)
+            notifyItemChanged(selectedIndex)
         }
 
         override fun getItemCount(): Int = labels.size
@@ -283,7 +287,7 @@ class LibraryNativeView @JvmOverloads constructor(
                 Typeface.DEFAULT,
                 if (selected) Typeface.BOLD else Typeface.NORMAL
             )
-            val params = chip.layoutParams as android.view.ViewGroup.MarginLayoutParams
+            val params = chip.layoutParams as ViewGroup.MarginLayoutParams
             params.marginEnd = context.dp(8f)
             chip.layoutParams = params
             chip.setOnClickListener { selectTab(position) }
