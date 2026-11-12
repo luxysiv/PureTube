@@ -205,6 +205,9 @@ abstract class PureTubeViewModel(application: Application) : AndroidViewModel(ap
 
     fun retryPlayback() = playbackController.retry()
 
+    /** Nút đóng trên mini player: dừng phát và xoá now-playing. */
+    fun closePlayer() = playbackController.close()
+
     fun togglePlayPause() = playbackController.togglePlayPause()
 
     fun seekTo(seconds: Float) = playbackController.seekTo(seconds)
