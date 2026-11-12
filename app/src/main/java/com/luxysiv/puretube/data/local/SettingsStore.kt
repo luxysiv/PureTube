@@ -1,6 +1,8 @@
 package com.luxysiv.puretube.data.local
 
 import android.content.Context
+import com.luxysiv.puretube.data.model.SponsorMode
+import com.luxysiv.puretube.data.model.defaultSponsorCategoryModes
 import com.luxysiv.puretube.data.repository.SponsorBlockDataSource
 
 /** Toàn bộ tuỳ chọn người dùng, lưu bền trên thiết bị. */

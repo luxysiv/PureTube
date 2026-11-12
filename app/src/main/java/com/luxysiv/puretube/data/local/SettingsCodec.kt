@@ -40,8 +40,8 @@ internal object SettingsCodec {
         put(
             "sponsorCategoryModes",
             JSONObject().apply {
-                settings.sponsorCategoryModes.forEach { (category, mode) ->
-                    put(category, mode.name)
+                settings.sponsorCategoryModes.forEach { entry ->
+                    put(entry.key, entry.value.name)
                 }
             }
         )
@@ -106,7 +106,7 @@ internal object SettingsCodec {
     }
 
     fun encodeSponsorModesStringSet(modes: Map<String, SponsorMode>): Set<String> =
-        modes.mapTo(mutableSetOf()) { (category, mode) -> "$category=${mode.name}" }
+        modes.entries.mapTo(mutableSetOf()) { (category, mode) -> "$category=${mode.name}" }
 
     fun parseSponsorModesStringSet(raw: Set<String>?): Map<String, SponsorMode> {
         val defaults = defaultSponsorCategoryModes()
