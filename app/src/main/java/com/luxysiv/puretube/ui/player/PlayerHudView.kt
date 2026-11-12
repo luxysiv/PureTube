@@ -320,10 +320,10 @@ class PlayerHudView @JvmOverloads constructor(
         (playerView.videoSurfaceView?.parent as? ViewGroup)?.clipChildren = false
 
         closeButton.setOnClickListener {
-            if (state?.isFullscreen == true) {
-                showControls()
-                onToggleFullscreen()
-            } else if (onMinimize != null) {
+            // Nút chevron luôn là "thu nhỏ trang", kể cả khi đang toàn màn
+            // hình: cùng một hiệu ứng với Back và kéo xuống. Thoát toàn màn
+            // hình vẫn có nút riêng ở thanh dưới và thao tác xoay máy.
+            if (onMinimize != null) {
                 hideControlsForMinimize()
                 onMinimize?.invoke()
             } else {

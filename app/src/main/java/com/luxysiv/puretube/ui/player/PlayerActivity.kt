@@ -14,7 +14,6 @@ import android.os.Build
 import android.os.Bundle
 import android.util.Rational
 import android.view.WindowManager
-import androidx.activity.BackEventCompat
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
@@ -77,13 +76,6 @@ class PlayerActivity : AppCompatActivity() {
     private var waitingForPipExpand = false
 
     /**
-     * Cử chỉ Back dự đoán đang điều khiển hiệu ứng thu nhỏ. Bật từ
-     * [OnBackPressedCallback.handleOnBackStarted] và tắt khi huỷ/hoàn tất, nhờ
-     * vậy các sự kiện tiến trình không đụng vào hiệu ứng khác.
-     */
-    private var backMinimizeActive = false
-
-    /**
      * Người dùng đã mở rộng cửa sổ PiP. Lúc này PlayerActivity nằm ở task PiP
      * riêng, còn trang nền vẫn ở task cũ phía sau; khi PlayerActivity kết thúc
      * phải đưa task trang nền lên lại thay vì để người dùng rơi ra Home.
@@ -120,7 +112,16 @@ class PlayerActivity : AppCompatActivity() {
         // Chụp trang phía sau ngay khi mở trình phát (trang còn nguyên bố cục)
         // để hiệu ứng thu nhỏ có nền thật thay vì nền trắng của cửa sổ. Đẩy
         // sang frame kế tiếp để việc chụp không làm chậm frame đầu của player.
-        playerView.post { playerView.prepareMinimizeBackdrop() }
+        val expandFromMiniPlayer = intent.getBooleanExtra(
+            EXTRA_EXPAND_FROM_MINI_PLAYER,
+            false
+        )
+        playerView.post {
+            playerView.prepareMinimizeBackdrop()
+            // Mở từ mini player: chạy đúng phép biến đổi của lúc thu nhỏ theo
+            // chiều ngược lại, thay vì hiện trang đầy đủ ngay lập tức.
+            if (expandFromMiniPlayer) playerView.expandFromMiniPlayer()
+        }
         registerBackNavigation()
         observeState()
     }
@@ -622,57 +623,30 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     /**
-     * Back (nút, phím hay vuốt) dùng chung một cơ chế với chevron và kéo
-     * xuống: thu nhỏ cả trang về đúng khung mini player rồi mới đóng Activity.
-     *
-     * Trên Android 14+ cử chỉ Back dự đoán gửi kèm tiến trình vuốt; ta lái
-     * hiệu ứng theo đúng tiến trình đó để khung hình dính tay. Máy cũ chỉ có
-     * [handleOnBackPressed] nên chạy trọn animation như bấm chevron.
+     * Back (nút, phím hay vuốt) dùng chung đúng một cơ chế với nút chevron và
+     * thao tác kéo xuống: thu nhỏ cả trang về khung mini player rồi mới đóng
+     * Activity. Không có nhánh animation riêng cho Back.
      */
     private fun registerBackNavigation() {
         onBackPressedDispatcher.addCallback(
             this,
             object : OnBackPressedCallback(true) {
-                override fun handleOnBackStarted(backEvent: BackEventCompat) {
-                    backMinimizeActive = false
-                    // Toàn màn hình: Back chỉ thoát fullscreen, không thu nhỏ.
-                    if (currentState.isFullscreen || currentState.currentVideo == null) return
-                    backMinimizeActive = playerView.beginBackMinimize()
-                }
-
-                override fun handleOnBackProgressed(backEvent: BackEventCompat) {
-                    if (!backMinimizeActive) return
-                    playerView.updateBackMinimize(backEvent.progress)
-                }
-
-                override fun handleOnBackCancelled() {
-                    if (!backMinimizeActive) return
-                    backMinimizeActive = false
-                    playerView.cancelBackMinimize()
-                }
-
                 override fun handleOnBackPressed() {
-                    if (currentState.isFullscreen) {
-                        backMinimizeActive = false
-                        viewModel.toggleFullscreen()
-                        return
-                    }
-                    if (backMinimizeActive) {
-                        // Cử chỉ đã đi được một phần: chạy nốt từ đúng vị trí
-                        // hiện tại thay vì nhảy về đầu.
-                        backMinimizeActive = false
-                        playerView.commitBackMinimize()
-                    } else {
-                        // Không có tiến trình cử chỉ (nút Back 3 phím, Android
-                        // < 14): dùng chung hiệu ứng thu nhỏ của chevron.
-                        playerView.requestMinimize()
-                    }
+                    // Back luôn thu nhỏ trang, kể cả khi đang toàn màn hình.
+                    playerView.collapse()
                 }
             }
         )
     }
 
     companion object {
+        /**
+         * Trang xem được mở từ mini player: chạy hiệu ứng mở rộng ngược với
+         * hiệu ứng thu nhỏ thay vì hiện thẳng trang đầy đủ.
+         */
+        const val EXTRA_EXPAND_FROM_MINI_PLAYER =
+            "com.luxysiv.puretube.extra.EXPAND_FROM_MINI_PLAYER"
+
         /**
          * Cờ để [com.luxysiv.puretube.PureTubeApplication] không coi việc vào
          * PiP là app chuyển xuống nền (tránh dừng phát khi "Phát trong nền" tắt).

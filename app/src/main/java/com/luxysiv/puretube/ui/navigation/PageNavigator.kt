@@ -33,12 +33,18 @@ object PageNavigator {
         )
     }
 
-    /** Mở trang xem video (watch page) trong Activity riêng. */
-    fun openPlayer(context: Context) {
-        context.startActivity(
-            Intent(context, PlayerActivity::class.java).addFlags(
-                Intent.FLAG_ACTIVITY_SINGLE_TOP
-            )
-        )
+    /**
+     * Mở trang xem video (watch page) trong Activity riêng.
+     *
+     * [fromMiniPlayer] bật hiệu ứng mở rộng từ đúng khung mini player — cùng
+     * phép biến đổi với lúc thu nhỏ — thay vì hiện trang đầy đủ ngay.
+     */
+    fun openPlayer(context: Context, fromMiniPlayer: Boolean = false) {
+        val intent = Intent(context, PlayerActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        if (fromMiniPlayer) {
+            intent.putExtra(PlayerActivity.EXTRA_EXPAND_FROM_MINI_PLAYER, true)
+        }
+        context.startActivity(intent)
     }
 }

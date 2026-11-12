@@ -19,6 +19,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
+import android.view.ViewTreeObserver
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -552,54 +553,51 @@ class PlayerNativeView @JvmOverloads constructor(
     }
 
     /**
-     * Thu nhỏ trang xem bằng đúng hiệu ứng của nút chevron và thao tác kéo
-     * xuống. Dùng cho Back khi không có tiến trình cử chỉ (Android < 14 hoặc
-     * nút Back 3 phím): chạy trọn animation rồi mới đóng Activity.
+     * Thu nhỏ trang về mini player bằng đúng một hiệu ứng cho mọi lối vào:
+     * nút chevron, phím/vuốt Back của hệ thống và thao tác kéo xuống (kéo
+     * xuống chỉ khác ở chỗ tiến trình do ngón tay cung cấp).
      */
-    fun requestMinimize() = minimizePlayer()
+    fun collapse() = minimizePlayer()
 
     /**
-     * Bắt đầu thu nhỏ theo tiến trình cử chỉ Back dự đoán (Android 14+).
+     * Mở rộng trang từ đúng khung mini player bằng cùng phép biến đổi và cùng
+     * spring với lúc thu nhỏ, nên thao tác mở là chiều ngược của thao tác
+     * đóng chứ không phải một animation khác.
      *
-     * Trả về false khi một hiệu ứng khác đang chạy để Activity không chiếm cử
-     * chỉ và không chồng animation. Nhờ chạy cùng [beginMinimize] và
-     * [setMinimizeProgress], khung hình đi 1:1 với ngón tay giống hệt lúc kéo
-     * xuống trong HUD.
+     * Chỉ gọi khi trang được mở từ mini player (xem
+     * [com.luxysiv.puretube.ui.player.PlayerActivity.EXTRA_EXPAND_FROM_MINI_PLAYER]).
      */
-    fun beginBackMinimize(): Boolean {
-        if (minimizeSpring?.isRunning == true) {
-            // Đang chạy nốt hiệu ứng đóng thì không tranh cử chỉ. Nếu chỉ đang
-            // chạy ngược về trạng thái đầy đủ (lần trước bị huỷ), dừng lại để
-            // cử chỉ mới bắt đầu từ đầu thay vì bị bỏ mất.
-            if (minimizeCommitting) return false
-            minimizeSpring?.cancel()
-            minimizeSpring = null
+    fun expandFromMiniPlayer() {
+        if (minimizeSpring?.isRunning == true) return
+        val target = minimizeTargetProvider?.invoke() ?: return
+        if (target.width() <= 0 || target.height() <= 0) return
+        val start = {
+            // beginMinimize() chụp hệ toạ độ gốc, chuẩn bị ảnh nền và bo góc
+            // đúng như lúc thu nhỏ. Đặt thẳng tiến trình về 1 (khung mini
+            // player) rồi chạy về 0 bằng chính spring đó.
+            beginMinimize()
+            setMinimizeProgress(1f)
+            // Vẽ xong frame đầu ở đúng khung mini player rồi mới chạy, tránh
+            // nháy trang xem đầy đủ trước khi thu về đích.
+            postOnAnimation {
+                animateMinimizeTo(0f, 0f) { resetMinimizeTransform() }
+            }
         }
-        // Lần thu nhỏ trước có thể bị huỷ giữa đường: đưa trang về trạng thái
-        // gốc trước khi bắt đầu để phép nội suy luôn tính từ progress 0.
-        if (minimizeProgress > 0f || minimizeBaseCaptured) resetMinimizeTransform()
-        beginMinimize()
-        setMinimizeProgress(0f)
-        return true
-    }
-
-    /** Cập nhật khung hình theo ngón tay trong lúc vuốt Back. */
-    fun updateBackMinimize(progress: Float) {
-        setMinimizeProgress(progress)
-    }
-
-    /** Người dùng huỷ cử chỉ Back: chạy ngược về trạng thái đầy đủ. */
-    fun cancelBackMinimize() {
-        if (minimizeProgress <= 0f) {
-            resetMinimizeTransform()
-            return
+        if (width > 0 && height > 0) {
+            start()
+        } else {
+            // Activity vừa tạo: chờ layout xong mới biết kích thước thật của
+            // trang và khung video.
+            viewTreeObserver.addOnPreDrawListener(
+                object : ViewTreeObserver.OnPreDrawListener {
+                    override fun onPreDraw(): Boolean {
+                        viewTreeObserver.removeOnPreDrawListener(this)
+                        if (width > 0 && height > 0) start()
+                        return true
+                    }
+                }
+            )
         }
-        settleMinimize(false, 0f)
-    }
-
-    /** Người dùng hoàn tất cử chỉ Back: chạy nốt tới mini player rồi đóng. */
-    fun commitBackMinimize() {
-        settleMinimize(true, 0f)
     }
 
     /**

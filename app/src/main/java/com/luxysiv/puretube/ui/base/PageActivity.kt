@@ -111,7 +111,9 @@ abstract class PageActivity : AppCompatActivity() {
     private fun setUpMiniPlayer() {
         miniPlayer.attachToLifecycle(this)
         miniPlayer.bindPlayer(viewModel.player)
-        miniPlayer.onExpand = { PageNavigator.openPlayer(this) }
+        miniPlayer.onExpand = {
+            PageNavigator.openPlayer(this, fromMiniPlayer = true)
+        }
         miniPlayer.onTogglePlayPause = viewModel::togglePlayPause
         miniPlayer.onNext = { viewModel.playNextVideo(force = true) }
         miniPlayer.onClose = viewModel::closePlayer
