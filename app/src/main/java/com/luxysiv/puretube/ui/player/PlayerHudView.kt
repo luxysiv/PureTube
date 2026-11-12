@@ -132,7 +132,12 @@ class PlayerHudView @JvmOverloads constructor(
      */
     var onMinimizeBegin: (() -> Unit)? = null
     var onMinimizeProgress: ((Float) -> Unit)? = null
-    var onMinimizeEnd: ((Boolean) -> Unit)? = null
+    /**
+     * Kết thúc thao tác thu nhỏ. Tham số thứ hai là vận tốc tiến trình
+     * (0..1 mỗi giây, dương = đang thu nhỏ) để animation nối tiếp chuyển động
+     * của ngón tay thay vì dừng lại rồi chạy lại từ đầu.
+     */
+    var onMinimizeEnd: ((Boolean, Float) -> Unit)? = null
 
     /** Bấm nút chevron xuống: chạy đúng hiệu ứng của thao tác vuốt xuống. */
     var onMinimize: (() -> Unit)? = null
@@ -455,6 +460,7 @@ class PlayerHudView @JvmOverloads constructor(
                 dragFraction = position.progressFraction
                 volumeLevel = null
                 minimizeFling = false
+                minimizeVelocityY = 0f
                 return true
             }
 
@@ -516,8 +522,13 @@ class PlayerHudView @JvmOverloads constructor(
                 velocityX: Float,
                 velocityY: Float
             ): Boolean {
+                if (dragMode != DragMode.SWIPE_DOWN) return false
+                // Lưu vận tốc thật (kể cả khi chưa đủ nhanh để commit) để
+                // spring animation nối tiếp đúng chuyển động của ngón tay.
+                minimizeVelocityY =
+                    if (abs(velocityY) > abs(velocityX)) velocityY else 0f
                 // Vuốt xuống nhanh cũng thu nhỏ dù chưa đi đủ quãng đường.
-                if (dragMode == DragMode.SWIPE_DOWN && onMinimizeEnd != null &&
+                if (onMinimizeEnd != null &&
                     velocityY > minimizeFlingVelocityPx.toFloat() &&
                     abs(velocityY) > abs(velocityX)
                 ) {
@@ -658,6 +669,8 @@ class PlayerHudView @JvmOverloads constructor(
     private var dragStartSeconds = 0f
     private var dragFraction = 0f
     private var minimizeFling = false
+    /** Vận tốc dọc lúc thả tay (px/s, dương = đi xuống). */
+    private var minimizeVelocityY = 0f
     private val touchSlop: Int get() = ViewConfiguration.get(context).scaledTouchSlop
 
     /** Quãng vuốt xuống (px) để thu nhỏ hoàn toàn, giống ngưỡng cũ 120dp. */
@@ -1397,7 +1410,11 @@ class PlayerHudView @JvmOverloads constructor(
                     (minimizeFling || dragTotalY <= -minimizeDistancePx)
                 val settle = onMinimizeEnd
                 if (settle != null) {
-                    settle(commit)
+                    // Đổi px/s sang tiến trình/s để spring dùng đúng đơn vị.
+                    val velocity = (minimizeVelocityY /
+                        minimizeDistancePx.coerceAtLeast(1))
+                        .coerceIn(-20f, 20f)
+                    settle(commit, velocity)
                 } else if (commit && state?.isFullscreen != true) {
                     // Dự phòng khi HUD dùng độc lập (không có hiệu ứng).
                     onClose()
@@ -1411,6 +1428,7 @@ class PlayerHudView @JvmOverloads constructor(
         isSeeking = false
         volumeLevel = null
         minimizeFling = false
+        minimizeVelocityY = 0f
         hideSeekPreview()
         updatePosition(position)
         scheduleAutoHide()

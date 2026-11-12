@@ -129,6 +129,9 @@ dependencies {
   implementation(libs.androidx.media3.ui)
   // MediaSession + foreground service cho phát nền / notification / lock screen
   implementation(libs.androidx.media3.session)
+  // Spring/Fling animation cho hiệu ứng thu nhỏ: nối tiếp vận tốc vuốt tay
+  // thay vì tự viết ValueAnimator với đường cong cố định.
+  implementation(libs.androidx.dynamicanimation)
   testImplementation(libs.androidx.core)
   testImplementation(libs.junit)
   testImplementation(libs.robolectric)

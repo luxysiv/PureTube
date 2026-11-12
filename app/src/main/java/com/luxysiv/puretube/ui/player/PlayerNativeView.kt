@@ -2,9 +2,6 @@
 
 package com.luxysiv.puretube.ui.player
 
-import android.animation.Animator
-import android.animation.AnimatorListenerAdapter
-import android.animation.ValueAnimator
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
@@ -20,7 +17,6 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
-import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -32,6 +28,9 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.widget.ImageViewCompat
+import androidx.dynamicanimation.animation.FloatPropertyCompat
+import androidx.dynamicanimation.animation.SpringAnimation
+import androidx.dynamicanimation.animation.SpringForce
 import androidx.media3.common.Player
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -57,6 +56,7 @@ import com.luxysiv.puretube.ui.views.VideoCardActions
 import com.luxysiv.puretube.ui.views.dp
 import com.luxysiv.puretube.ui.views.shareVideo
 import kotlin.math.abs
+import kotlin.math.sqrt
 
 /**
  * Toàn bộ trang xem native: vùng video + HUD + thông tin/bình luận/video liên quan.
@@ -188,7 +188,20 @@ class PlayerNativeView @JvmOverloads constructor(
 
     /** Tiến độ hiệu ứng thu nhỏ 0..1 và bản ghi vị trí gốc của khung video. */
     private var minimizeProgress = 0f
-    private var minimizeAnimator: ValueAnimator? = null
+    private var minimizeSpring: SpringAnimation? = null
+
+    /**
+     * Thuộc tính tiến trình cho [SpringAnimation]: giúp animation nối tiếp
+     * vận tốc ngón tay và giảm tốc tự nhiên thay vì đường cong cố định.
+     */
+    private val minimizeProgressProperty =
+        object : FloatPropertyCompat<PlayerNativeView>("minimizeProgress") {
+            override fun getValue(view: PlayerNativeView): Float = view.minimizeProgress
+
+            override fun setValue(view: PlayerNativeView, value: Float) {
+                view.setMinimizeProgress(value)
+            }
+        }
     private var minimizeBaseCaptured = false
     private var minimizeBaseLeft = 0
     private var minimizeBaseTop = 0
@@ -212,7 +225,8 @@ class PlayerNativeView @JvmOverloads constructor(
         }
     }
     private val minimizeCornerRadiusPx = context.dp(MINIMIZE_CORNER_DP).toFloat()
-    private var minimizeLastCornerScale = -1f
+    /** Ngưỡng lệch bán kính (px) mới dựng lại outline, tránh làm mỗi frame. */
+    private val minimizeCornerStepPx = context.dp(1.5f).toFloat()
     /** Giá trị đích đã chốt, tránh tính lại mỗi frame. */
     private var minimizeTargetScale = 1f
     private var minimizeTargetX = 0f
@@ -380,7 +394,9 @@ class PlayerNativeView @JvmOverloads constructor(
         playerHud.onMinimize = { minimizePlayer() }
         playerHud.onMinimizeBegin = { beginMinimize() }
         playerHud.onMinimizeProgress = { setMinimizeProgress(it) }
-        playerHud.onMinimizeEnd = { commit -> settleMinimize(commit) }
+        playerHud.onMinimizeEnd = { commit, velocity ->
+            settleMinimize(commit, velocity)
+        }
         playerHud.onEnterPiP = { onEnterPiP() }
         playerHud.onPrevious = { onPrevious() }
         playerHud.onNext = { onNext() }
@@ -474,8 +490,8 @@ class PlayerNativeView @JvmOverloads constructor(
     fun onResume() = playerHud.onResume()
 
     fun release() {
-        minimizeAnimator?.cancel()
-        minimizeAnimator = null
+        minimizeSpring?.cancel()
+        minimizeSpring = null
         setMinimizeDetailsLayer(false)
         minimizeBackdropView.setImageDrawable(null)
         minimizeBackdrop = null
@@ -499,10 +515,10 @@ class PlayerNativeView @JvmOverloads constructor(
      * Khung hình thu nhỏ dần về đúng chỗ mini player rồi mới đóng trang xem.
      */
     private fun minimizePlayer() {
-        // Đang chạy hiệu ứng thì bỏ qua, tránh chồng animator.
-        if (minimizeAnimator?.isRunning == true) return
+        // Đang chạy hiệu ứng thì bỏ qua, tránh chồng animation.
+        if (minimizeSpring?.isRunning == true) return
         beginMinimize()
-        animateMinimizeTo(1f) { onClose() }
+        animateMinimizeTo(1f, 0f) { onClose() }
     }
 
     /**
@@ -525,8 +541,8 @@ class PlayerNativeView @JvmOverloads constructor(
     }
 
     private fun beginMinimize() {
-        minimizeAnimator?.cancel()
-        minimizeAnimator = null
+        minimizeSpring?.cancel()
+        minimizeSpring = null
         // Áp dụng cho cả nút chevron: hiệu ứng chỉ còn khung hình.
         playerHud.hideControlsForMinimize()
         if (!minimizeBaseCaptured) captureMinimizeBase()
@@ -594,13 +610,14 @@ class PlayerNativeView @JvmOverloads constructor(
         val scale = 1f + (minimizeTargetScale - 1f) * fraction
         videoContainer.scaleX = scale
         videoContainer.scaleY = scale
-        // Chỉ cập nhật outline khi bán kính trên màn hình lệch đủ nhiều. Bản
-        // cũ gọi invalidateOutline() mỗi frame khiến clip của TextureView bị
-        // dựng lại liên tục, đây là nguyên nhân chính làm hiệu ứng bị giật.
-        if (abs(scale - minimizeLastCornerScale) > 0.12f) {
-            minimizeCornerRadiusLocal = minimizeCornerRadiusPx / scale
+        // Bo góc nhỏ dần theo tiến trình: ở frame cuối bán kính về 0 nên góc
+        // vuông của trình phát hiện ra liền mạch, không bị "bật" hình.
+        // Chỉ gọi invalidateOutline khi bán kính lệch đủ nhiều — dựng lại clip
+        // mỗi frame chính là thứ làm hiệu ứng bị giật trước đây.
+        val cornerLocal = minimizeCornerRadiusPx * fraction / scale
+        if (abs(cornerLocal - minimizeCornerRadiusLocal) > minimizeCornerStepPx) {
+            minimizeCornerRadiusLocal = cornerLocal
             videoContainer.invalidateOutline()
-            minimizeLastCornerScale = scale
         }
         // Nội dung dưới trình phát nhích lên, giống YouTube.
         val detailsShift = -minimizeDetailsShiftPx * fraction
@@ -626,44 +643,78 @@ class PlayerNativeView @JvmOverloads constructor(
         }
     }
 
-    private fun settleMinimize(commit: Boolean) {
+    private fun settleMinimize(commit: Boolean, velocity: Float) {
         if (commit) {
-            animateMinimizeTo(1f) { onClose() }
+            animateMinimizeTo(1f, velocity) { onClose() }
         } else {
-            animateMinimizeTo(0f) { resetMinimizeTransform() }
+            animateMinimizeTo(0f, velocity) { resetMinimizeTransform() }
         }
     }
 
-    private fun animateMinimizeTo(target: Float, onEnd: () -> Unit) {
-        minimizeAnimator?.cancel()
-        val from = minimizeProgress
-        val distance = abs(target - from)
-        if (distance < 0.001f) {
+    /**
+     * Chạy nốt phần còn lại bằng spring animation của AndroidX DynamicAnimation.
+     *
+     * [startVelocity] là vận tốc tiến trình (1/s) lúc thả tay. Nhờ nối tiếp
+     * đúng vận tốc này, khung hình không bị khựng lại rồi mới chạy tiếp như
+     * kiểu ValueAnimator với đường cong cố định trước đây.
+     */
+    private fun animateMinimizeTo(
+        target: Float,
+        startVelocity: Float,
+        onEnd: () -> Unit
+    ) {
+        minimizeSpring?.cancel()
+        val distance = target - minimizeProgress
+        // Đã nằm đúng đích (hoặc đã bị kẹp ở biên) mà vận tốc còn đẩy ra
+        // ngoài dải 0..1 thì kết thúc luôn. Nếu vẫn chạy spring, giá trị sẽ
+        // vượt biên, bị kẹp hình nên khung hình đứng yên một lúc rồi mới đóng
+        // — đúng kiểu "khựng" ở cuối thao tác.
+        val atTarget = abs(distance) < 0.001f
+        val pushedOut = (target <= 0f && startVelocity <= 0f) ||
+            (target >= 1f && startVelocity >= 0f)
+        if (atTarget && (pushedOut || abs(startVelocity) < 0.001f)) {
             setMinimizeProgress(target)
             onEnd()
             return
         }
-        val animator = ValueAnimator.ofFloat(from, target).apply {
-            duration = (80L + (200L * distance).toLong()).coerceAtMost(280L)
-            interpolator = DecelerateInterpolator()
-            addUpdateListener { setMinimizeProgress(it.animatedValue as Float) }
-            addListener(object : AnimatorListenerAdapter() {
-                private var cancelled = false
-
-                override fun onAnimationCancel(animation: Animator) {
-                    cancelled = true
+        // Giới hạn vận tốc mở màn theo quãng đường còn lại để spring không
+        // lao quá đích (bị kẹp hình) rồi phải chờ nó quay lại.
+        val omega = sqrt(SpringForce.STIFFNESS_MEDIUM)
+        val velocity = startVelocity.coerceIn(
+            -omega * abs(distance),
+            omega * abs(distance)
+        )
+        val animation = SpringAnimation(this, minimizeProgressProperty, target)
+        // Dùng lời gọi hàm tường minh: các setter của SpringForce trả về
+        // chính nó (fluent) nên không phải lúc nào cũng dùng được cú pháp
+        // thuộc tính của Kotlin.
+        animation.setSpring(
+            SpringForce(target)
+                .setDampingRatio(SpringForce.DAMPING_RATIO_NO_BOUNCE)
+                .setStiffness(SpringForce.STIFFNESS_MEDIUM)
+        )
+        // Tiến trình chỉ có 0..1 nên ngưỡng "đủ nhỏ để dừng" phải rất bé;
+        // mặc định của DynamicAnimation là 1px sẽ khiến spring dừng ngay.
+        animation.setMinimumVisibleChange(0.001f)
+        animation.setStartValue(minimizeProgress)
+        animation.setStartVelocity(velocity)
+        animation.addEndListener { ended, canceled, _, _ ->
+            if (ended === minimizeSpring) minimizeSpring = null
+            // Huỷ (do thao tác mới) không kích hoạt onEnd, tránh đóng
+            // trang xem ngoài ý muốn.
+            if (!canceled) {
+                // Chốt đúng đích để khung hình không lệch vài phần nghìn.
+                setMinimizeProgress(target)
+                // Vẽ xong frame cuối (khung hình đã nằm đúng chỗ mini
+                // player) rồi mới đóng trang, tránh cửa sổ biến mất trước
+                // khi kịp vẽ.
+                postOnAnimation {
+                    if (minimizeSpring == null) onEnd()
                 }
-
-                override fun onAnimationEnd(animation: Animator) {
-                    if (animation === minimizeAnimator) minimizeAnimator = null
-                    // Huỷ (do thao tác mới) không được kích hoạt onEnd, tránh
-                    // đóng trang xem ngoài ý muốn.
-                    if (!cancelled) onEnd()
-                }
-            })
+            }
         }
-        minimizeAnimator = animator
-        animator.start()
+        minimizeSpring = animation
+        animation.start()
     }
 
     private fun resetMinimizeTransform() {
@@ -692,17 +743,16 @@ class PlayerNativeView @JvmOverloads constructor(
     /** Bo góc khung hình trong lúc thu nhỏ để khớp thẻ mini player. */
     private fun setMinimizeCorners(enabled: Boolean) {
         if (enabled) {
-            minimizeCornerRadiusLocal = minimizeCornerRadiusPx
+            // Bắt đầu từ góc vuông; bán kính tăng dần theo tiến trình kéo.
+            minimizeCornerRadiusLocal = 0f
             videoContainer.outlineProvider = minimizeOutlineProvider
             videoContainer.clipToOutline = true
             videoContainer.invalidateOutline()
-            minimizeLastCornerScale = 1f
         } else {
             minimizeCornerRadiusLocal = 0f
             videoContainer.clipToOutline = false
             videoContainer.outlineProvider = ViewOutlineProvider.BACKGROUND
             videoContainer.invalidateOutline()
-            minimizeLastCornerScale = -1f
         }
     }
 
