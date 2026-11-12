@@ -26,10 +26,7 @@ class SubscriptionsActivity : PageActivity() {
     override fun createPageView(): View {
         val view = SubscriptionsNativeView(this)
         subscriptionsView = view
-        view.onVideoClick = { video ->
-            viewModel.playVideo(video)
-            PageNavigator.openPlayer(this)
-        }
+        view.onVideoClick = { video -> playAndOpenPlayer(video) }
         view.onToggleFavorite = viewModel::toggleFavorite
         view.onToggleWatchLater = viewModel::toggleWatchLater
         view.onSearchClick = { PageNavigator.open(this, AppTab.SEARCH) }

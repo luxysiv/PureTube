@@ -124,6 +124,18 @@ abstract class PageActivity : AppCompatActivity() {
      * ứng thu nhỏ trình phát. Trả về null khi mini player chưa hiển thị hoặc
      * chưa được đo (PlayerActivity sẽ tự ước lượng vị trí dự phòng).
      */
+    /** Phát video và mở trình phát (dùng chung cho các trang nội dung). */
+    protected fun playAndOpenPlayer(video: com.luxysiv.puretube.data.model.VideoItem) {
+        viewModel.playVideo(video)
+        PageNavigator.openPlayer(this)
+    }
+
+    /** Phát mix và mở trình phát (dùng chung cho các trang nội dung). */
+    protected fun playMixAndOpenPlayer(mix: com.luxysiv.puretube.data.model.MixPlaylist) {
+        viewModel.playHomeMix(mix)
+        PageNavigator.openPlayer(this)
+    }
+
     fun miniPlayerVideoBoundsOnScreen(): Rect? {
         if (miniPlayer.visibility != View.VISIBLE) return null
         val target = miniPlayer.findViewById<View>(R.id.mini_player_video_container)

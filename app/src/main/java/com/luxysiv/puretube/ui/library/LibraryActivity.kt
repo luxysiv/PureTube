@@ -27,10 +27,7 @@ class LibraryActivity : PageActivity() {
     override fun createPageView(): View {
         val view = LibraryNativeView(this)
         libraryView = view
-        view.onVideoClick = { video ->
-            viewModel.playVideo(video)
-            PageNavigator.openPlayer(this)
-        }
+        view.onVideoClick = { video -> playAndOpenPlayer(video) }
         view.onToggleFavorite = viewModel::toggleFavorite
         view.onToggleWatchLater = viewModel::toggleWatchLater
         view.onClearHistory = { showClearHistoryDialog() }

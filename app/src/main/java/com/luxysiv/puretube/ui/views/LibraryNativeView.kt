@@ -140,8 +140,6 @@ class LibraryNativeView @JvmOverloads constructor(
         return rows
     }
 
-    fun clearHistoryDialogNeeded(): Boolean = selectedTabIndex == 0 && history.isNotEmpty()
-
     // ------------------------------------------------------------------
     // Adapter
     // ------------------------------------------------------------------

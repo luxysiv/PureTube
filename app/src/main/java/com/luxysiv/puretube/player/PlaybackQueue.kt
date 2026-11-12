@@ -107,10 +107,17 @@ class PlaybackQueue(
 
     /** Ghi nhận video đã chuyển sang do auto-next/seek native. */
     fun onAdvancedTo(video: VideoItem): Boolean {
+        val previous = currentVideo
         // Nếu bài mới chính là bài vừa được lấy từ playStack thì bỏ khỏi stack
         // để bấm "bài trước" lần nữa không quay lại đúng bài đó.
         if (playStack.lastOrNull()?.id == video.id) playStack.removeLast()
         val videoInCurrentMix = mix?.videos?.any { it.id == video.id } == true
+        // Giữ lịch sử quay lại cho các lần chuyển ngoài mix; trong cùng mix ưu tiên
+        // previous theo index playlist.
+        if (previous != null && previous.id != video.id && !videoInCurrentMix) {
+            playStack.addLast(previous)
+            while (playStack.size > 50) playStack.removeFirst()
+        }
         consume(video)
         currentId = video.id
         currentVideo = video

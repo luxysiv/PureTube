@@ -101,7 +101,9 @@ class PlaybackQueueManager(
         val currentIndex = player.currentMediaItemIndex
         if (currentIndex < 0) return
         while (player.mediaItemCount > currentIndex + 1) {
-            player.removeMediaItem(player.mediaItemCount - 1)
+            val removeIndex = player.mediaItemCount - 1
+            resolvedById.remove(player.getMediaItemAt(removeIndex).mediaId)
+            player.removeMediaItem(removeIndex)
         }
     }
 
@@ -112,10 +114,13 @@ class PlaybackQueueManager(
     fun updateWindow() {
         if (player.mediaItemCount == 0) return
         while (player.currentMediaItemIndex > 1) {
+            resolvedById.remove(player.getMediaItemAt(0).mediaId)
             player.removeMediaItem(0)
         }
         while (player.mediaItemCount > player.currentMediaItemIndex + 1) {
-            player.removeMediaItem(player.mediaItemCount - 1)
+            val removeIndex = player.mediaItemCount - 1
+            resolvedById.remove(player.getMediaItemAt(removeIndex).mediaId)
+            player.removeMediaItem(removeIndex)
         }
     }
 

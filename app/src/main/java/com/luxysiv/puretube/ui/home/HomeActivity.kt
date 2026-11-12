@@ -32,14 +32,8 @@ class HomeActivity : PageActivity() {
         view.onYouClick = { PageNavigator.open(this, AppTab.LIBRARY) }
         view.onSelectTab = viewModel::selectTab
         view.onSelectCategory = viewModel::selectCategory
-        view.onVideoClick = { video ->
-            viewModel.playVideo(video)
-            PageNavigator.openPlayer(this)
-        }
-        view.onHomeMixClick = { mix ->
-            viewModel.playHomeMix(mix)
-            PageNavigator.openPlayer(this)
-        }
+        view.onVideoClick = { video -> playAndOpenPlayer(video) }
+        view.onHomeMixClick = { mix -> playMixAndOpenPlayer(mix) }
         view.onToggleFavorite = viewModel::toggleFavorite
         view.onToggleWatchLater = viewModel::toggleWatchLater
         view.onPlayNext = viewModel::playNextInQueue

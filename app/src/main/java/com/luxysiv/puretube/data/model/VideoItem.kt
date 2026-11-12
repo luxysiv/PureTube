@@ -19,14 +19,17 @@ data class VideoItem(
 }
 
 /** "01:02:03" / "4:05" -> tổng giây; 0 nếu không parse được (live, --:--...). */
-fun parseDurationSeconds(duration: String): Int {
-    val parts = duration.trim().split(":").mapNotNull { it.toIntOrNull() }
+fun parseDurationSeconds(duration: String): Int = parseDurationSecondsOrNull(duration) ?: 0
+
+/** Parse thời lượng `HH:MM:SS` / `MM:SS` / `SS` thành giây; `null` nếu không hợp lệ. */
+fun parseDurationSecondsOrNull(duration: String?): Int? {
+    val parts = duration?.trim()?.split(":")?.mapNotNull { it.toIntOrNull() } ?: return null
     return when (parts.size) {
         3 -> parts[0] * 3600 + parts[1] * 60 + parts[2]
         2 -> parts[0] * 60 + parts[1]
         1 -> parts[0]
-        else -> 0
-    }
+        else -> null
+    }?.takeIf { it >= 0 }
 }
 
 /**

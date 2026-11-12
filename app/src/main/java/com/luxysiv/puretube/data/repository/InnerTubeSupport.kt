@@ -255,15 +255,8 @@ internal object InnerTubeJson {
     }
 
     /** `1:02:03` / `4:05` → tổng giây; 0 nếu không đọc được. */
-    fun durationSeconds(text: String?): Long {
-        val parts = text.orEmpty().trim().split(":").mapNotNull { it.toIntOrNull() }
-        return when (parts.size) {
-            3 -> parts[0] * 3600L + parts[1] * 60L + parts[2]
-            2 -> parts[0] * 60L + parts[1]
-            1 -> parts[0].toLong()
-            else -> 0L
-        }
-    }
+    fun durationSeconds(text: String?): Long =
+        com.luxysiv.puretube.data.model.parseDurationSecondsOrNull(text)?.toLong() ?: 0L
 
     fun absoluteUrl(url: String): String = when {
         url.startsWith("//") -> "https:$url"

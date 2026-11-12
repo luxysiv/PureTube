@@ -8,16 +8,14 @@ import org.json.JSONObject
 /**
  * Bình luận YouTube lấy trực tiếp bằng InnerTube `next` continuation.
  *
- * Trang đầu dùng token mà [YouTubeMetadataDataSource] đã lấy từ `next(videoId)`;
- * các trang sau dùng token cuối mỗi response. Nội dung bình luận nằm trong
- * `frameworkUpdates.entityBatchUpdate.mutations[].payload.commentEntityPayload`,
- * còn trạng thái "tim" của chủ kênh nằm ở
- * `engagementToolbarStateEntityPayload.heartState`.
+ * Session được tách theo `videoId` để tránh việc tải/browse bình luận của video
+ * khác làm mất continuation/reply token của video đang xem.
  */
 object YouTubeCommentsDataSource {
 
     private const val NEXT_URL = "https://www.youtube.com/youtubei/v1/next?prettyPrint=false"
     private const val HEARTED = "TOOLBAR_HEART_STATE_HEARTED"
+    private const val MAX_SESSIONS = 4
 
     private class CommentsSession(
         val videoId: String,
@@ -26,54 +24,70 @@ object YouTubeCommentsDataSource {
         /** Token mở trang phản hồi đầu tiên của từng bình luận. */
         val replyTokens: MutableMap<String, String> = mutableMapOf(),
         /** Token cho trang phản hồi kế tiếp sau khi đã mở rộng. */
-        val replyNextTokens: MutableMap<String, String> = mutableMapOf()
+        val replyNextTokens: MutableMap<String, String> = mutableMapOf(),
+        var lastAccessMs: Long = System.currentTimeMillis()
     )
 
     private val lock = Any()
+    private val sessions = LinkedHashMap<String, CommentsSession>()
 
-    @Volatile
-    private var session: CommentsSession? = null
+    private fun touch(session: CommentsSession): CommentsSession {
+        session.lastAccessMs = System.currentTimeMillis()
+        sessions.remove(session.videoId)
+        sessions[session.videoId] = session
+        while (sessions.size > MAX_SESSIONS) {
+            val eldestKey = sessions.entries.firstOrNull()?.key ?: break
+            sessions.remove(eldestKey)
+        }
+        return session
+    }
+
+    private fun getOrCreateSession(videoId: String, forceRefresh: Boolean): CommentsSession? {
+        val existing = sessions[videoId]
+        if (!forceRefresh && existing != null) return touch(existing)
+
+        val metadata = YouTubeMetadataDataSource.cachedBlocking(videoId)
+            ?: YouTubeMetadataDataSource.fetchBlocking(videoId)
+            ?: return null
+        val token = metadata.commentsToken
+        val created = CommentsSession(
+            videoId = videoId,
+            nextToken = token,
+            totalCount = metadata.commentsTotalCount
+        )
+        return touch(created)
+    }
 
     /**
      * Tải một trang bình luận.
      *
-     * [loadMore] = false: trang đầu (tạo phiên mới nếu đổi video).
-     * [loadMore] = true: trang kế tiếp của phiên hiện tại.
-     * Trả về null khi mạng lỗi để UI hiện nút thử lại.
+     * [loadMore] = false: trang đầu (tạo/refresh phiên của video).
+     * [loadMore] = true: trang kế tiếp của phiên video đó.
+     * Trả về null khi mạng lỗi/không lấy được metadata để UI hiện nút thử lại.
      */
     fun commentsBlocking(videoId: String, loadMore: Boolean): CommentPage? {
         if (videoId.isBlank()) return null
         return synchronized(lock) {
-            var current = session
-            if (!loadMore || current?.videoId != videoId) {
+            val active = getOrCreateSession(videoId, forceRefresh = !loadMore) ?: return@synchronized null
+
+            if (active.nextToken == null && !loadMore) {
                 val metadata = YouTubeMetadataDataSource.cachedBlocking(videoId)
                     ?: YouTubeMetadataDataSource.fetchBlocking(videoId)
-                    ?: return null
-                val token = metadata.commentsToken
-                if (token == null) {
-                    session = null
-                    return CommentPage(
-                        totalCount = metadata.commentsTotalCount,
-                        isDisabled = metadata.commentsDisabled
-                    )
-                }
-                current = CommentsSession(
-                    videoId = videoId,
-                    nextToken = token,
-                    totalCount = metadata.commentsTotalCount
+                return@synchronized CommentPage(
+                    totalCount = metadata?.commentsTotalCount ?: active.totalCount,
+                    isDisabled = metadata?.commentsDisabled == true
                 )
-                session = current
             }
 
-            val active = current ?: return null
             val token = active.nextToken
-                ?: return CommentPage(totalCount = active.totalCount)
-            val root = fetchContinuation(token) ?: return null
+                ?: return@synchronized CommentPage(totalCount = active.totalCount)
+            val root = fetchContinuation(token) ?: return@synchronized null
             val page = parsePage(root)
 
             active.nextToken = page.nextToken
             active.replyTokens.putAll(page.replyTokens)
-            return CommentPage(
+            touch(active)
+            CommentPage(
                 comments = page.comments,
                 hasMore = page.nextToken != null,
                 totalCount = active.totalCount
@@ -85,7 +99,7 @@ object YouTubeCommentsDataSource {
      * Tải phản hồi của một bình luận.
      *
      * [loadMore] = false mở trang đầu; [loadMore] = true lấy trang kế tiếp của
-     * chính bình luận đó (YouTube trả thêm tối đa ~10 phản hồi mỗi lần).
+     * chính bình luận đó. Chỉ refresh session của [videoId], không ảnh hưởng video khác.
      */
     fun commentRepliesBlocking(
         videoId: String,
@@ -94,12 +108,7 @@ object YouTubeCommentsDataSource {
     ): CommentPage? {
         if (videoId.isBlank() || commentId.isBlank()) return null
         return synchronized(lock) {
-            var current = session
-            if (current?.videoId != videoId) {
-                commentsBlocking(videoId, loadMore = false) ?: return null
-                current = session
-            }
-            var active = current ?: return null
+            var active = getOrCreateSession(videoId, forceRefresh = false) ?: return@synchronized null
 
             var token = if (loadMore) {
                 active.replyNextTokens[commentId]
@@ -107,21 +116,21 @@ object YouTubeCommentsDataSource {
                 active.replyTokens[commentId]
             }
             if (token == null && !loadMore) {
-                // Trang bình luận đầu có thể đã cũ/không chứa bình luận này.
-                commentsBlocking(videoId, loadMore = false)
-                active = session ?: return null
+                // Token trả lời có thể chưa có trong session hiện tại của video này.
+                active = getOrCreateSession(videoId, forceRefresh = true) ?: return@synchronized null
                 token = active.replyTokens[commentId]
             }
-            token ?: return CommentPage()
+            token ?: return@synchronized CommentPage()
 
-            val root = fetchContinuation(token) ?: return null
+            val root = fetchContinuation(token) ?: return@synchronized null
             val page = parsePage(root)
             if (page.nextToken == null) {
                 active.replyNextTokens.remove(commentId)
             } else {
                 active.replyNextTokens[commentId] = page.nextToken
             }
-            return CommentPage(
+            touch(active)
+            CommentPage(
                 comments = page.comments,
                 hasMore = page.nextToken != null
             )

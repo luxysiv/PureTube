@@ -54,10 +54,7 @@ class SearchActivity : PageActivity() {
         view.onClearRecentSearches = viewModel::clearSearchHistory
         view.onRemoveHistory = viewModel::removeSearchHistory
         view.onMicClick = { launchVoiceSearch() }
-        view.onVideoClick = { video ->
-            viewModel.playVideo(video)
-            PageNavigator.openPlayer(this)
-        }
+        view.onVideoClick = { video -> playAndOpenPlayer(video) }
         view.onToggleFavorite = viewModel::toggleFavorite
         view.onToggleWatchLater = viewModel::toggleWatchLater
         view.postDelayed({ if (!view.hasActiveSearch()) view.focusSearch() }, 150)

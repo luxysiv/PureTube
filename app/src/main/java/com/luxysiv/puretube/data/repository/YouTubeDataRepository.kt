@@ -102,7 +102,15 @@ object YouTubeDataRepository {
         }
     }
 
-    /** Tìm kiếm video — trả lỗi có phân loại để UI phân biệt rỗng và lỗi. */
+    /**
+     * Tìm kiếm video.
+     *
+     * - Query rỗng: `Success(emptyList())`.
+     * - Hoàn tất không có exception: `Success(videos)` (kể cả rỗng = không có kết quả khớp).
+     * - Exception không bắt được từ tầng dưới: `Failure(...)`.
+     *
+     * Tránh gán nhãn sai "lỗi mạng" cho trường hợp tìm kiếm hợp lệ nhưng không có kết quả.
+     */
     suspend fun searchVideosWithStatus(query: String): AppResult<List<VideoItem>> =
         withContext(Dispatchers.IO) {
             val trimmed = query.trim()
@@ -110,15 +118,9 @@ object YouTubeDataRepository {
                 return@withContext AppResult.Success(emptyList())
             }
 
-            // InnerTube `search`; nếu lỗi/rỗng thì parse trang kết quả youtube.com.
+            // InnerTube `search`; nếu rỗng/lỗi đã xử lý bên trong thì parse trang youtube.com.
             runAppCatching { YouTubeWebDataSource.search(trimmed) }.fold(
-                onSuccess = { videos ->
-                    if (videos.isNotEmpty()) {
-                        AppResult.Success(videos)
-                    } else {
-                        AppResult.Failure(AppError.Network())
-                    }
-                },
+                onSuccess = { videos -> AppResult.Success(videos) },
                 onFailure = { AppResult.Failure(it) }
             )
         }

@@ -59,67 +59,74 @@ class SettingsStore(context: Context) {
 
     private val prefs = context.applicationContext
         .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val lock = Any()
 
-    fun load(): AppSettings = AppSettings(
-        backgroundPlay = prefs.getBoolean(KEY_BACKGROUND_PLAY, true),
-        autoNext = prefs.getBoolean(KEY_AUTO_NEXT, true),
-        autoPiP = prefs.getBoolean(KEY_AUTO_PIP, false),
-        playbackSpeed = prefs.getFloat(KEY_SPEED, 1.0f),
-        playbackPitch = prefs.getFloat(KEY_PITCH, 1.0f),
-        skipSilence = prefs.getBoolean(KEY_SKIP_SILENCE, false),
-        qualityHeight = prefs.getInt(KEY_QUALITY, 0),
-        qualityMobileHeight = prefs.getInt(KEY_QUALITY_MOBILE, 0),
-        dataSaver = prefs.getBoolean(KEY_DATA_SAVER, false),
-        resumePlayback = prefs.getBoolean(KEY_RESUME, true),
-        skipSponsors = prefs.getBoolean(KEY_SKIP_SPONSORS, true),
-        sponsorNotify = prefs.getBoolean(KEY_SPONSOR_NOTIFY, true),
-        sponsorShowSkipButton = prefs.getBoolean(KEY_SPONSOR_SHOW_BUTTON, true),
-        sponsorGracefulRewind = prefs.getBoolean(KEY_SPONSOR_GRACEFUL_REWIND, true),
-        sponsorApiUrl = prefs.getString(KEY_SPONSOR_API, SponsorBlockDataSource.DEFAULT_API_URL)
-            .orEmpty()
-            .ifBlank { SponsorBlockDataSource.DEFAULT_API_URL },
-        sponsorCategoryModes = loadSponsorModes(),
-        sponsorWhitelist = prefs.getStringSet(KEY_SPONSOR_WHITELIST, emptySet())
-            .orEmpty()
-            .toSet(),
-        captionsEnabled = prefs.getBoolean(KEY_CAPTIONS, false),
-        captionLanguageTag = prefs.getString(KEY_CAPTION_LANGUAGE, "").orEmpty(),
-        hideComments = prefs.getBoolean(KEY_HIDE_COMMENTS, false),
-        hideRelated = prefs.getBoolean(KEY_HIDE_RELATED, false),
-        hideDescription = prefs.getBoolean(KEY_HIDE_DESCRIPTION, false)
-    )
-
-    fun save(settings: AppSettings) {
-        prefs.edit()
-            .putBoolean(KEY_BACKGROUND_PLAY, settings.backgroundPlay)
-            .putBoolean(KEY_AUTO_NEXT, settings.autoNext)
-            .putBoolean(KEY_AUTO_PIP, settings.autoPiP)
-            .putFloat(KEY_SPEED, settings.playbackSpeed)
-            .putFloat(KEY_PITCH, settings.playbackPitch)
-            .putBoolean(KEY_SKIP_SILENCE, settings.skipSilence)
-            .putInt(KEY_QUALITY, settings.qualityHeight)
-            .putInt(KEY_QUALITY_MOBILE, settings.qualityMobileHeight)
-            .putBoolean(KEY_DATA_SAVER, settings.dataSaver)
-            .putBoolean(KEY_RESUME, settings.resumePlayback)
-            .putBoolean(KEY_SKIP_SPONSORS, settings.skipSponsors)
-            .putBoolean(KEY_SPONSOR_NOTIFY, settings.sponsorNotify)
-            .putBoolean(KEY_SPONSOR_SHOW_BUTTON, settings.sponsorShowSkipButton)
-            .putBoolean(KEY_SPONSOR_GRACEFUL_REWIND, settings.sponsorGracefulRewind)
-            .putString(
-                KEY_SPONSOR_API,
-                settings.sponsorApiUrl.ifBlank { SponsorBlockDataSource.DEFAULT_API_URL }
-            )
-            .putStringSet(KEY_SPONSOR_MODES, encodeSponsorModes(settings.sponsorCategoryModes))
-            .putStringSet(KEY_SPONSOR_WHITELIST, settings.sponsorWhitelist)
-            .putBoolean(KEY_CAPTIONS, settings.captionsEnabled)
-            .putString(KEY_CAPTION_LANGUAGE, settings.captionLanguageTag)
-            .putBoolean(KEY_HIDE_COMMENTS, settings.hideComments)
-            .putBoolean(KEY_HIDE_RELATED, settings.hideRelated)
-            .putBoolean(KEY_HIDE_DESCRIPTION, settings.hideDescription)
-            .apply()
+    fun load(): AppSettings = synchronized(lock) {
+        AppSettings(
+            backgroundPlay = prefs.getBoolean(KEY_BACKGROUND_PLAY, true),
+            autoNext = prefs.getBoolean(KEY_AUTO_NEXT, true),
+            autoPiP = prefs.getBoolean(KEY_AUTO_PIP, false),
+            playbackSpeed = prefs.getFloat(KEY_SPEED, 1.0f),
+            playbackPitch = prefs.getFloat(KEY_PITCH, 1.0f),
+            skipSilence = prefs.getBoolean(KEY_SKIP_SILENCE, false),
+            qualityHeight = prefs.getInt(KEY_QUALITY, 0),
+            qualityMobileHeight = prefs.getInt(KEY_QUALITY_MOBILE, 0),
+            dataSaver = prefs.getBoolean(KEY_DATA_SAVER, false),
+            resumePlayback = prefs.getBoolean(KEY_RESUME, true),
+            skipSponsors = prefs.getBoolean(KEY_SKIP_SPONSORS, true),
+            sponsorNotify = prefs.getBoolean(KEY_SPONSOR_NOTIFY, true),
+            sponsorShowSkipButton = prefs.getBoolean(KEY_SPONSOR_SHOW_BUTTON, true),
+            sponsorGracefulRewind = prefs.getBoolean(KEY_SPONSOR_GRACEFUL_REWIND, true),
+            sponsorApiUrl = prefs.getString(KEY_SPONSOR_API, SponsorBlockDataSource.DEFAULT_API_URL)
+                .orEmpty()
+                .ifBlank { SponsorBlockDataSource.DEFAULT_API_URL },
+            sponsorCategoryModes = loadSponsorModesLocked(),
+            sponsorWhitelist = prefs.getStringSet(KEY_SPONSOR_WHITELIST, emptySet())
+                .orEmpty()
+                .toSet(),
+            captionsEnabled = prefs.getBoolean(KEY_CAPTIONS, false),
+            captionLanguageTag = prefs.getString(KEY_CAPTION_LANGUAGE, "").orEmpty(),
+            hideComments = prefs.getBoolean(KEY_HIDE_COMMENTS, false),
+            hideRelated = prefs.getBoolean(KEY_HIDE_RELATED, false),
+            hideDescription = prefs.getBoolean(KEY_HIDE_DESCRIPTION, false)
+        )
     }
 
-    private fun loadSponsorModes(): Map<String, SponsorMode> {
+    fun save(settings: AppSettings) {
+        synchronized(lock) {
+            prefs.edit()
+                .putBoolean(KEY_BACKGROUND_PLAY, settings.backgroundPlay)
+                .putBoolean(KEY_AUTO_NEXT, settings.autoNext)
+                .putBoolean(KEY_AUTO_PIP, settings.autoPiP)
+                .putFloat(KEY_SPEED, settings.playbackSpeed)
+                .putFloat(KEY_PITCH, settings.playbackPitch)
+                .putBoolean(KEY_SKIP_SILENCE, settings.skipSilence)
+                .putInt(KEY_QUALITY, settings.qualityHeight)
+                .putInt(KEY_QUALITY_MOBILE, settings.qualityMobileHeight)
+                .putBoolean(KEY_DATA_SAVER, settings.dataSaver)
+                .putBoolean(KEY_RESUME, settings.resumePlayback)
+                .putBoolean(KEY_SKIP_SPONSORS, settings.skipSponsors)
+                .putBoolean(KEY_SPONSOR_NOTIFY, settings.sponsorNotify)
+                .putBoolean(KEY_SPONSOR_SHOW_BUTTON, settings.sponsorShowSkipButton)
+                .putBoolean(KEY_SPONSOR_GRACEFUL_REWIND, settings.sponsorGracefulRewind)
+                .putString(
+                    KEY_SPONSOR_API,
+                    settings.sponsorApiUrl.ifBlank { SponsorBlockDataSource.DEFAULT_API_URL }
+                )
+                .putStringSet(KEY_SPONSOR_MODES, encodeSponsorModes(settings.sponsorCategoryModes))
+                .putStringSet(KEY_SPONSOR_WHITELIST, settings.sponsorWhitelist)
+                .putBoolean(KEY_CAPTIONS, settings.captionsEnabled)
+                .putString(KEY_CAPTION_LANGUAGE, settings.captionLanguageTag)
+                .putBoolean(KEY_HIDE_COMMENTS, settings.hideComments)
+                .putBoolean(KEY_HIDE_RELATED, settings.hideRelated)
+                .putBoolean(KEY_HIDE_DESCRIPTION, settings.hideDescription)
+                .apply()
+        }
+    }
+
+    private fun loadSponsorModesLocked(): Map<String, SponsorMode> {
+
+    private fun loadSponsorModesLocked(): Map<String, SponsorMode> {
         val defaults = defaultSponsorCategoryModes()
         val raw = prefs.getStringSet(KEY_SPONSOR_MODES, null) ?: return defaults
         val parsed = raw.mapNotNull { entry ->

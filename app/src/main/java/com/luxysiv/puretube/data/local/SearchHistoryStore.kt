@@ -15,8 +15,40 @@ class SearchHistoryStore(context: Context) {
 
     private val prefs = context.applicationContext
         .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val lock = Any()
 
-    fun load(): List<String> {
+    fun load(): List<String> = synchronized(lock) { loadLocked() }
+
+    fun add(query: String, limit: Int = 10): List<String> = synchronized(lock) {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return@synchronized loadLocked()
+        val updated = (listOf(trimmed) + loadLocked().filterNot { it.equals(trimmed, ignoreCase = true) })
+            .take(limit)
+        saveLocked(updated)
+        updated
+    }
+
+    /** Xoá một từ khoá khỏi lịch sử (nút X trên từng dòng). */
+    fun remove(query: String): List<String> = synchronized(lock) {
+        val updated = loadLocked().filterNot { it.equals(query.trim(), ignoreCase = true) }
+        saveLocked(updated)
+        updated
+    }
+
+    fun clear() {
+        synchronized(lock) {
+            prefs.edit().remove(KEY_HISTORY).apply()
+        }
+    }
+
+    /** Thay toàn bộ lịch sử (dùng khi khôi phục bản sao lưu). */
+    fun replaceAll(items: List<String>) {
+        synchronized(lock) {
+            saveLocked(items.map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(10))
+        }
+    }
+
+    private fun loadLocked(): List<String> {
         val raw = prefs.getString(KEY_HISTORY, null) ?: return emptyList()
         return runAppCatchingBlocking {
             val array = JSONArray(raw)
@@ -26,32 +58,7 @@ class SearchHistoryStore(context: Context) {
         }.getOrElse(emptyList())
     }
 
-    fun add(query: String, limit: Int = 10): List<String> {
-        val trimmed = query.trim()
-        if (trimmed.isEmpty()) return load()
-        val updated = (listOf(trimmed) + load().filterNot { it.equals(trimmed, ignoreCase = true) })
-            .take(limit)
-        save(updated)
-        return updated
-    }
-
-    /** Xoá một từ khoá khỏi lịch sử (nút X trên từng dòng). */
-    fun remove(query: String): List<String> {
-        val updated = load().filterNot { it.equals(query.trim(), ignoreCase = true) }
-        save(updated)
-        return updated
-    }
-
-    fun clear() {
-        prefs.edit().remove(KEY_HISTORY).apply()
-    }
-
-    /** Thay toàn bộ lịch sử (dùng khi khôi phục bản sao lưu). */
-    fun replaceAll(items: List<String>) {
-        save(items.map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(10))
-    }
-
-    private fun save(items: List<String>) {
+    private fun saveLocked(items: List<String>) {
         val array = JSONArray()
         items.forEach { array.put(it) }
         prefs.edit().putString(KEY_HISTORY, array.toString()).apply()
