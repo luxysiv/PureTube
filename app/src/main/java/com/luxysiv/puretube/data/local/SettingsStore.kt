@@ -125,8 +125,6 @@ class SettingsStore(context: Context) {
     }
 
     private fun loadSponsorModesLocked(): Map<String, SponsorMode> {
-
-    private fun loadSponsorModesLocked(): Map<String, SponsorMode> {
         val defaults = defaultSponsorCategoryModes()
         val raw = prefs.getStringSet(KEY_SPONSOR_MODES, null) ?: return defaults
         val parsed = raw.mapNotNull { entry ->
