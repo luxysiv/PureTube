@@ -10,11 +10,11 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent">
 
-        <FrameLayout
-            android:id="@+id/player_video_container"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content" />
-
+        <!--
+            Nội dung cuộn được vẽ TRƯỚC khung video để khung video luôn nằm
+            trên trong lúc thu nhỏ: khung hình đi xuống ngang vùng nội dung,
+            nếu bị nội dung che sẽ trông như video biến mất giữa hiệu ứng.
+        -->
         <ScrollView
             android:id="@+id/player_details_scroll"
             android:layout_width="match_parent"
@@ -34,5 +34,10 @@
                 android:paddingEnd="16dp"
                 android:paddingBottom="32dp" />
         </ScrollView>
+
+        <FrameLayout
+            android:id="@+id/player_video_container"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
     </FrameLayout>
 </FrameLayout>

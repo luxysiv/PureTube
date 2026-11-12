@@ -262,11 +262,11 @@ class PlayerNativeView @JvmOverloads constructor(
         videoContainer = findViewById(R.id.player_video_container)
         detailsScroll = findViewById(R.id.player_details_scroll)
         detailsContainer = findViewById(R.id.player_details_container)
-        // Nằm dưới cùng của trang xem, chỉ hiện khi thu nhỏ để thay cho nền
-        // trắng của cửa sổ bằng ảnh chụp trang phía sau.
+        // Nằm ngay trên nội dung cuộn nhưng dưới khung video: chỉ hiện khi thu
+        // nhỏ để thay cho nền trắng của cửa sổ bằng ảnh chụp trang phía sau.
         findViewById<ViewGroup>(R.id.player_page_root)?.addView(
             minimizeBackdropView,
-            0,
+            1,
             FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT
@@ -534,15 +534,21 @@ class PlayerNativeView @JvmOverloads constructor(
         cacheMinimizeTarget()
         // Bo góc giống mini player trong suốt hiệu ứng.
         setMinimizeCorners(true)
-        // Cache nội dung dưới trình phát vào một layer cứng: alpha/translation
-        // khi đó chỉ là phép composite texture, tránh saveLayer toàn màn hình
-        // mỗi frame — nguyên nhân làm hiệu ứng giật trên máy yếu.
-        setMinimizeDetailsLayer(true)
-        // Hiện ảnh chụp trang phía sau: nội dung dưới trình phát mờ dần sẽ
-        // để lộ trang thay vì nền trắng.
-        minimizeBackdrop?.let { bitmap ->
-            minimizeBackdropView.setImageBitmap(bitmap)
+        // Nếu có ảnh chụp trang phía sau, phủ nó lên nội dung cuộn rồi tăng
+        // dần alpha. Một bitmap đơn giản composite rẻ hơn nhiều so với fade cả
+        // một ScrollView phức tạp (mỗi frame phải saveLayer).
+        val backdrop = minimizeBackdrop
+        if (backdrop != null) {
+            minimizeBackdropView.setImageBitmap(backdrop)
+            minimizeBackdropView.alpha = 0f
             minimizeBackdropView.visibility = View.VISIBLE
+            detailsScroll.alpha = 1f
+            setMinimizeDetailsLayer(false)
+        } else {
+            // Dự phòng khi mở trực tiếp bằng deep link: không có trang nền để
+            // chụp, đành fade nội dung cuộn (kèm layer cứng để đỡ giật).
+            minimizeBackdropView.visibility = View.GONE
+            setMinimizeDetailsLayer(true)
         }
     }
 
@@ -596,15 +602,25 @@ class PlayerNativeView @JvmOverloads constructor(
             videoContainer.invalidateOutline()
             minimizeLastCornerScale = scale
         }
-        // Nội dung dưới trình phát mờ dần và nhích lên, giống YouTube.
-        val detailsAlpha = 1f - fraction
-        if (detailsScroll.alpha != detailsAlpha) detailsScroll.alpha = detailsAlpha
+        // Nội dung dưới trình phát nhích lên, giống YouTube.
         val detailsShift = -minimizeDetailsShiftPx * fraction
         if (detailsScroll.translationY != detailsShift) {
             detailsScroll.translationY = detailsShift
         }
+        if (minimizeBackdropView.visibility == View.VISIBLE) {
+            // Trang phía sau hiện dần lên trên nội dung, thay cho việc fade
+            // nội dung — chỉ là phép composite một bitmap nên rất nhẹ.
+            if (minimizeBackdropView.alpha != fraction) {
+                minimizeBackdropView.alpha = fraction
+            }
+        } else {
+            val detailsAlpha = 1f - fraction
+            if (detailsScroll.alpha != detailsAlpha) detailsScroll.alpha = detailsAlpha
+        }
         if (fraction <= 0f) {
             minimizeBackdropView.visibility = View.GONE
+            minimizeBackdropView.alpha = 1f
+            detailsScroll.alpha = 1f
             setMinimizeCorners(false)
             setMinimizeDetailsLayer(false)
         }
@@ -661,6 +677,7 @@ class PlayerNativeView @JvmOverloads constructor(
         detailsScroll.alpha = 1f
         detailsScroll.translationY = 0f
         minimizeBackdropView.visibility = View.GONE
+        minimizeBackdropView.alpha = 1f
         setMinimizeCorners(false)
         setMinimizeDetailsLayer(false)
         minimizeBaseCaptured = false
