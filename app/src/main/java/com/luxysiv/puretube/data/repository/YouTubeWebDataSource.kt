@@ -542,6 +542,4 @@ object YouTubeWebDataSource {
             }
         }
     }
-
-    }
 }
