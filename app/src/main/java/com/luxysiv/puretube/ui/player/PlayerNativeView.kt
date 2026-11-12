@@ -6,9 +6,11 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Bitmap
+import android.graphics.Color
 import android.graphics.Outline
 import android.graphics.Rect
 import android.graphics.RectF
+import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.util.AttributeSet
 import android.util.TypedValue
@@ -207,6 +209,8 @@ class PlayerNativeView @JvmOverloads constructor(
     private var minimizeBaseTop = 0
     private var minimizeBaseWidth = 0
     private var minimizeBaseHeight = 0
+    private var minimizeScreenWidth = 0
+    private var minimizeScreenHeight = 0
     private var minimizeTargetCache: RectF? = null
     private var minimizeCornerRadiusLocal = 0f
     private val minimizeOutlineProvider = object : ViewOutlineProvider() {
@@ -232,8 +236,16 @@ class PlayerNativeView @JvmOverloads constructor(
     private var minimizeTargetX = 0f
     private var minimizeTargetY = 0f
     private var minimizeTargetReady = false
-    private val minimizeDetailsShiftPx = context.dp(24f).toFloat()
     private var minimizeBackdrop: Bitmap? = null
+
+    /**
+     * Trang xem (video + thông tin) được scale/translate như một khối, còn
+     * [clipHost] cắt khung nhìn thu dần về đúng khung mini player.
+     */
+    private lateinit var pageRoot: FrameLayout
+    private lateinit var clipHost: MinimizeClipLayout
+    private lateinit var activityRoot: ViewGroup
+    private var activityRootBackground: Drawable? = null
 
     /** Nền ảnh chụp trang phía sau; chỉ hiện trong lúc thu nhỏ. */
     private val minimizeBackdropView = ImageView(context).apply {
@@ -273,14 +285,18 @@ class PlayerNativeView @JvmOverloads constructor(
 
     init {
         LayoutInflater.from(context).inflate(R.layout.activity_player, this, true)
+        pageRoot = findViewById(R.id.player_page_root)
+        clipHost = findViewById(R.id.player_clip_host)
+        activityRoot = findViewById(R.id.player_activity_root)
+        activityRootBackground = activityRoot.background
         videoContainer = findViewById(R.id.player_video_container)
         detailsScroll = findViewById(R.id.player_details_scroll)
         detailsContainer = findViewById(R.id.player_details_container)
-        // Nằm ngay trên nội dung cuộn nhưng dưới khung video: chỉ hiện khi thu
-        // nhỏ để thay cho nền trắng của cửa sổ bằng ảnh chụp trang phía sau.
-        findViewById<ViewGroup>(R.id.player_page_root)?.addView(
+        // Ảnh chụp trang phía sau nằm dưới cả khung cắt của trang xem: khi
+        // trang thu nhỏ, phần lộ ra ngoài chính là trang phía sau.
+        activityRoot.addView(
             minimizeBackdropView,
-            1,
+            0,
             FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT
@@ -492,7 +508,7 @@ class PlayerNativeView @JvmOverloads constructor(
     fun release() {
         minimizeSpring?.cancel()
         minimizeSpring = null
-        setMinimizeDetailsLayer(false)
+        clipHost.clearClipRect()
         minimizeBackdropView.setImageDrawable(null)
         minimizeBackdrop = null
         playerHud.release()
@@ -550,50 +566,52 @@ class PlayerNativeView @JvmOverloads constructor(
         cacheMinimizeTarget()
         // Bo góc giống mini player trong suốt hiệu ứng.
         setMinimizeCorners(true)
-        // Nếu có ảnh chụp trang phía sau, phủ nó lên nội dung cuộn rồi tăng
-        // dần alpha. Một bitmap đơn giản composite rẻ hơn nhiều so với fade cả
-        // một ScrollView phức tạp (mỗi frame phải saveLayer).
+        // Nền tối để vùng quanh trang không lộ màu trắng của cửa sổ khi
+        // không có ảnh chụp trang phía sau (mở bằng deep link).
+        activityRoot.setBackgroundColor(Color.BLACK)
+        // Ảnh chụp trang phía sau hiện ngay từ đầu: ở tiến trình 0 nó bị cả
+        // trang xem che kín, nên không cần tăng alpha từng frame.
         val backdrop = minimizeBackdrop
         if (backdrop != null) {
             minimizeBackdropView.setImageBitmap(backdrop)
-            minimizeBackdropView.alpha = 0f
+            minimizeBackdropView.alpha = 1f
             minimizeBackdropView.visibility = View.VISIBLE
-            detailsScroll.alpha = 1f
-            setMinimizeDetailsLayer(false)
         } else {
-            // Dự phòng khi mở trực tiếp bằng deep link: không có trang nền để
-            // chụp, đành fade nội dung cuộn (kèm layer cứng để đỡ giật).
             minimizeBackdropView.visibility = View.GONE
-            setMinimizeDetailsLayer(true)
         }
+        detailsScroll.alpha = 1f
     }
 
     /** Chốt sẵn các giá trị đích để mỗi frame chỉ còn phép nội suy. */
     private fun cacheMinimizeTarget() {
         minimizeTargetReady = false
         val target = minimizeTargetCache ?: return
-        if (minimizeBaseWidth <= 0 || minimizeBaseHeight <= 0) return
+        if (!minimizeBaseCaptured) return
         minimizeTargetScale = (target.width() / minimizeBaseWidth).coerceIn(0.02f, 1f)
-        val targetHeight = minimizeBaseHeight * minimizeTargetScale
-        minimizeTargetX = target.left - minimizeBaseLeft
-        minimizeTargetY = target.bottom - targetHeight - minimizeBaseTop
+        // Dịch cả trang sao cho khung video rơi đúng vào khung mini player.
+        minimizeTargetX = target.left - minimizeBaseLeft * minimizeTargetScale
+        minimizeTargetY = target.top - minimizeBaseTop * minimizeTargetScale
         minimizeTargetReady = true
     }
 
     private fun captureMinimizeBase() {
-        videoContainer.translationX = 0f
-        videoContainer.translationY = 0f
-        videoContainer.scaleX = 1f
-        videoContainer.scaleY = 1f
-        videoContainer.pivotX = 0f
-        videoContainer.pivotY = 0f
-        val location = IntArray(2)
-        videoContainer.getLocationOnScreen(location)
-        minimizeBaseLeft = location[0]
-        minimizeBaseTop = location[1]
+        pageRoot.translationX = 0f
+        pageRoot.translationY = 0f
+        pageRoot.scaleX = 1f
+        pageRoot.scaleY = 1f
+        pageRoot.pivotX = 0f
+        pageRoot.pivotY = 0f
+        clipHost.clearClipRect()
+        // Khung video nằm trực tiếp trong pageRoot nên left/top đã là toạ độ
+        // tương đối của cả trang.
+        minimizeBaseLeft = videoContainer.left
+        minimizeBaseTop = videoContainer.top
         minimizeBaseWidth = videoContainer.width
         minimizeBaseHeight = videoContainer.height
-        minimizeBaseCaptured = minimizeBaseWidth > 0 && minimizeBaseHeight > 0
+        minimizeScreenWidth = pageRoot.width
+        minimizeScreenHeight = pageRoot.height
+        minimizeBaseCaptured = minimizeBaseWidth > 0 && minimizeBaseHeight > 0 &&
+            minimizeScreenWidth > 0 && minimizeScreenHeight > 0
     }
 
     private fun setMinimizeProgress(progress: Float) {
@@ -605,13 +623,15 @@ class PlayerNativeView @JvmOverloads constructor(
             if (minimizeTargetCache == null) minimizeTargetCache = resolveMinimizeTarget()
             cacheMinimizeTarget()
         }
-        videoContainer.translationX = minimizeTargetX * fraction
-        videoContainer.translationY = minimizeTargetY * fraction
+        // Cả trang xem di chuyển + thu nhỏ như một khối duy nhất.
+        pageRoot.translationX = minimizeTargetX * fraction
+        pageRoot.translationY = minimizeTargetY * fraction
         val scale = 1f + (minimizeTargetScale - 1f) * fraction
-        videoContainer.scaleX = scale
-        videoContainer.scaleY = scale
-        // Bo góc nhỏ dần theo tiến trình: ở frame cuối bán kính về 0 nên góc
-        // vuông của trình phát hiện ra liền mạch, không bị "bật" hình.
+        pageRoot.scaleX = scale
+        pageRoot.scaleY = scale
+        // Bo góc to dần theo tiến trình: bán kính nhìn thấy là
+        // minimizeCornerRadiusPx * fraction, nên frame cuối trùng đúng bán
+        // kính 8dp của mini player và không bị "bật" góc khi bàn giao.
         // Chỉ gọi invalidateOutline khi bán kính lệch đủ nhiều — dựng lại clip
         // mỗi frame chính là thứ làm hiệu ứng bị giật trước đây.
         val cornerLocal = minimizeCornerRadiusPx * fraction / scale
@@ -619,27 +639,26 @@ class PlayerNativeView @JvmOverloads constructor(
             minimizeCornerRadiusLocal = cornerLocal
             videoContainer.invalidateOutline()
         }
-        // Nội dung dưới trình phát nhích lên, giống YouTube.
-        val detailsShift = -minimizeDetailsShiftPx * fraction
-        if (detailsScroll.translationY != detailsShift) {
-            detailsScroll.translationY = detailsShift
-        }
-        if (minimizeBackdropView.visibility == View.VISIBLE) {
-            // Trang phía sau hiện dần lên trên nội dung, thay cho việc fade
-            // nội dung — chỉ là phép composite một bitmap nên rất nhẹ.
-            if (minimizeBackdropView.alpha != fraction) {
-                minimizeBackdropView.alpha = fraction
-            }
+        // Khung nhìn thu dần về đúng khung mini player: phần thông tin bên
+        // dưới video bị cắt mất dần, lộ ra trang phía sau. Cắt bằng rect nên
+        // không phải fade cả ScrollView hay blend một bitmap toàn màn hình.
+        val target = minimizeTargetCache
+        if (fraction <= 0f || target == null) {
+            clipHost.clearClipRect()
         } else {
-            val detailsAlpha = 1f - fraction
-            if (detailsScroll.alpha != detailsAlpha) detailsScroll.alpha = detailsAlpha
+            // Nội suy tuyến tính từ toàn màn hình về đúng khung mini player.
+            // Mép trái/phải của trang cũng chạy đúng đường này nên khung cắt
+            // luôn trùng khít mép trang, không lộ nền phía sau ở hai bên.
+            clipHost.setClipRect(
+                target.left * fraction,
+                target.top * fraction,
+                minimizeScreenWidth + (target.right - minimizeScreenWidth) * fraction,
+                minimizeScreenHeight + (target.bottom - minimizeScreenHeight) * fraction
+            )
         }
         if (fraction <= 0f) {
             minimizeBackdropView.visibility = View.GONE
-            minimizeBackdropView.alpha = 1f
-            detailsScroll.alpha = 1f
             setMinimizeCorners(false)
-            setMinimizeDetailsLayer(false)
         }
     }
 
@@ -721,23 +740,17 @@ class PlayerNativeView @JvmOverloads constructor(
         minimizeProgress = 0f
         minimizeTargetCache = null
         minimizeTargetReady = false
-        videoContainer.translationX = 0f
-        videoContainer.translationY = 0f
-        videoContainer.scaleX = 1f
-        videoContainer.scaleY = 1f
+        pageRoot.translationX = 0f
+        pageRoot.translationY = 0f
+        pageRoot.scaleX = 1f
+        pageRoot.scaleY = 1f
+        clipHost.clearClipRect()
         detailsScroll.alpha = 1f
-        detailsScroll.translationY = 0f
         minimizeBackdropView.visibility = View.GONE
         minimizeBackdropView.alpha = 1f
         setMinimizeCorners(false)
-        setMinimizeDetailsLayer(false)
+        activityRoot.background = activityRootBackground
         minimizeBaseCaptured = false
-    }
-
-    /** Bật/tắt layer cứng cho nội dung dưới trình phát trong lúc thu nhỏ. */
-    private fun setMinimizeDetailsLayer(enabled: Boolean) {
-        val layer = if (enabled) View.LAYER_TYPE_HARDWARE else View.LAYER_TYPE_NONE
-        if (detailsScroll.layerType != layer) detailsScroll.setLayerType(layer, null)
     }
 
     /** Bo góc khung hình trong lúc thu nhỏ để khớp thẻ mini player. */
