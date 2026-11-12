@@ -1,11 +1,7 @@
 package com.luxysiv.puretube.data.local
 
 import android.content.Context
-import com.luxysiv.puretube.data.model.SponsorCategory
-import com.luxysiv.puretube.data.model.SponsorMode
-import com.luxysiv.puretube.data.model.defaultSponsorCategoryModes
 import com.luxysiv.puretube.data.repository.SponsorBlockDataSource
-import com.luxysiv.puretube.error.runAppCatchingBlocking
 
 /** Toàn bộ tuỳ chọn người dùng, lưu bền trên thiết bị. */
 data class AppSettings(
@@ -80,7 +76,9 @@ class SettingsStore(context: Context) {
             sponsorApiUrl = prefs.getString(KEY_SPONSOR_API, SponsorBlockDataSource.DEFAULT_API_URL)
                 .orEmpty()
                 .ifBlank { SponsorBlockDataSource.DEFAULT_API_URL },
-            sponsorCategoryModes = loadSponsorModesLocked(),
+            sponsorCategoryModes = SettingsCodec.parseSponsorModesStringSet(
+                prefs.getStringSet(KEY_SPONSOR_MODES, null)
+            ),
             sponsorWhitelist = prefs.getStringSet(KEY_SPONSOR_WHITELIST, emptySet())
                 .orEmpty()
                 .toSet(),
@@ -113,7 +111,10 @@ class SettingsStore(context: Context) {
                     KEY_SPONSOR_API,
                     settings.sponsorApiUrl.ifBlank { SponsorBlockDataSource.DEFAULT_API_URL }
                 )
-                .putStringSet(KEY_SPONSOR_MODES, encodeSponsorModes(settings.sponsorCategoryModes))
+                .putStringSet(
+                    KEY_SPONSOR_MODES,
+                    SettingsCodec.encodeSponsorModesStringSet(settings.sponsorCategoryModes)
+                )
                 .putStringSet(KEY_SPONSOR_WHITELIST, settings.sponsorWhitelist)
                 .putBoolean(KEY_CAPTIONS, settings.captionsEnabled)
                 .putString(KEY_CAPTION_LANGUAGE, settings.captionLanguageTag)
@@ -123,25 +124,6 @@ class SettingsStore(context: Context) {
                 .apply()
         }
     }
-
-    private fun loadSponsorModesLocked(): Map<String, SponsorMode> {
-        val defaults = defaultSponsorCategoryModes()
-        val raw = prefs.getStringSet(KEY_SPONSOR_MODES, null) ?: return defaults
-        val parsed = raw.mapNotNull { entry ->
-            val separator = entry.indexOf('=')
-            if (separator <= 0 || separator == entry.lastIndex) return@mapNotNull null
-            val category = SponsorCategory.fromApiName(entry.substring(0, separator))
-                ?: return@mapNotNull null
-            val mode = runAppCatchingBlocking {
-                SponsorMode.valueOf(entry.substring(separator + 1))
-            }.getOrNull() ?: return@mapNotNull null
-            category.apiName to mode
-        }.toMap()
-        return defaults + parsed
-    }
-
-    private fun encodeSponsorModes(modes: Map<String, SponsorMode>): Set<String> =
-        modes.mapTo(mutableSetOf()) { (category, mode) -> "$category=${mode.name}" }
 
     private companion object {
         const val PREFS_NAME = "puretube_settings"

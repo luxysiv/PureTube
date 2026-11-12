@@ -140,6 +140,7 @@ class PlaybackCoordinator(
     private var autoRetryAttempt = 0
     private var sleepTimerJob: Job? = null
     private var tickerJob: Job? = null
+    private var qualityApplyJob: Job? = null
 
     private var stoppedBySleepTimer = false
     private var suppressAutoAdvance = false
@@ -623,6 +624,8 @@ class PlaybackCoordinator(
         sleepTimerJob = null
         tickerJob?.cancel()
         tickerJob = null
+        qualityApplyJob?.cancel()
+        qualityApplyJob = null
 
         flushHistory()
         engine.stop()
@@ -965,10 +968,17 @@ class PlaybackCoordinator(
     }
 
     fun cycleRepeatMode() {
-        queue.cycleRepeatMode()
-        engine.player.pauseAtEndOfMediaItems = !settings.value.autoNext ||
-            queue.state.value.repeatMode == RepeatMode.ONE
-        refreshPrefetch()
+        val currentMode = currentAutoPlayMode()
+        setAutoPlayMode(currentMode.next())
+    }
+
+    private fun currentAutoPlayMode(): AutoPlayMode {
+        val autoNext = settings.value.autoNext
+        return when (queue.state.value.repeatMode) {
+            RepeatMode.ONE -> AutoPlayMode.ONE
+            RepeatMode.ALL -> AutoPlayMode.ALL
+            RepeatMode.OFF -> if (autoNext) AutoPlayMode.NEXT else AutoPlayMode.OFF
+        }
     }
 
     fun setTrending(videos: List<VideoItem>) {
@@ -1334,13 +1344,33 @@ class PlaybackCoordinator(
             currentResolved?.plan,
             currentResolved?.candidateIndex ?: 0
         )
+        val resolved = currentResolved ?: run {
+            _playback.update { it.copy(selectedQuality = selectedQualityLabel(null)) }
+            return
+        }
+        val candidate = resolved.plan.candidates.getOrNull(resolved.candidateIndex)
+        if (candidate?.isAdaptive == true) {
+            qualityApplyJob?.cancel()
+            qualityApplyJob = null
+            _playback.update {
+                it.copy(selectedQuality = selectedQualityLabel(resolved.plan))
+            }
+            return
+        }
         // Nguồn progressive MP4 chỉ có một chất lượng mỗi file: đổi mức chất
-        // lượng phải thay MediaItem, không thể chỉ đổi track. Áp cho cả bài
-        // đang phát lẫn bài đã prefetch để bài kế thừa đúng chất lượng.
-        queueManager.applyProgressiveQuality(effectiveQualityHeight())
-            ?.let { currentResolved = it }
-        _playback.update {
-            it.copy(selectedQuality = selectedQualityLabel(currentResolved?.plan))
+        // lượng phải thay MediaItem. Debounce để tránh rebuild lặp khi mạng/cài đặt đổi nhanh.
+        qualityApplyJob?.cancel()
+        val requestGeneration = generation
+        qualityApplyJob = scope.launch {
+            delay(PROGRESSIVE_QUALITY_APPLY_DEBOUNCE_MS)
+            if (generation != requestGeneration) return@launch
+            queueManager.applyProgressiveQuality(effectiveQualityHeight())?.let {
+                currentResolved = it
+            }
+            _playback.update {
+                it.copy(selectedQuality = selectedQualityLabel(currentResolved?.plan))
+            }
+            qualityApplyJob = null
         }
     }
 
@@ -1435,6 +1465,7 @@ class PlaybackCoordinator(
         const val TICKER_INTERVAL_MS = 500L
         const val HISTORY_SAVE_INTERVAL_MS = 5_000L
         const val MAX_SEEK_TO_PREVIOUS_POSITION_MS = 3_000L
+        const val PROGRESSIVE_QUALITY_APPLY_DEBOUNCE_MS = 350L
         val AUTO_RETRY_DELAYS_MS = longArrayOf(1_000L, 3_000L, 6_000L, 12_000L)
     }
 }

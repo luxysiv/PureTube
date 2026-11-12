@@ -70,22 +70,34 @@ class SponsorBlockController(
 
     /** Tải đoạn của [video]. Không làm gì nếu người dùng đã tắt SponsorBlock. */
     fun load(video: VideoItem) {
+        loadJob?.cancel()
+        loadJob = null
+        unskipJob?.cancel()
+        unskipJob = null
         currentVideo = video
         currentVideoId = video.id
+        skippedSegments.clear()
+        gracedSegments.clear()
+        lastSkipKeys = emptySet()
+        pendingFreshCheck = false
+
         val settings = settingsProvider()
-        if (!settings.skipSponsors || isWhitelisted(video)) {
+        val whitelisted = isWhitelisted(video)
+        _state.value = _state.value.copy(
+            isCurrentChannelWhitelisted = whitelisted
+        )
+        if (!settings.skipSponsors || whitelisted) {
             segments = emptyList()
             _state.value = _state.value.copy(
                 segments = emptyList(),
                 manualSegment = null,
                 lastSkipped = null,
                 canUnskip = false,
-                isCurrentChannelWhitelisted = isWhitelisted(video)
+                isCurrentChannelWhitelisted = whitelisted
             )
             return
         }
 
-        loadJob?.cancel()
         pendingFreshCheck = true
         loadJob = scope.launch {
             val categories = SponsorCategory.apiNamesFor(settings.sponsorCategoryModes)
@@ -163,23 +175,45 @@ class SponsorBlockController(
         val settings = settingsProvider()
         if (!settings.sponsorShowSkipButton) {
             unskipJob?.cancel()
-            _state.value = _state.value.copy(canUnskip = false)
+            _state.value = _state.value.copy(canUnskip = false, lastSkipped = null)
         }
         if (!settings.sponsorGracefulRewind) {
             gracedSegments.clear()
         }
         val video = currentVideo
-        if (!settings.skipSponsors) {
+        if (video == null) {
+            reset(null)
+            return
+        }
+        if (!settings.skipSponsors || isWhitelisted(video)) {
             reset(video)
-        } else if (video != null) {
+        } else {
             load(video)
         }
     }
 
     private fun applySegments(videoId: String, loaded: List<SponsorSegment>) {
         if (currentVideoId != videoId) return
+        val settings = settingsProvider()
+        val video = currentVideo
+        if (!settings.skipSponsors || video == null || isWhitelisted(video)) {
+            pendingFreshCheck = false
+            segments = emptyList()
+            _state.value = _state.value.copy(
+                segments = emptyList(),
+                manualSegment = null,
+                lastSkipped = null,
+                canUnskip = false,
+                isCurrentChannelWhitelisted = isWhitelisted(video)
+            )
+            return
+        }
+
         segments = loaded
-        _state.value = _state.value.copy(segments = loaded)
+        _state.value = _state.value.copy(
+            segments = loaded,
+            isCurrentChannelWhitelisted = isWhitelisted(video)
+        )
         Log.d(TAG, "SponsorBlock: ${loaded.size} đoạn cho $videoId")
 
         // Dữ liệu có thể về sau khi video đã phát qua đầu đoạn. Chỉ kiểm tra khi

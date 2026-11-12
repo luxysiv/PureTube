@@ -214,13 +214,7 @@ class PlaybackQueue(
         publish()
     }
 
-    /** Ghi nhận video trước đã được phát từ playStack (không còn trong playlist). */
-    fun consumePrevious(video: VideoItem) {
-        if (playStack.lastOrNull()?.id == video.id) {
-            playStack.removeLast()
-        }
-        consume(video)
-    }
+
 
     fun setRelated(videos: List<VideoItem>) {
         related = videos

@@ -87,7 +87,7 @@ internal fun JSONObject.toVideoEntity(): VideoEntity? {
         duration = optString("duration", DEFAULT_DURATION),
         viewCount = optString("viewCount", DEFAULT_VIEW_COUNT),
         publishedTime = optString("publishedTime"),
-        thumbnailUrl = optString("thumbnailUrl"),
+        thumbnailUrl = optString("thumbnailUrl").ifBlank { fallbackThumbnail(videoId) },
         category = optString("category", DEFAULT_CATEGORY),
         channelAvatarUrl = optString("channelAvatarUrl"),
         isFavorite = optBoolean("isFavorite"),

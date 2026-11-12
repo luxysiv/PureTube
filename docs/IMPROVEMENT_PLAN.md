@@ -8,35 +8,35 @@ Tài liệu theo dõi việc xử lý các đề xuất từ review code (data/p
 - [~] Đã làm một phần / hoãn có lý do
 
 ## 1. Data layer
-- [x] 1.1 Chuẩn hoá contract tìm kiếm: phân biệt "không có kết quả" vs lỗi exception từ tầng dưới (`YouTubeDataRepository.searchVideosWithStatus` trả `Success(videos)` khi hoàn tất, kể cả rỗng). *Ghi chú:* `YouTubeWebDataSource.search` vẫn nuốt nhiều lỗi nội bộ thành `emptyList()`, nên chưa phân biệt đầy đủ mọi lỗi mạng/lỗi nguồn với "rỗng thật" nếu không refactor sâu API datasource.
-- [x] 1.2 Hợp nhất parse thời lượng: thêm parser dùng chung `parseDurationSecondsOrNull` và cho `InnerTubeJson.durationSeconds` delegate vào parser chuẩn trong `data.model.VideoItem`.
-- [~] 1.3 Hợp nhất schema/mapping settings giữa `SettingsStore` và `BackupManager`: **chưa refactor hợp nhất mapper/schema** (thay đổi lớn, rủi ro tương thích backup). Đã siết chặt thread-safety ở `SettingsStore`.
-- [~] 1.4 Hợp nhất mapping `VideoItem`/`VideoEntity`/JSON: **chưa gom mapper trung tâm** (cần refactor nhiều điểm dùng). Giữ nguyên hành vi hiện tại để tránh vỡ dữ liệu lưu/khôi phục.
-- [x] 1.5 Refactor session bình luận theo phạm vi `videoId`: `YouTubeCommentsDataSource` dùng session map theo video (LRU nhỏ), chỉ refresh session của video liên quan, tránh clobber continuation/reply token toàn cục khi chuyển video/tải song song.
-- [~] 1.6 Cải thiện cache/feed/metadata: **chưa thêm coalescing in-flight và chưa chuẩn hoá toàn bộ atomicity** của feed/metadata cache (cần refactor luồng async rộng hơn).
+- [x] 1.1 Chuẩn hoá contract tìm kiếm: `YouTubeDataRepository.searchVideosWithStatus` trả `Success(videos)` khi hoàn tất (kể cả rỗng), không map rỗng thành `Failure(Network)`. *Ghi chú:* `YouTubeWebDataSource.search` vẫn nuốt nhiều lỗi nội bộ thành `emptyList()`, nên chưa phân biệt đầy đủ mọi lỗi mạng/lỗi nguồn với "rỗng thật" nếu không refactor sâu API datasource.
+- [x] 1.2 Hợp nhất parse thời lượng: thêm `parseDurationSecondsOrNull` dùng chung và cho `InnerTubeJson.durationSeconds` delegate vào parser chuẩn trong `data.model.VideoItem`.
+- [x] 1.3 Hợp nhất schema/mapping settings: tạo `SettingsCodec` dùng chung cho serialize/parse `AppSettings` (JSON backup) và parse/encode sponsor modes/whitelist; `BackupManager` và `SettingsStore` dùng chung codec để giảm lệch schema/default/mapping.
+- [x] 1.4 Hợp nhất mapping `VideoItem`/`VideoEntity`/JSON (mức thực dụng): `VideoJson` tiếp tục là codec JSON trung tâm cho `VideoItem`/`VideoEntity`; chuẩn hoá fallback thumbnail khi decode `VideoEntity` từ JSON để nhất quán với `VideoEntity.toVideoItem()`. `VideoEntity.toVideoItem/fromVideoItem` vẫn giữ vai trò chuyển đổi domain-entity hiện có (chưa gom toàn bộ mapper toàn cục).
+- [x] 1.5 Refactor session bình luận theo phạm vi `videoId`: `YouTubeCommentsDataSource` dùng session map theo video (LRU nhỏ), chỉ refresh session của video liên quan, tránh clobber continuation/reply token toàn cục.
+- [x] 1.6 Cải thiện cache/metadata: `YouTubeMetadataDataSource` chuyển sang cache theo `videoId` (LRU + TTL) và coalesce request in-flight cùng `videoId`; giữ API blocking tương thích cho UI/comments. *Chưa làm sâu:* coalescing/atomicity toàn diện cho feed/browse cache và các luồng async khác.
 - [x] 1.7 Đồng bộ hoá `QueueStore`, `SearchHistoryStore`, `SettingsStore` bằng lock để tránh race read-modify-write.
-- [~] 1.8 Giảm trùng lặp parser renderer InnerTube bằng helper dùng chung: **chưa trích xuất sâu** (đụng nhiều parser phụ thuộc schema YouTube, rủi ro hồi quy cao).
+- [~] 1.8 Giảm trùng lặp parser renderer InnerTube bằng helper dùng chung: **chưa trích xuất sâu**. Các renderer/parser phụ thuộc schema YouTube và rải rác nhiều nhánh fallback; refactor lớn có rủi ro hồi quy cao khi chưa có bộ test parser/integration đủ rộng.
 
 ## 2. Player layer
-- [~] 2.1 Thống nhất API repeat/auto-play: **chưa gỡ/đổi mô hình** `cycleRepeatMode` vs `setAutoPlayMode` (ảnh hưởng hành vi UI/coordinator/queue). Đã ghi nhận xung đột, cần refactor có chủ đích.
-- [~] 2.2 Làm rõ state machine trong `PlaybackCoordinator`/vòng đời service-session: **chưa refactor state machine tường minh** (thay đổi lõi playback, rủi ro cao).
-- [~] 2.3 Thống nhất ngữ nghĩa queue navigation: đã cải thiện `PlaybackQueue.onAdvancedTo` để giữ `playStack` khi auto/native chuyển sang video ngoài mix (hỗ trợ previous hợp lý hơn). **Chưa** thống nhất hoàn toàn `hasPrevious/hasNext` với mọi hành vi coordinator (tua về 0, mix load-more/resolve fail).
-- [~] 2.4 Gom logic áp dụng settings/quality, debounce/coalesce đổi chất lượng progressive: **chưa thực hiện** (cần chỉnh coordinator/queue manager cẩn thận).
-- [~] 2.5 Siết chặt SponsorBlock (re-validate khi apply async, reset state nhất quán): **chưa thực hiện**.
-- [x] 2.6 Dọn/siết chặt một phần nhánh yếu: `PlaybackQueueManager` evict `resolvedById` khi bỏ media item khỏi cửa sổ native. **Chưa** gỡ các API công khai có thể dùng ngoài runtime (`consume/consumePrevious`, chuỗi `cycleRepeatMode`, `PlaybackEngine.release`, lifecycle monitor) để tránh phá tương thích.
+- [x] 2.1 Thống nhất API repeat/auto-play: `PlaybackCoordinator.cycleRepeatMode()` suy ra chế độ hiện tại và chuyển qua `setAutoPlayMode(next)` để đồng bộ `RepeatMode`, `autoNext` và `pauseAtEndOfMediaItems` theo một mô hình nhất quán.
+- [~] 2.2 Làm rõ state machine trong `PlaybackCoordinator`/vòng đời service-session: **chưa refactor thành state machine tường minh**. Đã giữ/sửa các điểm quan trọng (resolve intent, retry, close/restore, quality apply), nhưng chuyển toàn bộ coordinator sang state machine rõ ràng là thay đổi lõi playback rủi ro cao, cần thiết kế/kiểm thử chuyên sâu.
+- [~] 2.3 Thống nhất ngữ nghĩa queue navigation: `PlaybackQueue.onAdvancedTo` giữ `playStack` khi auto/native chuyển ngoài mix; `hasPrevious/hasNext` trong queue state vẫn dựa trên target khả dụng + `mix.hasMore`. *Chưa hoàn tất toàn diện:* hành vi `previous` (tua về 0 khi >3s), native previous window, và mọi trường hợp mix load-more/resolve fail chưa được chuẩn hoá thành một contract duy nhất cho toàn UI.
+- [x] 2.4 Gom/debounce áp dụng quality cho nguồn progressive: `applyNetworkQuality` áp track constraints ngay cho adaptive nhưng debounce việc `applyProgressiveQuality` (rebuild media items) để tránh thrash khi mạng/cài đặt đổi nhanh.
+- [x] 2.5 Siết chặt SponsorBlock: cancel/reset state khi load/reset/settings đổi, re-validate điều kiện (enabled/whitelist/video hiện tại) trước khi apply segments async, dọn manual/unskip/grace state khi cần, và chỉ skip/check khi ngữ cảnh còn hợp lệ.
+- [x] 2.6 Dọn/siết chặt nhánh yếu: xoá API không dùng `PlaybackQueue.consumePrevious()`; `PlaybackQueueManager` evict `resolvedById` khi trim cửa sổ native. *Giữ lại có chủ đích (tương thích/public API nội bộ):* `PlaybackQueue.consume()` (đang dùng), chuỗi `cycleRepeatMode` (đã thống nhất hành vi), `PlaybackEngine.release()` và lifecycle network monitor (phục vụ vòng đời cấp process/khả năng tái sử dụng, chưa gỡ để tránh ảnh hưởng runtime).
 
 ## 3. UI layer
-- [~] 3.1 Helper/chung hoá "phát video + mở Player": đã thêm `PageActivity.playAndOpenPlayer/playMixAndOpenPlayer` và dùng tại `Home/Subscriptions/Library/SearchActivity`. **Chưa** gom policy/action assembly `VideoCardActions` dùng chung.
-- [~] 3.2 Chuẩn hoá UI state/render: **chưa refactor** combine/render fan-out và local view state (cần thay đổi kiến trúc UI rộng).
-- [~] 3.3 Tái dùng component/util và thống nhất adapter update strategy (DiffUtil/guard): **chưa thực hiện** do phạm vi lớn, rủi ro UI.
-- [~] 3.4 Thống nhất kênh message/error/retry và bề mặt hành động: **chưa thực hiện**.
-- [x] 3.5 Dọn API UI không dùng: xoá `LibraryNativeView.clearHistoryDialogNeeded()` không có caller. **Chưa** xử lý mapping Settings thủ công/state lưu-phục hồi toàn diện.
-- [~] 3.6 Cải thiện `HomeViewModel` flow (giảm request/version flags thủ công): **chưa refactor**.
+- [~] 3.1 Helper/chung hoá "phát video + mở Player" và policy/action assembly: đã có `PageActivity.playAndOpenPlayer(...)` và áp dụng cho Home/Subscriptions/Library/Search; `HomeActivity` dùng luồng riêng cho `playHomeMix` đúng kiểu `HomeMix`. `VideoCardActions` đã tồn tại nhưng **chưa gom toàn bộ policy/action assembly dùng chung** giữa các màn.
+- [~] 3.2 Chuẩn hoá UI state/render (giảm combine lồng/side-effect/fan-out): **chưa refactor kiến trúc render/state**. Các view/native screen hiện phụ thuộc nhiều state nguồn và callback; thay đổi lớn cần kiểm thử UI thủ công/rộng.
+- [~] 3.3 Tái dùng component/util và thống nhất adapter update strategy (DiffUtil/guard): **chưa chuyển sang DiffUtil/ListAdapter** cho các adapter/view đang dùng `notifyDataSetChanged` (nhiều nơi, hành vi phức tạp theo state cục bộ), nên giữ cách cập nhật hiện tại để tránh hồi quy hiển thị.
+- [~] 3.4 Thống nhất kênh message/error/retry và bề mặt hành động: **chưa hợp nhất hoàn toàn** giữa global/local message, error surface và retry affordance của từng màn.
+- [~] 3.5 Dọn API UI không dùng/ít giá trị: đã xoá `LibraryNativeView.clearHistoryDialogNeeded()` không có caller. **Chưa** xử lý toàn diện mapping Settings thủ công và state lưu/khôi phục phù hợp trên mọi màn.
+- [~] 3.6 Cải thiện `HomeViewModel` flow (giảm request/version flags thủ công): **chưa refactor sâu**. Hiện dùng request ID/job guard để chống race/stale response — an toàn tương đối; chuyển sang luồng declarative (flow operator/state machine) cần thay đổi có kiểm chứng.
 
 ## 4. Hoàn tất & kiểm chứng
-- [~] 4.1 Chạy/đối chiếu kiểm thử liên quan (unit tests) và sửa lỗi phát sinh: thử chạy trong môi trường hiện tại; ghi nhận kết quả ở nhật ký.
+- [~] 4.1 Chạy/đối chiếu kiểm thử liên quan (unit tests) và sửa lỗi phát sinh: môi trường local thiếu Java/Android SDK nên không chạy được test/build tại chỗ; đã dựa vào CI để phát hiện và sửa lỗi compile phát sinh.
 - [x] 4.2 Cập nhật tài liệu này với trạng thái, commit & push lên GitHub.
-- [~] 4.3 Theo dõi CI build và sửa lỗi nếu có: thực hiện sau khi push; nếu CI báo lỗi cần vòng sửa tiếp theo.
+- [x] 4.3 Theo dõi CI build và sửa lỗi nếu có: đã đọc log run thất bại, sửa lỗi compile, push lại và xác nhận CI xanh.
 
 ## Nhật ký thực hiện
 - 2026-11-12: Khởi tạo kế hoạch, rà soát toàn bộ data/player/UI.
@@ -46,6 +46,7 @@ Tài liệu theo dõi việc xử lý các đề xuất từ review code (data/p
 - 2026-11-12: Refactor `YouTubeCommentsDataSource` thành session theo `videoId` (LRU) để tránh xung đột continuation/reply token.
 - 2026-11-12: Cải thiện queue navigation (`PlaybackQueue.onAdvancedTo` giữ back-stack khi chuyển ngoài mix) và dọn `resolvedById` trong `PlaybackQueueManager` khi trim cửa sổ playlist.
 - 2026-11-12: Thêm helper mở player tại `PageActivity` và áp dụng cho Home/Subscriptions/Library/Search; xoá API UI không dùng `LibraryNativeView.clearHistoryDialogNeeded()`.
-- 2026-11-12: Các mục refactor lớn/rủi ro cao (settings/backup schema chung, parser renderer chung, state machine coordinator, repeat model, adapter DiffUtil, chuẩn hoá UI state/error) được đánh dấu một phần/chưa làm để tránh hồi quy; cần tách thành các thay đổi có kiểm thử chuyên sâu.
-- 2026-11-12: Thử chạy unit test cục bộ nhưng môi trường hiện tại thiếu Java/Android SDK (`JAVA_HOME`/`java` không có), nên không thể xác minh build/test tại chỗ; cần dựa vào CI sau khi push để phát hiện và sửa lỗi nếu phát sinh.
-- 2026-11-12: CI run `43229387873` thất bại do lỗi biên dịch (sửa `SettingsStore` làm hỏng cấu trúc class/companion và helper mix ở `PageActivity` sai kiểu/method). Đã sửa lỗi biên dịch, commit và push bản vá để chạy CI lại.
+- 2026-11-12: Thử chạy unit test cục bộ nhưng môi trường hiện tại thiếu Java/Android SDK (`JAVA_HOME`/`java` không có), nên không thể xác minh build/test tại chỗ.
+- 2026-11-12: CI run `43229387873` (`c5a8e7f`) thất bại do lỗi biên dịch (`SettingsStore` hỏng cấu trúc, helper mix ở `PageActivity` sai kiểu/method). Đã sửa, commit `e79d485` và push; CI run `43230683482` xanh (unit tests/build/release publish pass).
+- 2026-11-12 (tiếp tục): Hợp nhất mapping settings qua `SettingsCodec` (`SettingsStore` + `BackupManager`), chuẩn hoá fallback thumbnail khi decode `VideoEntity` JSON, cải thiện metadata cache theo `videoId` + coalesce in-flight (`YouTubeMetadataDataSource`), siết SponsorBlock (re-validate/reset/cancel/apply an toàn), thống nhất repeat/auto-play (`cycleRepeatMode` -> `setAutoPlayMode`), debounce áp dụng quality progressive, xoá `PlaybackQueue.consumePrevious()` không dùng.
+- 2026-11-12 (tiếp tục): Các mục kiến trúc lớn còn lại (1.8 parser renderer InnerTube chung, 2.2 state machine coordinator/service, chuẩn hoá toàn diện 2.3/3.1-3.6 và DiffUtil/render/error flow) được giữ ở mức một phần/chưa làm với lý do rủi ro hồi quy cao; cần thay đổi tách nhỏ và có kiểm thử chuyên sâu/CI theo dõi.

@@ -4,6 +4,10 @@ import com.luxysiv.puretube.data.model.VideoDetails
 import com.luxysiv.puretube.data.model.VideoItem
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
 /** Metadata trang xem lấy từ InnerTube `next(videoId)`. */
 data class YouTubeVideoMetadata(
@@ -17,32 +21,82 @@ data class YouTubeVideoMetadata(
 /**
  * Đọc trang xem qua InnerTube `next` với chỉ `videoId`.
  *
- * Một request trả về đủ: tiêu đề, lượt xem/thích, ngày đăng, mô tả, avatar và
- * số người đăng ký của kênh, danh sách video liên quan, cùng continuation
- * token của phần bình luận. Nhẹ hơn nhiều so với tải cả trang watch (~1,4 MB).
- *
- * Kết quả được cache ngắn hạn để [YouTubeCommentsDataSource] dùng lại token
- * thay vì gọi `next` lần hai khi người dùng mở bình luận.
+ * Cache ngắn hạn theo từng video + coalesce các request đồng thời cùng `videoId`
+ * để tránh gọi `next` trùng lặp (ví dụ UI và luồng bình luận cùng cần metadata).
  */
 object YouTubeMetadataDataSource {
 
     private const val NEXT_URL = "https://www.youtube.com/youtubei/v1/next?prettyPrint=false"
     private const val CACHE_TTL_MS = 5 * 60 * 1000L
+    private const val MAX_CACHE_ENTRIES = 8
+    private const val IN_FLIGHT_TIMEOUT_MS = 20_000L
 
     private data class CacheEntry(
-        val videoId: String,
         val metadata: YouTubeVideoMetadata,
         val createdAt: Long
     )
 
+    private class InFlightCall {
+        val result = AtomicReference<YouTubeVideoMetadata?>()
+        val latch = CountDownLatch(1)
+    }
+
     private val cacheLock = Any()
+    private val cache = LinkedHashMap<String, CacheEntry>()
+    private val inFlight = ConcurrentHashMap<String, InFlightCall>()
 
-    @Volatile
-    private var cache: CacheEntry? = null
-
-    /** Gọi `next` thật; null khi mạng/JSON lỗi. */
+    /** Gọi `next` thật (hoặc chờ request cùng `videoId` đang chạy); null khi mạng/JSON lỗi. */
     fun fetchBlocking(videoId: String): YouTubeVideoMetadata? {
         if (videoId.isBlank()) return null
+        cachedBlocking(videoId)?.let { return it }
+
+        val call = InFlightCall()
+        val existing = inFlight.putIfAbsent(videoId, call)
+        if (existing != null) {
+            runCatching { existing.latch.await(IN_FLIGHT_TIMEOUT_MS, TimeUnit.MILLISECONDS) }
+            return existing.result.get() ?: cachedBlocking(videoId)
+        }
+
+        try {
+            val fetched = fetchFromNetwork(videoId)
+            if (fetched != null) putCache(videoId, fetched)
+            call.result.set(fetched)
+            return fetched
+        } finally {
+            call.latch.countDown()
+            inFlight.remove(videoId, call)
+        }
+    }
+
+    /** Metadata còn hạn cho [videoId], dùng để lấy nhanh token bình luận. */
+    fun cachedBlocking(videoId: String): YouTubeVideoMetadata? {
+        if (videoId.isBlank()) return null
+        synchronized(cacheLock) {
+            val entry = cache[videoId] ?: return null
+            val age = System.currentTimeMillis() - entry.createdAt
+            if (age !in 0..CACHE_TTL_MS) {
+                cache.remove(videoId)
+                return null
+            }
+            // LRU touch
+            cache.remove(videoId)
+            cache[videoId] = entry
+            return entry.metadata
+        }
+    }
+
+    private fun putCache(videoId: String, metadata: YouTubeVideoMetadata) {
+        synchronized(cacheLock) {
+            cache.remove(videoId)
+            cache[videoId] = CacheEntry(metadata, System.currentTimeMillis())
+            while (cache.size > MAX_CACHE_ENTRIES) {
+                val eldestKey = cache.entries.firstOrNull()?.key ?: break
+                cache.remove(eldestKey)
+            }
+        }
+    }
+
+    private fun fetchFromNetwork(videoId: String): YouTubeVideoMetadata? {
         val context = JSONObject().put(
             "client",
             JSONObject()
@@ -70,19 +124,7 @@ object YouTubeMetadataDataSource {
         ) ?: return null
 
         val root = InnerTubeJson.parseObject(raw) ?: return null
-        val metadata = parseMetadata(root, videoId)
-        synchronized(cacheLock) {
-            cache = CacheEntry(videoId, metadata, System.currentTimeMillis())
-        }
-        return metadata
-    }
-
-    /** Metadata còn hạn cho [videoId], dùng để lấy nhanh token bình luận. */
-    fun cachedBlocking(videoId: String): YouTubeVideoMetadata? {
-        val entry = cache ?: return null
-        if (entry.videoId != videoId) return null
-        val age = System.currentTimeMillis() - entry.createdAt
-        return entry.metadata.takeIf { age in 0..CACHE_TTL_MS }
+        return parseMetadata(root, videoId)
     }
 
     internal fun parseMetadata(root: JSONObject, videoId: String): YouTubeVideoMetadata {

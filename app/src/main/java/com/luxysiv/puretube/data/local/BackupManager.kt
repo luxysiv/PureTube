@@ -1,10 +1,6 @@
 package com.luxysiv.puretube.data.local
 
 import com.luxysiv.puretube.data.database.VideoEntity
-import com.luxysiv.puretube.data.model.SponsorCategory
-import com.luxysiv.puretube.data.model.SponsorMode
-import com.luxysiv.puretube.data.model.defaultSponsorCategoryModes
-import com.luxysiv.puretube.data.repository.SponsorBlockDataSource
 import com.luxysiv.puretube.error.runAppCatchingBlocking
 import org.json.JSONArray
 import org.json.JSONObject
@@ -37,7 +33,7 @@ object BackupManager {
             put("app", APP_NAME)
             put("version", FORMAT_VERSION)
             put("exportedAt", System.currentTimeMillis())
-            put("settings", settings.toJson())
+            put("settings", SettingsCodec.toJson(settings))
             put("videos", JSONArray().apply { videos.forEach { put(it.toJson()) } })
             put(
                 "recentSearches",
@@ -53,8 +49,7 @@ object BackupManager {
             .getOrNull() ?: return null
         if (root.optString("app") != APP_NAME) return null
 
-        val settingsJson = root.optJSONObject("settings") ?: JSONObject()
-        val settings = settingsJson.toSettings()
+        val settings = SettingsCodec.fromJson(root.optJSONObject("settings"))
 
         val videosJson = root.optJSONArray("videos") ?: JSONArray()
         val videos = buildList {
@@ -73,100 +68,5 @@ object BackupManager {
         }
 
         return BackupPayload(settings = settings, videos = videos, recentSearches = searches)
-    }
-
-    private fun AppSettings.toJson(): JSONObject = JSONObject().apply {
-        put("backgroundPlay", backgroundPlay)
-        put("autoNext", autoNext)
-        put("autoPiP", autoPiP)
-        put("playbackSpeed", playbackSpeed.toDouble())
-        put("playbackPitch", playbackPitch.toDouble())
-        put("skipSilence", skipSilence)
-        put("qualityHeight", qualityHeight)
-        put("qualityMobileHeight", qualityMobileHeight)
-        put("dataSaver", dataSaver)
-        put("resumePlayback", resumePlayback)
-        put("skipSponsors", skipSponsors)
-        put("sponsorNotify", sponsorNotify)
-        put("sponsorShowSkipButton", sponsorShowSkipButton)
-        put("sponsorGracefulRewind", sponsorGracefulRewind)
-        put(
-            "sponsorApiUrl",
-            sponsorApiUrl.ifBlank { SponsorBlockDataSource.DEFAULT_API_URL }
-        )
-        put(
-            "sponsorCategoryModes",
-            JSONObject().apply {
-                sponsorCategoryModes.forEach { (category, mode) ->
-                    put(category, mode.name)
-                }
-            }
-        )
-        put(
-            "sponsorWhitelist",
-            JSONArray().apply { sponsorWhitelist.forEach { put(it) } }
-        )
-        put("captionsEnabled", captionsEnabled)
-        put("captionLanguageTag", captionLanguageTag)
-        put("hideComments", hideComments)
-        put("hideRelated", hideRelated)
-        put("hideDescription", hideDescription)
-    }
-
-    private fun JSONObject.toSettings(): AppSettings {
-        val defaults = AppSettings()
-        val modes = defaultSponsorCategoryModes().toMutableMap()
-        optJSONObject("sponsorCategoryModes")?.let { json ->
-            SponsorCategory.entries.forEach { category ->
-                val rawMode = json.optString(category.apiName)
-                if (rawMode.isBlank()) return@forEach
-                val mode = runAppCatchingBlocking { SponsorMode.valueOf(rawMode) }.getOrNull()
-                    ?: return@forEach
-                modes[category.apiName] = mode
-            }
-        }
-
-        val whitelist = buildSet {
-            val array = optJSONArray("sponsorWhitelist") ?: return@buildSet
-            for (index in 0 until array.length()) {
-                array.optString(index).trim()
-                    .takeIf { it.isNotEmpty() }
-                    ?.let(::add)
-            }
-        }
-
-        return defaults.copy(
-            backgroundPlay = optBoolean("backgroundPlay", defaults.backgroundPlay),
-            autoNext = optBoolean("autoNext", defaults.autoNext),
-            autoPiP = optBoolean("autoPiP", defaults.autoPiP),
-            playbackSpeed = optDouble("playbackSpeed", defaults.playbackSpeed.toDouble())
-                .toFloat(),
-            playbackPitch = optDouble("playbackPitch", defaults.playbackPitch.toDouble())
-                .toFloat(),
-            skipSilence = optBoolean("skipSilence", defaults.skipSilence),
-            qualityHeight = optInt("qualityHeight", defaults.qualityHeight),
-            qualityMobileHeight = optInt("qualityMobileHeight", defaults.qualityMobileHeight),
-            dataSaver = optBoolean("dataSaver", defaults.dataSaver),
-            resumePlayback = optBoolean("resumePlayback", defaults.resumePlayback),
-            skipSponsors = optBoolean("skipSponsors", defaults.skipSponsors),
-            sponsorNotify = optBoolean("sponsorNotify", defaults.sponsorNotify),
-            sponsorShowSkipButton = optBoolean(
-                "sponsorShowSkipButton",
-                defaults.sponsorShowSkipButton
-            ),
-            sponsorGracefulRewind = optBoolean(
-                "sponsorGracefulRewind",
-                defaults.sponsorGracefulRewind
-            ),
-            sponsorApiUrl = optString("sponsorApiUrl")
-                .ifBlank { SponsorBlockDataSource.DEFAULT_API_URL },
-            sponsorCategoryModes = modes,
-            sponsorWhitelist = whitelist,
-            captionsEnabled = optBoolean("captionsEnabled", defaults.captionsEnabled),
-            captionLanguageTag = optString("captionLanguageTag", defaults.captionLanguageTag),
-            hideComments = optBoolean("hideComments", defaults.hideComments),
-            hideRelated = optBoolean("hideRelated", defaults.hideRelated),
-            hideDescription = optBoolean("hideDescription", defaults.hideDescription)
-        )
     }
 }
