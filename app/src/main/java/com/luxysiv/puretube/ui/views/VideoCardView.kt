@@ -122,10 +122,6 @@ class VideoCardView @JvmOverloads constructor(
             } else {
                 thumbnail.load(url) {
                     crossfade(true)
-                    // Trang chụp ảnh nền thu nhỏ vẽ bằng canvas phần mềm;
-                    // bitmap HARDWARE không vẽ được vào đó (bị bỏ qua hoặc
-                    // ném lỗi), khiến thumbnail thành ô đen trong ảnh nền.
-                    allowHardware(false)
                 }
             }
         }

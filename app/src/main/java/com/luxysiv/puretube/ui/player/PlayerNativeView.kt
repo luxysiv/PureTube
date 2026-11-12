@@ -5,7 +5,6 @@ package com.luxysiv.puretube.ui.player
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
-import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Outline
 import android.graphics.Rect
@@ -152,12 +151,6 @@ class PlayerNativeView @JvmOverloads constructor(
      */
     var minimizeTargetProvider: (() -> Rect?)? = null
 
-    /**
-     * Ảnh chụp trang phía sau, dùng làm nền khi thu nhỏ. Trả về null nếu trình
-     * phát được mở trực tiếp (deep link) và không có trang nền.
-     */
-    var minimizeBackdropProvider: (() -> Bitmap?)? = null
-
     var onSetPlaybackSpeed: (Float) -> Unit = {}
     var onSetPlaybackPitch: (Float) -> Unit = {}
     var onToggleSkipSilence: () -> Unit = {}
@@ -259,7 +252,6 @@ class PlayerNativeView @JvmOverloads constructor(
     private var minimizeTargetX = 0f
     private var minimizeTargetY = 0f
     private var minimizeTargetReady = false
-    private var minimizeBackdrop: Bitmap? = null
 
     /**
      * Trang xem (video + thông tin) được scale/translate như một khối, còn
@@ -269,13 +261,6 @@ class PlayerNativeView @JvmOverloads constructor(
     private lateinit var clipHost: MinimizeClipLayout
     private lateinit var activityRoot: ViewGroup
     private var activityRootBackground: Drawable? = null
-
-    /** Nền ảnh chụp trang phía sau; chỉ hiện trong lúc thu nhỏ. */
-    private val minimizeBackdropView = ImageView(context).apply {
-        scaleType = ImageView.ScaleType.FIT_XY
-        visibility = View.GONE
-        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-    }
 
     /** Chữ ký nội dung dưới trình phát, tránh dựng lại khi dữ liệu không đổi. */
     private var detailsSignature: DetailsSignature? = null
@@ -315,16 +300,6 @@ class PlayerNativeView @JvmOverloads constructor(
         videoContainer = findViewById(R.id.player_video_container)
         detailsScroll = findViewById(R.id.player_details_scroll)
         detailsContainer = findViewById(R.id.player_details_container)
-        // Ảnh chụp trang phía sau nằm dưới cả khung cắt của trang xem: khi
-        // trang thu nhỏ, phần lộ ra ngoài chính là trang phía sau.
-        activityRoot.addView(
-            minimizeBackdropView,
-            0,
-            FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.MATCH_PARENT
-            )
-        )
 
         playerHud = PlayerHudView(context)
         videoContainer.addView(
@@ -531,10 +506,6 @@ class PlayerNativeView @JvmOverloads constructor(
         minimizeSpring = null
         minimizeState = MinimizeState.IDLE
         clipHost.clearClipRect()
-        minimizeBackdropView.setImageDrawable(null)
-        // Ảnh nền do provider tạo riêng cho trang này nên an toàn để giải phóng.
-        minimizeBackdrop?.recycle()
-        minimizeBackdrop = null
         playerHud.release()
         dismissSheets()
     }
@@ -611,30 +582,27 @@ class PlayerNativeView @JvmOverloads constructor(
      * chiều ngược lại, bằng cùng spring và cùng đích. Không có animation riêng
      * cho thao tác mở.
      *
-     * Chỉ gọi khi trang được mở từ mini player (xem
-     * [com.luxysiv.puretube.ui.player.PlayerActivity.EXTRA_EXPAND_FROM_MINI_PLAYER]).
+     * Chỉ gọi khi trang được mở từ mini player (chạm vào mini player).
      */
     fun expandFromMiniPlayer() {
         if (minimizeState != MinimizeState.IDLE || minimizeProgress > 0f) return
-        if (width > 0 && height > 0 && videoContainer.width > 0) {
-            startExpand()
-        } else {
-            // Activity vừa tạo: chờ layout xong mới biết kích thước thật của
-            // trang và khung video.
-            viewTreeObserver.addOnPreDrawListener(
-                object : ViewTreeObserver.OnPreDrawListener {
-                    override fun onPreDraw(): Boolean {
-                        viewTreeObserver.removeOnPreDrawListener(this)
-                        if (minimizeState == MinimizeState.IDLE &&
-                            width > 0 && height > 0 && videoContainer.width > 0
-                        ) {
-                            startExpand()
-                        }
-                        return true
+        // View vừa được chuyển từ GONE sang VISIBLE nên có thể chưa được đo lại
+        // (nhất là sau khi xoay máy lúc trình phát đang đóng). Luôn chờ preDraw:
+        // lúc đó hình học đã mới, và vì preDraw chạy trước draw nên frame đầu
+        // tiên đã ở đúng khung mini player, không lóe trang đầy đủ.
+        viewTreeObserver.addOnPreDrawListener(
+            object : ViewTreeObserver.OnPreDrawListener {
+                override fun onPreDraw(): Boolean {
+                    viewTreeObserver.removeOnPreDrawListener(this)
+                    if (minimizeState == MinimizeState.IDLE &&
+                        width > 0 && height > 0 && videoContainer.width > 0
+                    ) {
+                        startExpand()
                     }
+                    return true
                 }
-            )
-        }
+            }
+        )
     }
 
     private fun startExpand() {
@@ -652,25 +620,12 @@ class PlayerNativeView @JvmOverloads constructor(
     }
 
     /**
-     * Chụp sẵn trang phía sau để làm nền cho hiệu ứng thu nhỏ. Trang xem là
-     * một Activity đục, nên nếu chỉ fade nội dung thì nền trắng của cửa sổ sẽ
-     * lộ ra. Ảnh chụp được lấy lúc mở trình phát (trang phía sau còn nguyên bố
-     * cục) thay vì lúc bắt đầu vuốt, để không thêm một cú giật vào cử chỉ.
+     * Bắt đầu hiệu ứng thu nhỏ: ẩn HUD, chốt hình học gốc và đích mini player.
+     *
+     * Vì trình phát là overlay trong cùng cửa sổ với trang nội dung, nền của
+     * overlay được đặt trong suốt để chính các View thật của trang bên dưới lộ
+     * ra khi khung video thu nhỏ — không cần ảnh chụp tĩnh nào.
      */
-    fun prepareMinimizeBackdrop(refresh: Boolean = false) {
-        // Không thay ảnh nền khi hiệu ứng đang chạy: ImageView có thể đang vẽ
-        // đúng bitmap cũ.
-        if (minimizeState != MinimizeState.IDLE) return
-        if (!refresh && minimizeBackdrop != null) return
-        val old = minimizeBackdrop
-        val next = minimizeBackdropProvider?.invoke()
-        if (next === old) return
-        minimizeBackdrop = next
-        minimizeBackdropView.setImageDrawable(null)
-        // Giải phóng ảnh cũ sau khi ImageView đã buông nó ra.
-        old?.recycle()
-    }
-
     private fun beginMinimize() {
         cancelMinimizeAnimation()
         // Áp dụng cho mọi lối vào: hiệu ứng chỉ còn khung hình.
@@ -688,19 +643,9 @@ class PlayerNativeView @JvmOverloads constructor(
         }
         // Bo góc giống mini player trong suốt hiệu ứng.
         setMinimizeCorners(true)
-        // Nền tối để vùng quanh trang không lộ màu trắng của cửa sổ khi
-        // không có ảnh chụp trang phía sau (mở bằng deep link).
-        activityRoot.setBackgroundColor(Color.BLACK)
-        // Ảnh chụp trang phía sau hiện ngay từ đầu: ở tiến trình 0 nó bị cả
-        // trang xem che kín, nên không cần tăng alpha từng frame.
-        val backdrop = minimizeBackdrop
-        if (backdrop != null) {
-            minimizeBackdropView.setImageBitmap(backdrop)
-            minimizeBackdropView.alpha = 1f
-            minimizeBackdropView.visibility = View.VISIBLE
-        } else {
-            minimizeBackdropView.visibility = View.GONE
-        }
+        // Nền trong suốt: phần quanh khung video đang thu nhỏ chính là trang
+        // nội dung thật bên dưới, nên không cần ảnh chụp và không bao giờ lệch.
+        activityRoot.setBackgroundColor(Color.TRANSPARENT)
         detailsScroll.alpha = 1f
     }
 
@@ -778,8 +723,8 @@ class PlayerNativeView @JvmOverloads constructor(
         } else {
             // Khung nhìn là giao của "cửa sổ đang thu về mini player" với biên
             // thật của trang đã scale. Kẹp cả bốn mép để cửa sổ không bao giờ
-            // vượt ra ngoài trang (sẽ lộ ảnh nền thành một khe sáng), trong
-            // khi vẫn cắt dần phần thông tin bên dưới video.
+            // vượt ra ngoài trang, trong khi vẫn cắt dần phần thông tin bên
+            // dưới video.
             val pageLeft = translationX
             val pageTop = translationY
             val pageRight = minimizeScreenWidth * scale + translationX
@@ -801,9 +746,8 @@ class PlayerNativeView @JvmOverloads constructor(
         // phát lại đúng giá trị bắt đầu ở frame đầu tiên (xem
         // DynamicAnimation.doAnimationFrame), nên lần thu nhỏ bằng Back/chevron
         // sẽ gọi setMinimizeProgress(0f) một lần trước khi tiến trình tăng.
-        // Nếu tắt ở đây, nền ảnh chụp biến mất và cửa sổ đen lộ ra suốt hiệu
-        // ứng, còn khung hình mất bo góc. Việc dọn dẹp chỉ thuộc về
-        // resetMinimizeTransform() (khi huỷ/trả về trang đầy đủ).
+        // Nếu tắt ở đây, khung hình mất bo góc trong frame đầu. Việc dọn dẹp
+        // chỉ thuộc về resetMinimizeTransform() (khi huỷ/trả về trang đầy đủ).
     }
 
     /**
@@ -872,7 +816,12 @@ class PlayerNativeView @JvmOverloads constructor(
         animation.start()
     }
 
-    private fun resetMinimizeTransform() {
+    /**
+     * Trả trang về trạng thái đầy đủ (huỷ hiệu ứng hoặc dọn dẹp sau khi thu
+     * nhỏ xong). Công khai để chủ sở hữu overlay gọi khi đóng trình phát, vì
+     * view không còn bị huỷ theo Activity như trước.
+     */
+    fun resetMinimizeTransform() {
         minimizeProgress = 0f
         minimizeTargetCache = null
         minimizeTargetReady = false
@@ -886,8 +835,6 @@ class PlayerNativeView @JvmOverloads constructor(
         pageRoot.scaleY = 1f
         clipHost.clearClipRect()
         detailsScroll.alpha = 1f
-        minimizeBackdropView.visibility = View.GONE
-        minimizeBackdropView.alpha = 1f
         setMinimizeCorners(false)
         activityRoot.background = activityRootBackground
         minimizeBaseCaptured = false
@@ -911,8 +858,19 @@ class PlayerNativeView @JvmOverloads constructor(
 
     /** Đích thu nhỏ: khung video mini player, hoặc vị trí ước lượng nếu chưa có. */
     private fun resolveMinimizeTarget(): RectF {
+        // Toạ độ của overlay trong cửa sổ; mọi phép biến đổi chạy trong hệ toạ
+        // độ của overlay nên phải quy đổi đích từ toạ độ màn hình về đây.
+        val location = IntArray(2)
+        getLocationOnScreen(location)
         minimizeTargetProvider?.invoke()?.let { rect ->
-            if (rect.width() > 0 && rect.height() > 0) return RectF(rect)
+            if (rect.width() > 0 && rect.height() > 0) {
+                return RectF(
+                    (rect.left - location[0]).toFloat(),
+                    (rect.top - location[1]).toFloat(),
+                    (rect.right - location[0]).toFloat(),
+                    (rect.bottom - location[1]).toFloat()
+                )
+            }
         }
         val density = resources.displayMetrics.density.coerceAtLeast(1f)
         fun dp(value: Float) = value * density
@@ -938,8 +896,8 @@ class PlayerNativeView @JvmOverloads constructor(
         }
         val width = dp(84f)
         val height = dp(47f)
-        val left = (bars?.left ?: 0) + sideNavWidth + dp(16f)
-        val bottom = metrics.heightPixels - bottomInset - bottomMargin
+        val left = (bars?.left ?: 0) + sideNavWidth + dp(16f) - location[0]
+        val bottom = metrics.heightPixels - bottomInset - bottomMargin - location[1]
         return RectF(left, bottom - height, left + width, bottom)
     }
 
@@ -1009,9 +967,6 @@ class PlayerNativeView @JvmOverloads constructor(
             updateLayoutMetrics()
         }
         ViewCompat.requestApplyInsets(this)
-        // Ảnh chụp trang phía sau không còn đúng sau khi xoay/đổi kích thước;
-        // chụp lại ở frame kế tiếp để bố cục trang đã ổn định.
-        post { prepareMinimizeBackdrop(refresh = true) }
     }
 
     fun updateLayoutMetrics() {

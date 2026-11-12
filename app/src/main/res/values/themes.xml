@@ -19,28 +19,4 @@
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
-
-    <!--
-        Trang xem dùng cửa sổ **đục** (không trong suốt).
-
-        Trước đây theme này bật `windowIsTranslucent` để trang phía sau lộ ra
-        khi thu nhỏ. Tuy nhiên Android không hỗ trợ cửa sổ trong suốt cho PiP:
-        cửa sổ PiP bị đen và việc vào/ra PiP bị trễ vài giây. Vì vậy trang xem
-        dùng nền đục; khi thu nhỏ, trang phía sau (đã nằm dưới trong cùng task)
-        vẫn hiện ra bình thường. Không dùng animation hệ thống để việc chuyển
-        trang không bị nháy.
-    -->
-    <style name="Theme.MyApplication.Player" parent="@style/Theme.MyApplication">
-        <item name="android:windowBackground">@color/pure_background</item>
-        <item name="android:backgroundDimEnabled">false</item>
-        <item name="android:windowDisablePreview">true</item>
-        <item name="android:windowAnimationStyle">@style/Animation.MyApplication.Player</item>
-    </style>
-
-    <style name="Animation.MyApplication.Player" parent="@android:style/Animation.Activity">
-        <item name="android:activityOpenEnterAnimation">@anim/player_no_animation</item>
-        <item name="android:activityOpenExitAnimation">@anim/player_no_animation</item>
-        <item name="android:activityCloseEnterAnimation">@anim/player_no_animation</item>
-        <item name="android:activityCloseExitAnimation">@anim/player_no_animation</item>
-    </style>
 </resources>

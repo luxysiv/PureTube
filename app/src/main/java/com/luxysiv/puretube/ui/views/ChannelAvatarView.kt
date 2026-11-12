@@ -52,9 +52,6 @@ class ChannelAvatarView @JvmOverloads constructor(
                 this.avatarUrl = avatarUrl
                 image.load(avatarUrl) {
                     crossfade(true)
-                    // Avatar cũng nằm trong ảnh chụp nền thu nhỏ (canvas
-                    // phần mềm) nên không được dùng bitmap HARDWARE.
-                    allowHardware(false)
                 }
             }
         }

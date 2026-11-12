@@ -24,12 +24,17 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.MyApplication">
 
+        <!--
+            Mọi trang đều có thể mở trình phát overlay, nên mỗi trang đều khai
+            báo hỗ trợ PiP (PiP chỉ ghim được Activity đang hiển thị).
+        -->
         <!-- Trang chủ: Activity gốc của ứng dụng. -->
         <activity
             android:name=".ui.home.HomeActivity"
             android:exported="true"
             android:launchMode="singleTop"
             android:resizeableActivity="true"
+            android:supportsPictureInPicture="true"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize"
             android:windowSoftInputMode="adjustResize"
             android:label="@string/app_name"
@@ -47,6 +52,7 @@
             android:exported="false"
             android:launchMode="singleTop"
             android:resizeableActivity="true"
+            android:supportsPictureInPicture="true"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize"
             android:windowSoftInputMode="adjustResize"
             android:theme="@style/Theme.MyApplication" />
@@ -57,6 +63,7 @@
             android:exported="false"
             android:launchMode="singleTop"
             android:resizeableActivity="true"
+            android:supportsPictureInPicture="true"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize"
             android:windowSoftInputMode="adjustResize"
             android:theme="@style/Theme.MyApplication" />
@@ -67,6 +74,7 @@
             android:exported="false"
             android:launchMode="singleTop"
             android:resizeableActivity="true"
+            android:supportsPictureInPicture="true"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize"
             android:windowSoftInputMode="adjustResize"
             android:theme="@style/Theme.MyApplication" />
@@ -77,20 +85,10 @@
             android:exported="false"
             android:launchMode="singleTop"
             android:resizeableActivity="true"
+            android:supportsPictureInPicture="true"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize"
             android:windowSoftInputMode="adjustResize"
             android:theme="@style/Theme.MyApplication" />
-
-        <!-- Trang xem video: sở hữu toàn màn hình và PiP. -->
-        <activity
-            android:name=".ui.player.PlayerActivity"
-            android:exported="false"
-            android:launchMode="singleTop"
-            android:resizeableActivity="true"
-            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize"
-            android:supportsPictureInPicture="true"
-            android:windowSoftInputMode="adjustResize"
-            android:theme="@style/Theme.MyApplication.Player" />
 
         <!-- Foreground service + MediaSession cho phát nền và điều khiển từ notification -->
         <service

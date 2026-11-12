@@ -6,8 +6,8 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import com.luxysiv.puretube.player.PlaybackControllerProvider
+import com.luxysiv.puretube.ui.base.PageActivity
 import com.luxysiv.puretube.ui.home.HomeActivity
-import com.luxysiv.puretube.ui.player.PlayerActivity
 
 /**
  * Ứng dụng theo dõi vòng đời Activity để quyết định khi nào **toàn bộ app**
@@ -26,7 +26,7 @@ class PureTubeApplication : Application(), Application.ActivityLifecycleCallback
     private val handleBackground = Runnable {
         if (startedActivities > 0) return@Runnable
         // PiP vẫn đang hiển thị video: không coi là xuống nền.
-        if (PlayerActivity.isInPipMode) return@Runnable
+        if (PageActivity.isInPipMode) return@Runnable
         PlaybackControllerProvider.get(this).onAppBackgrounded()
     }
 

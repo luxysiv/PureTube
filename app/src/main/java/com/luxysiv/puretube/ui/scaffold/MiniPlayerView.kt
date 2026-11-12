@@ -48,6 +48,13 @@ class MiniPlayerView @JvmOverloads constructor(
     private var hasVideo = false
     private var progressFraction = 0f
 
+    /**
+     * Tạm ngừng mượn surface khi trình phát overlay trong cùng cửa sổ đang giữ
+     * nó. Không có cờ này, mini player (vẫn RESUMED vì cùng Activity) sẽ giành
+     * lại surface mỗi khi trạng thái đổi, làm video nháy giữa hai nơi.
+     */
+    private var surfaceSuppressed = false
+
     var onExpand: (() -> Unit)? = null
     var onTogglePlayPause: (() -> Unit)? = null
     var onNext: (() -> Unit)? = null
@@ -88,6 +95,21 @@ class MiniPlayerView @JvmOverloads constructor(
         detachPlayer()
         mediaPlayer = player
         if (resumed && hasVideo && isShown) attachPlayer()
+    }
+
+    /**
+     * Bật/tắt việc mini player mượn surface. Trình phát overlay gọi
+     * `setSurfaceSuppressed(true)` khi mở và `false` khi đóng, để chỉ một nơi
+     * giữ surface tại mỗi thời điểm.
+     */
+    fun setSurfaceSuppressed(suppressed: Boolean) {
+        if (surfaceSuppressed == suppressed) return
+        surfaceSuppressed = suppressed
+        if (suppressed) {
+            detachPlayer()
+        } else if (resumed && hasVideo && isShown) {
+            attachPlayer()
+        }
     }
 
     /** Cập nhật tiêu đề, trạng thái phát và buffer. */
@@ -139,6 +161,7 @@ class MiniPlayerView @JvmOverloads constructor(
      */
     @Suppress("DEPRECATION")
     private fun attachPlayer() {
+        if (surfaceSuppressed) return
         val player = mediaPlayer ?: return
         if (!isShown) return
         PlayerSurfaceHost.bind(player)

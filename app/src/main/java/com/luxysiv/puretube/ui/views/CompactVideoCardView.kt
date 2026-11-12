@@ -164,9 +164,6 @@ class CompactVideoCardView @JvmOverloads constructor(
             } else {
                 thumbnail.load(url) {
                     crossfade(true)
-                    // Ảnh chụp nền của hiệu ứng thu nhỏ vẽ bằng canvas phần
-                    // mềm, không dùng được bitmap HARDWARE.
-                    allowHardware(false)
                 }
             }
         }

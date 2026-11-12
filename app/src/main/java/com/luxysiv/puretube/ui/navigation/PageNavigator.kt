@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.Intent
 import com.luxysiv.puretube.ui.home.HomeActivity
 import com.luxysiv.puretube.ui.library.LibraryActivity
-import com.luxysiv.puretube.ui.player.PlayerActivity
 import com.luxysiv.puretube.ui.search.SearchActivity
 import com.luxysiv.puretube.ui.settings.SettingsActivity
 import com.luxysiv.puretube.ui.subscriptions.SubscriptionsActivity
@@ -31,20 +30,5 @@ object PageNavigator {
                 Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP
             )
         )
-    }
-
-    /**
-     * Mở trang xem video (watch page) trong Activity riêng.
-     *
-     * [fromMiniPlayer] bật hiệu ứng mở rộng từ đúng khung mini player — cùng
-     * phép biến đổi với lúc thu nhỏ — thay vì hiện trang đầy đủ ngay.
-     */
-    fun openPlayer(context: Context, fromMiniPlayer: Boolean = false) {
-        val intent = Intent(context, PlayerActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
-        if (fromMiniPlayer) {
-            intent.putExtra(PlayerActivity.EXTRA_EXPAND_FROM_MINI_PLAYER, true)
-        }
-        context.startActivity(intent)
     }
 }

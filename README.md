@@ -126,8 +126,9 @@ SubscriptionsActivity ── SubscriptionsViewModel
 SearchActivity ───────── SearchViewModel
 LibraryActivity ──────── LibraryViewModel
 SettingsActivity ─────── SettingsViewModel
-PlayerActivity ───────── PlayerViewModel
         │
+        ├── PageActivity         # khung chung: nav + mini player + trình phát overlay
+        │                        # (PlayerViewModel dùng chung engine cấp process)
         ├── PureTubeApplication  # đếm Activity để nhận biết app xuống nền
         ├── PageNavigator        # điều hướng giữa các Activity
         │

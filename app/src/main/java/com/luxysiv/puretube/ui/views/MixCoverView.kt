@@ -48,9 +48,6 @@ class MixCoverView @JvmOverloads constructor(
                 tileUrls[index] = url
                 tile.load(url) {
                     crossfade(true)
-                    // Ảnh bìa mix cũng được chụp vào nền thu nhỏ bằng canvas
-                    // phần mềm, nên tránh bitmap HARDWARE.
-                    allowHardware(false)
                 }
             }
         }
