@@ -193,6 +193,14 @@ class PlayerNativeView @JvmOverloads constructor(
     private var minimizeSpring: SpringAnimation? = null
 
     /**
+     * Spring hiện tại đang chạy về phía đóng trang (đích 1) thay vì chạy
+     * ngược về trạng thái đầy đủ. Cần biết để cử chỉ mới không cắt ngang
+     * animation đóng, nhưng vẫn được phép bắt đầu lại khi lần thu nhỏ trước
+     * vừa bị huỷ.
+     */
+    private var minimizeCommitting = false
+
+    /**
      * Thuộc tính tiến trình cho [SpringAnimation]: giúp animation nối tiếp
      * vận tốc ngón tay và giảm tốc tự nhiên thay vì đường cong cố định.
      */
@@ -531,10 +539,67 @@ class PlayerNativeView @JvmOverloads constructor(
      * Khung hình thu nhỏ dần về đúng chỗ mini player rồi mới đóng trang xem.
      */
     private fun minimizePlayer() {
-        // Đang chạy hiệu ứng thì bỏ qua, tránh chồng animation.
-        if (minimizeSpring?.isRunning == true) return
+        // Đang chạy hiệu ứng thì bỏ qua, tránh chồng animation. Ngoại lệ: lần
+        // thu nhỏ trước vừa bị huỷ và đang chạy ngược về trạng thái đầy đủ —
+        // huỷ nó để lần bấm mới vẫn có hiệu ứng thay vì bị nuốt mất.
+        if (minimizeSpring?.isRunning == true) {
+            if (minimizeCommitting) return
+            minimizeSpring?.cancel()
+            minimizeSpring = null
+        }
         beginMinimize()
         animateMinimizeTo(1f, 0f) { onClose() }
+    }
+
+    /**
+     * Thu nhỏ trang xem bằng đúng hiệu ứng của nút chevron và thao tác kéo
+     * xuống. Dùng cho Back khi không có tiến trình cử chỉ (Android < 14 hoặc
+     * nút Back 3 phím): chạy trọn animation rồi mới đóng Activity.
+     */
+    fun requestMinimize() = minimizePlayer()
+
+    /**
+     * Bắt đầu thu nhỏ theo tiến trình cử chỉ Back dự đoán (Android 14+).
+     *
+     * Trả về false khi một hiệu ứng khác đang chạy để Activity không chiếm cử
+     * chỉ và không chồng animation. Nhờ chạy cùng [beginMinimize] và
+     * [setMinimizeProgress], khung hình đi 1:1 với ngón tay giống hệt lúc kéo
+     * xuống trong HUD.
+     */
+    fun beginBackMinimize(): Boolean {
+        if (minimizeSpring?.isRunning == true) {
+            // Đang chạy nốt hiệu ứng đóng thì không tranh cử chỉ. Nếu chỉ đang
+            // chạy ngược về trạng thái đầy đủ (lần trước bị huỷ), dừng lại để
+            // cử chỉ mới bắt đầu từ đầu thay vì bị bỏ mất.
+            if (minimizeCommitting) return false
+            minimizeSpring?.cancel()
+            minimizeSpring = null
+        }
+        // Lần thu nhỏ trước có thể bị huỷ giữa đường: đưa trang về trạng thái
+        // gốc trước khi bắt đầu để phép nội suy luôn tính từ progress 0.
+        if (minimizeProgress > 0f || minimizeBaseCaptured) resetMinimizeTransform()
+        beginMinimize()
+        setMinimizeProgress(0f)
+        return true
+    }
+
+    /** Cập nhật khung hình theo ngón tay trong lúc vuốt Back. */
+    fun updateBackMinimize(progress: Float) {
+        setMinimizeProgress(progress)
+    }
+
+    /** Người dùng huỷ cử chỉ Back: chạy ngược về trạng thái đầy đủ. */
+    fun cancelBackMinimize() {
+        if (minimizeProgress <= 0f) {
+            resetMinimizeTransform()
+            return
+        }
+        settleMinimize(false, 0f)
+    }
+
+    /** Người dùng hoàn tất cử chỉ Back: chạy nốt tới mini player rồi đóng. */
+    fun commitBackMinimize() {
+        settleMinimize(true, 0f)
     }
 
     /**
@@ -559,6 +624,7 @@ class PlayerNativeView @JvmOverloads constructor(
     private fun beginMinimize() {
         minimizeSpring?.cancel()
         minimizeSpring = null
+        minimizeCommitting = false
         // Áp dụng cho cả nút chevron: hiệu ứng chỉ còn khung hình.
         playerHud.hideControlsForMinimize()
         if (!minimizeBaseCaptured) captureMinimizeBase()
@@ -690,6 +756,9 @@ class PlayerNativeView @JvmOverloads constructor(
         onEnd: () -> Unit
     ) {
         minimizeSpring?.cancel()
+        // Ghi nhớ hướng chạy để cử chỉ mới biết có được phép cắt ngang hay
+        // không (đang đóng thì không, đang mở lại thì có).
+        minimizeCommitting = target >= 1f
         val distance = target - minimizeProgress
         // Đã nằm đúng đích (hoặc đã bị kẹp ở biên) mà vận tốc còn đẩy ra
         // ngoài dải 0..1 thì kết thúc luôn. Nếu vẫn chạy spring, giá trị sẽ
@@ -747,6 +816,9 @@ class PlayerNativeView @JvmOverloads constructor(
         minimizeProgress = 0f
         minimizeTargetCache = null
         minimizeTargetReady = false
+        // Huỷ giữa đường (thả tay chưa đủ xa hoặc huỷ cử chỉ Back) thì trả
+        // điều khiển về như trước khi bắt đầu thu nhỏ.
+        playerHud.showControlsAfterMinimizeCancel()
         pageRoot.translationX = 0f
         pageRoot.translationY = 0f
         pageRoot.scaleX = 1f

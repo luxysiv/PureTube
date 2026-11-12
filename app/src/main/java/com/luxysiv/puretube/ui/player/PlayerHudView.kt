@@ -1235,6 +1235,11 @@ class PlayerHudView @JvmOverloads constructor(
         applyControlsVisibility()
     }
 
+    /** Hiện lại HUD khi cử chỉ thu nhỏ (kéo xuống hoặc vuốt Back) bị huỷ. */
+    fun showControlsAfterMinimizeCancel() {
+        showControls()
+    }
+
     private fun showControls() {
         controlsVisible = true
         removeCallbacks(hideRunnable)

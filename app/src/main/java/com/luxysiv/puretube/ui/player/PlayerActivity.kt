@@ -14,6 +14,7 @@ import android.os.Build
 import android.os.Bundle
 import android.util.Rational
 import android.view.WindowManager
+import androidx.activity.BackEventCompat
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
@@ -74,6 +75,13 @@ class PlayerActivity : AppCompatActivity() {
 
     /** Activity đã ở trong PiP và cần nhận biết lần resume tiếp theo. */
     private var waitingForPipExpand = false
+
+    /**
+     * Cử chỉ Back dự đoán đang điều khiển hiệu ứng thu nhỏ. Bật từ
+     * [OnBackPressedCallback.handleOnBackStarted] và tắt khi huỷ/hoàn tất, nhờ
+     * vậy các sự kiện tiến trình không đụng vào hiệu ứng khác.
+     */
+    private var backMinimizeActive = false
 
     /**
      * Người dùng đã mở rộng cửa sổ PiP. Lúc này PlayerActivity nằm ở task PiP
@@ -613,15 +621,51 @@ class PlayerActivity : AppCompatActivity() {
         overridePendingTransition(0, 0)
     }
 
+    /**
+     * Back (nút, phím hay vuốt) dùng chung một cơ chế với chevron và kéo
+     * xuống: thu nhỏ cả trang về đúng khung mini player rồi mới đóng Activity.
+     *
+     * Trên Android 14+ cử chỉ Back dự đoán gửi kèm tiến trình vuốt; ta lái
+     * hiệu ứng theo đúng tiến trình đó để khung hình dính tay. Máy cũ chỉ có
+     * [handleOnBackPressed] nên chạy trọn animation như bấm chevron.
+     */
     private fun registerBackNavigation() {
         onBackPressedDispatcher.addCallback(
             this,
             object : OnBackPressedCallback(true) {
+                override fun handleOnBackStarted(backEvent: BackEventCompat) {
+                    backMinimizeActive = false
+                    // Toàn màn hình: Back chỉ thoát fullscreen, không thu nhỏ.
+                    if (currentState.isFullscreen || currentState.currentVideo == null) return
+                    backMinimizeActive = playerView.beginBackMinimize()
+                }
+
+                override fun handleOnBackProgressed(backEvent: BackEventCompat) {
+                    if (!backMinimizeActive) return
+                    playerView.updateBackMinimize(backEvent.progress)
+                }
+
+                override fun handleOnBackCancelled() {
+                    if (!backMinimizeActive) return
+                    backMinimizeActive = false
+                    playerView.cancelBackMinimize()
+                }
+
                 override fun handleOnBackPressed() {
                     if (currentState.isFullscreen) {
+                        backMinimizeActive = false
                         viewModel.toggleFullscreen()
+                        return
+                    }
+                    if (backMinimizeActive) {
+                        // Cử chỉ đã đi được một phần: chạy nốt từ đúng vị trí
+                        // hiện tại thay vì nhảy về đầu.
+                        backMinimizeActive = false
+                        playerView.commitBackMinimize()
                     } else {
-                        finishPlayer()
+                        // Không có tiến trình cử chỉ (nút Back 3 phím, Android
+                        // < 14): dùng chung hiệu ứng thu nhỏ của chevron.
+                        playerView.requestMinimize()
                     }
                 }
             }
