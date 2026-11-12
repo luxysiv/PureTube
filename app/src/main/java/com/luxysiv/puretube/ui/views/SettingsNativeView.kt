@@ -9,6 +9,7 @@ import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.materialswitch.MaterialSwitch
@@ -426,9 +427,44 @@ class SettingsNativeView @JvmOverloads constructor(
 
         private var rows: List<SettingsRow> = emptyList()
 
-        fun submit(rows: List<SettingsRow>) {
-            this.rows = rows
-            notifyDataSetChanged()
+        fun submit(newRows: List<SettingsRow>) {
+            val oldRows = rows
+            val diff = DiffUtil.calculateDiff(object : DiffUtil.Callback() {
+                override fun getOldListSize(): Int = oldRows.size
+                override fun getNewListSize(): Int = newRows.size
+
+                override fun areItemsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean {
+                    val old = oldRows[oldItemPosition]
+                    val new = newRows[newItemPosition]
+                    return when {
+                        old is SettingsRow.Section && new is SettingsRow.Section -> old.title == new.title
+                        old is SettingsRow.Toggle && new is SettingsRow.Toggle ->
+                            old.title == new.title && old.iconRes == new.iconRes
+                        old is SettingsRow.Choice && new is SettingsRow.Choice ->
+                            old.title == new.title && old.iconRes == new.iconRes
+                        old is SettingsRow.Profile && new is SettingsRow.Profile -> true
+                        old is SettingsRow.About && new is SettingsRow.About -> true
+                        old is SettingsRow.Disclaimer && new is SettingsRow.Disclaimer -> true
+                        else -> false
+                    }
+                }
+
+                override fun areContentsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean {
+                    val old = oldRows[oldItemPosition]
+                    val new = newRows[newItemPosition]
+                    return when {
+                        old is SettingsRow.Toggle && new is SettingsRow.Toggle ->
+                            old.iconRes == new.iconRes && old.title == new.title &&
+                                old.description == new.description && old.checked == new.checked
+                        old is SettingsRow.Choice && new is SettingsRow.Choice ->
+                            old.iconRes == new.iconRes && old.title == new.title &&
+                                old.description == new.description && old.valueText == new.valueText
+                        else -> old == new
+                    }
+                }
+            })
+            rows = newRows
+            diff.dispatchUpdatesTo(this)
         }
 
         fun isFullSpan(position: Int): Boolean = when (rows.getOrNull(position)) {
