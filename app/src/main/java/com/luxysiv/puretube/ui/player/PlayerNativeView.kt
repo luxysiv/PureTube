@@ -690,7 +690,7 @@ class PlayerNativeView @JvmOverloads constructor(
         // thuộc tính của Kotlin.
         animation.setSpring(
             SpringForce(target)
-                .setDampingRatio(SpringForce.DAMPING_RATIO_NO_BOUNCE)
+                .setDampingRatio(SpringForce.DAMPING_RATIO_NO_BOUNCY)
                 .setStiffness(SpringForce.STIFFNESS_MEDIUM)
         )
         // Tiến trình chỉ có 0..1 nên ngưỡng "đủ nhỏ để dừng" phải rất bé;
