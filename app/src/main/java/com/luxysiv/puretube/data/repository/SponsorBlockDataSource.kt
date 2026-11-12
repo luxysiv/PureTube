@@ -5,7 +5,6 @@ import com.luxysiv.puretube.data.model.SponsorSegment
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrl
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
@@ -36,10 +35,9 @@ object SponsorBlockDataSource {
 
     private data class CacheEntry(val expiresAt: Long, val segments: List<SponsorSegment>)
 
-    private val httpClient = OkHttpClient.Builder()
+    private val httpClient = InnerTubeHttp.client.newBuilder()
         .connectTimeout(5, TimeUnit.SECONDS)
         .readTimeout(8, TimeUnit.SECONDS)
-        .retryOnConnectionFailure(true)
         .build()
 
     private val cache = ConcurrentHashMap<String, CacheEntry>()
@@ -239,7 +237,7 @@ internal fun findSkipTarget(
 ): SponsorSkipTarget? {
     val segment = segments
         .asSequence()
-        .filter { it.actionType == "skip" }
+        .filter { it.isSkip }
         .filter { positionMs >= it.startMs && positionMs < it.endMs }
         .filter { it.key !in skipped }
         .minByOrNull { it.startMs }
@@ -251,7 +249,7 @@ internal fun findSkipTarget(
     var endMs = segment.endMs
     while (true) {
         val next = segments.firstOrNull { candidate ->
-            candidate.actionType == "skip" &&
+            candidate.isSkip &&
                 candidate.key !in keys &&
                 candidate.startMs <= endMs &&
                 candidate.endMs > endMs

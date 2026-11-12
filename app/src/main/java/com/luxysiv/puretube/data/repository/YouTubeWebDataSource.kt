@@ -4,14 +4,9 @@ import com.luxysiv.puretube.data.model.MixPlaylist
 import com.luxysiv.puretube.data.model.VideoItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URLEncoder
-import java.util.concurrent.TimeUnit
 
 /**
  * Feed danh mục công khai của YouTube, lấy bằng InnerTube `browse`
@@ -41,19 +36,7 @@ sealed interface YouTubeBrowseFeed {
  */
 object YouTubeWebDataSource {
 
-    private const val DESKTOP_USER_AGENT =
-        "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
-
     private const val RESULTS_URL = "https://www.youtube.com/results?search_query="
-
-    private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
-
-    private val httpClient = OkHttpClient.Builder()
-        .connectTimeout(10, TimeUnit.SECONDS)
-        .readTimeout(20, TimeUnit.SECONDS)
-        .writeTimeout(10, TimeUnit.SECONDS)
-        .retryOnConnectionFailure(true)
-        .build()
 
     // Thông tin client của InnerTube, lấy 1 lần từ trang chủ youtube.com
     @Volatile
@@ -128,20 +111,12 @@ object YouTubeWebDataSource {
             .put("query", query)
             .toString()
 
-        val request = Request.Builder()
-            .url("https://www.youtube.com/youtubei/v1/search?key=$key&prettyPrint=false")
-            .header("User-Agent", DESKTOP_USER_AGENT)
-            .header("Accept", "application/json")
-            .header("Content-Type", "application/json")
-            .post(payload.toRequestBody(JSON_MEDIA_TYPE))
-            .build()
-
-        val body = execute(request) ?: return emptyList()
-        val root = try {
-            JSONObject(body)
-        } catch (_: Exception) {
-            return emptyList()
-        }
+        val body = InnerTubeHttp.post(
+            url = "https://www.youtube.com/youtubei/v1/search?key=$key&prettyPrint=false",
+            body = payload,
+            userAgent = InnerTubeHttp.DESKTOP_USER_AGENT
+        ) ?: return emptyList()
+        val root = InnerTubeJson.parseObject(body) ?: return emptyList()
         if (root.has("error")) return emptyList()
         return collectVideos(root)
     }
@@ -228,11 +203,7 @@ object YouTubeWebDataSource {
             clientVersion = clientVersion
         ) ?: return null
 
-        val root = try {
-            JSONObject(body)
-        } catch (_: Exception) {
-            return null
-        }
+        val root = InnerTubeJson.parseObject(body) ?: return null
         if (root.has("error")) return null
         return root
     }
@@ -243,20 +214,15 @@ object YouTubeWebDataSource {
         payload: JSONObject,
         clientHeaderId: String,
         clientVersion: String
-    ): String? {
-        val request = Request.Builder()
-            .url("https://www.youtube.com$path?key=$key&prettyPrint=false")
-            .header("User-Agent", DESKTOP_USER_AGENT)
-            .header("Accept", "application/json")
-            .header("Accept-Language", "vi-VN,vi;q=0.9,en;q=0.8")
-            .header("Content-Type", "application/json")
-            .header("Cookie", "SOCS=CAI; CONSENT=YES+1")
-            .header("X-Youtube-Client-Name", clientHeaderId)
-            .header("X-Youtube-Client-Version", clientVersion)
-            .post(payload.toString().toRequestBody(JSON_MEDIA_TYPE))
-            .build()
-        return execute(request)
-    }
+    ): String? = InnerTubeHttp.post(
+        url = "https://www.youtube.com$path?key=$key&prettyPrint=false",
+        body = payload.toString(),
+        userAgent = InnerTubeHttp.DESKTOP_USER_AGENT,
+        extraHeaders = mapOf(
+            "X-Youtube-Client-Name" to clientHeaderId,
+            "X-Youtube-Client-Version" to clientVersion
+        )
+    )
 
     /** Playlist chart đầu tiên trong hub charts (browseId dạng `VL...`). */
     private fun findFirstChartPlaylistId(root: JSONObject): String? {
@@ -268,7 +234,7 @@ object YouTubeWebDataSource {
                 is JSONObject -> {
                     val item = node.optJSONObject("musicTwoRowItemRenderer")
                     if (item != null) {
-                        val title = runsText(item.optJSONObject("title")).orEmpty()
+                        val title = InnerTubeJson.text(item.optJSONObject("title")).orEmpty()
                         val browseId = item.optJSONObject("navigationEndpoint")
                             ?.optJSONObject("browseEndpoint")
                             ?.optString("browseId")
@@ -328,13 +294,13 @@ object YouTubeWebDataSource {
         val duration = renderer.optJSONArray("fixedColumns")
             ?.optJSONObject(0)
             ?.optJSONObject("musicResponsiveListItemFixedColumnRenderer")
-            ?.let { runsText(it.optJSONObject("text")) }
+            ?.let { InnerTubeJson.text(it.optJSONObject("text")) }
             ?.takeIf { it.isNotBlank() }
             ?: "--:--"
         val thumbnailUrl = renderer.optJSONObject("thumbnail")
             ?.optJSONObject("musicThumbnailRenderer")
             ?.optJSONObject("thumbnail")
-            ?.let { bestThumbnailUrl(it) }
+            ?.let { InnerTubeJson.bestThumbnailUrl(it) }
             .orEmpty()
 
         return VideoItem(
@@ -353,7 +319,7 @@ object YouTubeWebDataSource {
         renderer.optJSONArray("flexColumns")
             ?.optJSONObject(index)
             ?.optJSONObject("musicResponsiveListItemFlexColumnRenderer")
-            ?.let { runsText(it.optJSONObject("text")) }
+            ?.let { InnerTubeJson.text(it.optJSONObject("text")) }
             ?.takeIf { it.isNotBlank() }
 
     /** Lấy API key + client version từ trang youtube.com (chỉ cần làm 1 lần). */
@@ -365,7 +331,7 @@ object YouTubeWebDataSource {
             apiKey?.let { key ->
                 if (!clientVersion.isNullOrBlank() && key.isNotBlank()) return true
             }
-            val html = httpGet("https://www.youtube.com/") ?: return false
+            val html = InnerTubeHttp.get("https://www.youtube.com/") ?: return false
             val key = Regex("\"INNERTUBE_API_KEY\":\"([^\"]+)\"").find(html)?.groupValues?.get(1)
             val version = Regex("\"INNERTUBE_CLIENT_VERSION\":\"([^\"]+)\"")
                 .find(html)?.groupValues?.get(1)
@@ -385,7 +351,7 @@ object YouTubeWebDataSource {
             musicApiKey?.let { key ->
                 if (!musicClientVersion.isNullOrBlank() && key.isNotBlank()) return true
             }
-            val html = httpGet("https://music.youtube.com/") ?: return false
+            val html = InnerTubeHttp.get("https://music.youtube.com/") ?: return false
             val key = Regex("\"INNERTUBE_API_KEY\":\"([^\"]+)\"").find(html)?.groupValues?.get(1)
             val version = Regex("\"INNERTUBE_CLIENT_VERSION\":\"([^\"]+)\"")
                 .find(html)?.groupValues?.get(1)
@@ -416,7 +382,7 @@ object YouTubeWebDataSource {
         if (anchorVideoId.isBlank() || playlistId.isBlank()) return null
 
         val url = "https://www.youtube.com/watch?v=$anchorVideoId&list=$playlistId"
-        val html = httpGet(url) ?: return null
+        val html = InnerTubeHttp.get(url) ?: return null
         val json = extractInitialData(html) ?: return null
         return parseMixPlaylist(json, anchorVideoId, playlistId, includeAnchor)
     }
@@ -475,7 +441,7 @@ object YouTubeWebDataSource {
     private fun playlistPanelToVideoItem(renderer: JSONObject): VideoItem? {
         val id = renderer.optString("videoId")
         if (id.length != 11) return null
-        val title = runsText(renderer.optJSONObject("title"))
+        val title = InnerTubeJson.text(renderer.optJSONObject("title"))
             ?.takeIf { it.isNotBlank() }
             ?: return null
 
@@ -488,16 +454,16 @@ object YouTubeWebDataSource {
             ?.optString("browseId")
             .orEmpty()
         val thumbnailUrl = renderer.optJSONObject("thumbnail")
-            ?.let { bestThumbnailUrl(it) }
+            ?.let { InnerTubeJson.bestThumbnailUrl(it) }
             .orEmpty()
 
         return VideoItem(
             id = id,
             title = title,
-            channelTitle = runsText(byline) ?: "YouTube",
+            channelTitle = InnerTubeJson.text(byline) ?: "YouTube",
             channelId = channelId,
-            duration = runsText(renderer.optJSONObject("lengthText")) ?: "--:--",
-            viewCount = runsText(renderer.optJSONObject("shortViewCountText")) ?: "",
+            duration = InnerTubeJson.text(renderer.optJSONObject("lengthText")) ?: "--:--",
+            viewCount = InnerTubeJson.text(renderer.optJSONObject("shortViewCountText")) ?: "",
             thumbnailUrl = thumbnailUrl.ifBlank { "https://i.ytimg.com/vi/$id/hqdefault.jpg" },
             category = "YouTube"
         )
@@ -509,7 +475,7 @@ object YouTubeWebDataSource {
 
     private fun scrapeSearchPage(query: String): List<VideoItem> {
         val url = RESULTS_URL + URLEncoder.encode(query, "UTF-8")
-        val html = httpGet(url) ?: return emptyList()
+        val html = InnerTubeHttp.get(url) ?: return emptyList()
         val json = extractInitialData(html) ?: return emptyList()
         val root = try {
             JSONObject(json)
@@ -617,18 +583,18 @@ object YouTubeWebDataSource {
             .optJSONObject("channelThumbnailSupportedRenderers")
             ?.optJSONObject("channelThumbnailWithLinkRenderer")
             ?.optJSONObject("thumbnail")
-            ?.let { bestThumbnailUrl(it) }
+            ?.let { InnerTubeJson.bestThumbnailUrl(it) }
             ?: renderer.optJSONObject("channelThumbnail")
-                ?.let { bestThumbnailUrl(it) }
+                ?.let { InnerTubeJson.bestThumbnailUrl(it) }
             ?: ""
 
         return VideoItem(
             id = id,
-            title = runsText(renderer.optJSONObject("title"))
+            title = InnerTubeJson.text(renderer.optJSONObject("title"))
                 ?: renderer.optString("title", "Video YouTube"),
-            channelTitle = runsText(ownerObject) ?: "YouTube",
+            channelTitle = InnerTubeJson.text(ownerObject) ?: "YouTube",
             channelId = channelId,
-            description = runsText(renderer.optJSONObject("descriptionSnippet")) ?: "",
+            description = InnerTubeJson.text(renderer.optJSONObject("descriptionSnippet")) ?: "",
             duration = rendererDuration(renderer),
             viewCount = renderer.optJSONObject("viewCountText")?.optString("simpleText")
                 ?: renderer.optJSONObject("shortViewCountText")?.optString("simpleText")
@@ -645,7 +611,7 @@ object YouTubeWebDataSource {
      * `thumbnailOverlays[].thumbnailOverlayTimeStatusRenderer.text`.
      */
     private fun rendererDuration(renderer: JSONObject): String {
-        runsText(renderer.optJSONObject("lengthText"))
+        InnerTubeJson.text(renderer.optJSONObject("lengthText"))
             ?.takeIf { it.isNotBlank() }
             ?.let { return it }
 
@@ -655,68 +621,9 @@ object YouTubeWebDataSource {
                 val text = overlays.optJSONObject(i)
                     ?.optJSONObject("thumbnailOverlayTimeStatusRenderer")
                     ?.optJSONObject("text")
-                runsText(text)?.takeIf { it.isNotBlank() }?.let { return it }
+                InnerTubeJson.text(text)?.takeIf { it.isNotBlank() }?.let { return it }
             }
         }
         return "--:--"
-    }
-
-    /** Chọn ảnh đại diện lớn nhất trong object `thumbnail` của YouTube. */
-    private fun bestThumbnailUrl(thumbnail: JSONObject): String {
-        val thumbnails = thumbnail.optJSONArray("thumbnails") ?: return ""
-        var bestUrl = ""
-        var bestArea = -1
-        for (i in 0 until thumbnails.length()) {
-            val item = thumbnails.optJSONObject(i) ?: continue
-            val url = item.optString("url")
-            if (url.isBlank()) continue
-            val area = item.optInt("width") * item.optInt("height")
-            if (area >= bestArea) {
-                bestUrl = url
-                bestArea = area
-            }
-        }
-        return bestUrl
-    }
-
-    private fun runsText(obj: JSONObject?): String? {
-        if (obj == null) return null
-        val runs = obj.optJSONArray("runs")
-        if (runs != null && runs.length() > 0) {
-            val sb = StringBuilder()
-            for (i in 0 until runs.length()) {
-                sb.append(runs.optJSONObject(i)?.optString("text") ?: "")
-            }
-            val text = sb.toString().trim()
-            if (text.isNotBlank()) return text
-        }
-        val simple = obj.optString("simpleText").trim()
-        return simple.ifBlank { null }
-    }
-
-    // ------------------------------------------------------------------
-    // HTTP helpers
-    // ------------------------------------------------------------------
-
-    private fun httpGet(url: String): String? {
-        val request = Request.Builder()
-            .url(url)
-            .header("User-Agent", DESKTOP_USER_AGENT)
-            .header("Accept-Language", "vi-VN,vi;q=0.9,en;q=0.8")
-            .header("Cookie", "SOCS=CAI; CONSENT=YES+1")
-            .get()
-            .build()
-        return execute(request)
-    }
-
-    private fun execute(request: Request): String? {
-        return try {
-            httpClient.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) return@use null
-                response.body?.string()?.takeIf { it.isNotBlank() }
-            }
-        } catch (_: Exception) {
-            null
-        }
     }
 }

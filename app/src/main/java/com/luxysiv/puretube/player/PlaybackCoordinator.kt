@@ -18,8 +18,10 @@ import com.luxysiv.puretube.data.model.SponsorCategory
 import com.luxysiv.puretube.data.model.SponsorMode
 import com.luxysiv.puretube.data.model.VideoDetails
 import com.luxysiv.puretube.data.model.VideoItem
+import com.luxysiv.puretube.data.model.sponsorChannelKey
 import com.luxysiv.puretube.data.repository.SponsorBlockDataSource
 import com.luxysiv.puretube.data.repository.YouTubeDataRepository
+import com.luxysiv.puretube.util.Formatters
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -1398,15 +1400,16 @@ class PlaybackCoordinator(
         val resolved = plan?.resolveHeight(effective) ?: effective
         // "Tự động" nhưng bị Data Saver hạ trần xuống 480p: vẫn nói rõ mức
         // đang dùng thay vì chỉ ghi "Tự động" gây hiểu nhầm.
+        val autoLabel = appContext.getString(R.string.player_auto)
         return if (configured <= 0) {
-            appContext.getString(R.string.player_auto_with_height, qualityLabel(resolved))
+            appContext.getString(
+                R.string.player_auto_with_height,
+                Formatters.quality(resolved, autoLabel)
+            )
         } else {
-            qualityLabel(resolved)
+            Formatters.quality(resolved, autoLabel)
         }
     }
-
-    private fun qualityLabel(height: Int): String =
-        if (height > 0) "${height}p" else appContext.getString(R.string.player_auto)
 
     private companion object {
         const val TICKER_INTERVAL_MS = 500L

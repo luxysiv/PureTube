@@ -22,6 +22,7 @@ import com.luxysiv.puretube.player.PlaybackUiState
 import com.luxysiv.puretube.player.PurePlayerState
 import com.luxysiv.puretube.player.QueueUiState
 import com.luxysiv.puretube.player.SponsorUiState
+import com.luxysiv.puretube.util.Formatters
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -164,8 +165,8 @@ abstract class PureTubeViewModel(application: Application) : AndroidViewModel(ap
                     if (metered) settings.qualityMobileHeight else settings.qualityHeight,
                 wifiQualityHeight = settings.qualityHeight,
                 mobileQualityHeight = settings.qualityMobileHeight,
-                wifiQualityLabel = qualityLabel(settings.qualityHeight),
-                mobileQualityLabel = qualityLabel(settings.qualityMobileHeight),
+                wifiQualityLabel = Formatters.quality(settings.qualityHeight, "Tự động"),
+                mobileQualityLabel = Formatters.quality(settings.qualityMobileHeight, "Tự động"),
                 isDataSaverEnabled = settings.dataSaver,
                 isMeteredNetwork = metered,
                 availableQualities = playback.availableQualities,
@@ -414,7 +415,4 @@ abstract class PureTubeViewModel(application: Application) : AndroidViewModel(ap
     open fun removeSearchHistory(query: String) {
         searchHistoryStore.remove(query)
     }
-
-    private fun qualityLabel(height: Int): String =
-        if (height > 0) "${height}p" else "Tự động"
 }

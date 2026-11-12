@@ -21,6 +21,7 @@ import com.luxysiv.puretube.ui.navigation.AppTab
 import com.luxysiv.puretube.ui.navigation.PageNavigator
 import com.luxysiv.puretube.ui.views.SettingsNativeView
 import com.luxysiv.puretube.ui.views.SettingsState
+import com.luxysiv.puretube.util.Formatters
 import kotlinx.coroutines.launch
 
 /** Trang cài đặt - Activity riêng, dùng [SettingsViewModel] và giao diện XML native. */
@@ -234,7 +235,7 @@ class SettingsActivity : PageActivity() {
         selected: Float,
         onSelect: (Float) -> Unit
     ) {
-        val labels = values.map { "${formatSpeed(it)}x" }
+        val labels = values.map { "${Formatters.speed(it)}x" }
         val selectedIndex = values.indexOfFirst { it == selected }.coerceAtLeast(0)
         MaterialAlertDialogBuilder(this)
             .setTitle(title)
@@ -321,7 +322,4 @@ class SettingsActivity : PageActivity() {
     private fun openUrl(url: String) {
         runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
     }
-
-    private fun formatSpeed(speed: Float): String =
-        if (speed == speed.toInt().toFloat()) speed.toInt().toString() else speed.toString()
 }

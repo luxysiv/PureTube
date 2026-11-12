@@ -18,6 +18,7 @@ import com.luxysiv.puretube.data.model.SponsorCategory
 import com.luxysiv.puretube.data.model.SponsorMode
 import com.luxysiv.puretube.ui.adaptive.WindowWidthClass
 import com.luxysiv.puretube.ui.adaptive.windowWidthClassForWidth
+import com.luxysiv.puretube.util.Formatters
 
 /** Toàn bộ trạng thái cài đặt mà màn hình cần hiển thị. */
 data class SettingsState(
@@ -305,7 +306,7 @@ class SettingsNativeView @JvmOverloads constructor(
             iconRes = R.drawable.ic_play_circle,
             title = "Tốc độ phát",
             description = "Tăng/giảm tốc độ phát video",
-            valueText = "${formatSpeed(state.playbackSpeed)}x",
+            valueText = "${Formatters.speed(state.playbackSpeed)}x",
             onClick = { onPickSpeed?.invoke() }
         )
 
@@ -313,7 +314,7 @@ class SettingsNativeView @JvmOverloads constructor(
             iconRes = R.drawable.ic_graphic_eq,
             title = "Cao độ",
             description = "Điều chỉnh giọng đọc khi xem ở tốc độ khác",
-            valueText = "${formatSpeed(state.playbackPitch)}x",
+            valueText = "${Formatters.speed(state.playbackPitch)}x",
             onClick = { onPickPitch?.invoke() }
         )
 
@@ -393,9 +394,6 @@ class SettingsNativeView @JvmOverloads constructor(
         checked = checked,
         onToggle = onToggle
     )
-
-    private fun formatSpeed(speed: Float): String =
-        if (speed == speed.toInt().toFloat()) speed.toInt().toString() else speed.toString()
 
     // ------------------------------------------------------------------
     // Adapter

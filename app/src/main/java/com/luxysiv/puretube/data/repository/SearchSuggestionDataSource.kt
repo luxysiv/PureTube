@@ -5,7 +5,6 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import okhttp3.Call
 import okhttp3.Callback
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 import org.json.JSONArray
@@ -26,15 +25,11 @@ object SearchSuggestionDataSource {
     private const val SUGGEST_URL =
         "https://suggestqueries.google.com/complete/search?client=firefox&ds=yt&hl=vi&gl=VN&q="
 
-    private const val USER_AGENT =
-        "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
-
     private const val CACHE_TTL_MS = 5 * 60 * 1000L
 
-    private val httpClient = OkHttpClient.Builder()
+    private val httpClient = InnerTubeHttp.client.newBuilder()
         .connectTimeout(8, TimeUnit.SECONDS)
         .readTimeout(8, TimeUnit.SECONDS)
-        .retryOnConnectionFailure(true)
         .build()
 
     /** Cache nhỏ để không gọi lại endpoint khi người dùng xóa/gõ lại cùng từ khóa. */
@@ -56,7 +51,7 @@ object SearchSuggestionDataSource {
                 val url = SUGGEST_URL + URLEncoder.encode(trimmed, "UTF-8")
                 val request = Request.Builder()
                     .url(url)
-                    .header("User-Agent", USER_AGENT)
+                    .header("User-Agent", InnerTubeHttp.DESKTOP_USER_AGENT)
                     .header("Accept-Language", "vi-VN,vi;q=0.9,en;q=0.8")
                     .get()
                     .build()

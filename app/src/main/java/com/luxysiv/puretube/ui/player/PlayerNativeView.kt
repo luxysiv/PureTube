@@ -58,6 +58,7 @@ import com.luxysiv.puretube.ui.views.MixCoverView
 import com.luxysiv.puretube.ui.views.VideoCardActions
 import com.luxysiv.puretube.ui.views.dp
 import com.luxysiv.puretube.ui.views.shareVideo
+import com.luxysiv.puretube.util.Formatters
 import kotlin.math.abs
 import kotlin.math.sqrt
 
@@ -1763,10 +1764,10 @@ class PlayerNativeView @JvmOverloads constructor(
         container.addView(settingRow(getString(R.string.player_quality), qualityLabel) {
             showQualityDialog()
         })
-        container.addView(settingRow(getString(R.string.player_speed), "${formatSpeed(state.playbackSpeed)}x") {
+        container.addView(settingRow(getString(R.string.player_speed), "${Formatters.speed(state.playbackSpeed)}x") {
             showSpeedDialog()
         })
-        container.addView(settingRow(getString(R.string.player_pitch), "${formatSpeed(state.playbackPitch)}x") {
+        container.addView(settingRow(getString(R.string.player_pitch), "${Formatters.speed(state.playbackPitch)}x") {
             showPitchDialog()
         })
         container.addView(settingRow(getString(R.string.player_captions), captionValue()) {
@@ -1881,7 +1882,7 @@ class PlayerNativeView @JvmOverloads constructor(
         selected: Float,
         onSelect: (Float) -> Unit
     ) {
-        val labels = values.map { "${formatSpeed(it)}x" }
+        val labels = values.map { "${Formatters.speed(it)}x" }
         val selectedIndex = values.indexOfFirst { it == selected }.coerceAtLeast(0)
         MaterialAlertDialogBuilder(context)
             .setTitle(title)
@@ -2023,13 +2024,6 @@ class PlayerNativeView @JvmOverloads constructor(
             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
         }
     }
-
-    private fun formatSpeed(speed: Float): String =
-        if (speed == speed.toInt().toFloat()) {
-            speed.toInt().toString()
-        } else {
-            speed.toString()
-        }
 
     private companion object {
         const val WRAP_CONTENT = ViewGroup.LayoutParams.WRAP_CONTENT

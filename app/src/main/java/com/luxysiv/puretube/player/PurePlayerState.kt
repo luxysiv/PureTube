@@ -5,6 +5,7 @@ import com.luxysiv.puretube.data.model.SponsorSegment
 import com.luxysiv.puretube.data.model.VideoItem
 import com.luxysiv.puretube.data.model.defaultSponsorCategoryModes
 import com.luxysiv.puretube.data.repository.SponsorBlockDataSource
+import com.luxysiv.puretube.util.Formatters
 
 /**
  * Trạng thái "cấu trúc" của trình phát (video nào, đang phát hay dừng, cờ tính năng...).
@@ -141,16 +142,6 @@ data class PlaybackPosition(
         get() = formatTime(durationSeconds.toLong())
 
     companion object {
-        fun formatTime(seconds: Long): String {
-            if (seconds <= 0) return "00:00"
-            val hrs = seconds / 3600
-            val mins = (seconds % 3600) / 60
-            val secs = seconds % 60
-            return if (hrs > 0) {
-                String.format(java.util.Locale.US, "%d:%02d:%02d", hrs, mins, secs)
-            } else {
-                String.format(java.util.Locale.US, "%02d:%02d", mins, secs)
-            }
-        }
+        fun formatTime(seconds: Long): String = Formatters.playbackTime(seconds)
     }
 }

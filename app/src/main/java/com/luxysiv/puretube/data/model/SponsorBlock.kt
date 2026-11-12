@@ -68,7 +68,19 @@ data class SponsorSegment(
 
     val isHighlight: Boolean get() = actionType == "poi"
 
+    /** Đoạn tự tua (`skip`); `poi` chỉ là điểm nhấn, không tua. */
+    val isSkip: Boolean get() = actionType == "skip"
+
     val categoryInfo: SponsorCategory? get() = SponsorCategory.fromApiName(category)
 }
+
+/**
+ * Khoá kênh dùng cho danh sách miễn trừ SponsorBlock.
+ *
+ * Ưu tiên `channelId` vì tên kênh có thể đổi hoặc trùng; chỉ dùng tên khi API
+ * không trả id (video cũ, dữ liệu tối giản).
+ */
+fun sponsorChannelKey(video: VideoItem): String =
+    video.channelId.ifBlank { video.channelTitle }
 
 fun defaultSponsorCategoryModes(): Map<String, SponsorMode> = SponsorCategory.defaultModes()

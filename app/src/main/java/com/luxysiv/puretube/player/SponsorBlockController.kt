@@ -8,6 +8,7 @@ import com.luxysiv.puretube.data.model.SponsorCategory
 import com.luxysiv.puretube.data.model.SponsorMode
 import com.luxysiv.puretube.data.model.SponsorSegment
 import com.luxysiv.puretube.data.model.VideoItem
+import com.luxysiv.puretube.data.model.sponsorChannelKey
 import com.luxysiv.puretube.data.repository.SponsorBlockDataSource
 import com.luxysiv.puretube.data.repository.findSegmentAt
 import com.luxysiv.puretube.data.repository.findSkipTarget
@@ -202,7 +203,7 @@ class SponsorBlockController(
 
         val active = findSegmentAt(segments, positionMs)
         val manual = active?.takeIf {
-            it.actionType == "skip" &&
+            it.isSkip &&
                 it.key !in skippedSegments &&
                 sponsorModeFor(it.category) == SponsorMode.MANUAL
         }
@@ -232,7 +233,7 @@ class SponsorBlockController(
         }
 
         val autoSegments = segments.filter {
-            it.actionType == "skip" && sponsorModeFor(it.category) == SponsorMode.AUTO
+            it.isSkip && sponsorModeFor(it.category) == SponsorMode.AUTO
         }
         if (autoSegments.isEmpty()) return
 
@@ -305,9 +306,6 @@ class SponsorBlockController(
         settingsProvider().sponsorCategoryModes[category]
             ?: SponsorCategory.fromApiName(category)?.defaultMode
             ?: SponsorMode.DISABLED
-
-    private fun sponsorChannelKey(video: VideoItem): String =
-        video.channelId.ifBlank { video.channelTitle }
 
     private fun isWhitelisted(video: VideoItem?): Boolean {
         if (video == null) return false

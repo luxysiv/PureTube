@@ -48,7 +48,13 @@ internal object InnerTubeHttp {
 
     private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
 
-    private val client = OkHttpClient.Builder()
+    /**
+     * Client dùng chung cho mọi DataSource.
+     *
+     * Các nguồn cần timeout khác nhau có thể gọi `client.newBuilder()` để tái sử
+     * dụng connection pool/dispatcher thay vì tạo OkHttpClient riêng.
+     */
+    internal val client = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(25, TimeUnit.SECONDS)
         .writeTimeout(15, TimeUnit.SECONDS)
@@ -256,19 +262,6 @@ internal object InnerTubeJson {
             2 -> parts[0] * 60L + parts[1]
             1 -> parts[0].toLong()
             else -> 0L
-        }
-    }
-
-    /** `213` (giây) → `3:33` theo kiểu YouTube. */
-    fun formatDuration(totalSeconds: Long): String {
-        if (totalSeconds <= 0) return "--:--"
-        val h = totalSeconds / 3600
-        val m = (totalSeconds % 3600) / 60
-        val s = totalSeconds % 60
-        return if (h > 0) {
-            String.format(Locale.US, "%d:%02d:%02d", h, m, s)
-        } else {
-            String.format(Locale.US, "%d:%02d", m, s)
         }
     }
 
