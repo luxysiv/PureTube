@@ -320,11 +320,14 @@ class PlayerHudView @JvmOverloads constructor(
         (playerView.videoSurfaceView?.parent as? ViewGroup)?.clipChildren = false
 
         closeButton.setOnClickListener {
-            // Nút chevron luôn là "thu nhỏ trang", kể cả khi đang toàn màn
-            // hình: cùng một hiệu ứng với Back và kéo xuống. Thoát toàn màn
-            // hình vẫn có nút riêng ở thanh dưới và thao tác xoay máy.
-            if (onMinimize != null) {
-                hideControlsForMinimize()
+            // Toàn màn hình: chevron chỉ thoát toàn màn hình, vì khung mini
+            // player nằm ở bố cục dọc nên không thể ánh xạ đúng vào cửa sổ
+            // ngang. Khi đã ở bố cục dọc, chevron thu nhỏ trang bằng đúng cơ
+            // chế của Back và kéo xuống.
+            if (state?.isFullscreen == true) {
+                showControls()
+                onToggleFullscreen()
+            } else if (onMinimize != null) {
                 onMinimize?.invoke()
             } else {
                 showControls()
@@ -538,7 +541,7 @@ class PlayerHudView @JvmOverloads constructor(
                     velocityY > minimizeFlingVelocityPx.toFloat() &&
                     abs(velocityY) > abs(velocityX)
                 ) {
-                    // Không nhảy thẳng tới đích: để settleMinimize chạy nốt
+                    // Không nhảy thẳng tới đích: để endMinimizeDrag chạy nốt
                     // phần còn lại cho mượt như khi kéo đủ quãng.
                     minimizeFling = true
                     return true
@@ -573,10 +576,10 @@ class PlayerHudView @JvmOverloads constructor(
                             levelAdjustsVolume = e2.x >= width / 2f
                             DragMode.LEVEL
                         } else if (dragTotalY < 0f) {
-                            // Bắt đầu thu nhỏ: ẩn HUD để hiệu ứng chỉ còn khung
-                            // hình, giống thao tác vuốt xuống của YouTube.
+                            // Bắt đầu thu nhỏ. PlayerNativeView tự ẩn HUD trong
+                            // beginMinimizeDrag(), nên mọi lối vào dùng chung
+                            // đúng một lần ẩn và một phép biến đổi.
                             if (onMinimizeBegin != null) {
-                                hideControlsForMinimize()
                                 onMinimizeBegin?.invoke()
                             }
                             DragMode.SWIPE_DOWN

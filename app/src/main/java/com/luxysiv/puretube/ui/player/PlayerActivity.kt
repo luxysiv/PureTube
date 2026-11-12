@@ -112,10 +112,13 @@ class PlayerActivity : AppCompatActivity() {
         // Chụp trang phía sau ngay khi mở trình phát (trang còn nguyên bố cục)
         // để hiệu ứng thu nhỏ có nền thật thay vì nền trắng của cửa sổ. Đẩy
         // sang frame kế tiếp để việc chụp không làm chậm frame đầu của player.
+        // Đọc rồi xoá cờ: Intent được giữ lại qua các lần tạo lại Activity, nếu
+        // để nguyên thì xoay máy/đổi cấu hình sẽ phát lại hiệu ứng mở rộng.
         val expandFromMiniPlayer = intent.getBooleanExtra(
             EXTRA_EXPAND_FROM_MINI_PLAYER,
             false
         )
+        intent.removeExtra(EXTRA_EXPAND_FROM_MINI_PLAYER)
         playerView.post {
             playerView.prepareMinimizeBackdrop()
             // Mở từ mini player: chạy đúng phép biến đổi của lúc thu nhỏ theo
@@ -124,6 +127,24 @@ class PlayerActivity : AppCompatActivity() {
         }
         registerBackNavigation()
         observeState()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        // Activity đang mở (singleTop) và người dùng lại bấm mini player: chạy
+        // đúng hiệu ứng mở rộng thay vì bỏ qua Intent mới.
+        val expandFromMiniPlayer = intent.getBooleanExtra(
+            EXTRA_EXPAND_FROM_MINI_PLAYER,
+            false
+        )
+        intent.removeExtra(EXTRA_EXPAND_FROM_MINI_PLAYER)
+        if (expandFromMiniPlayer) {
+            playerView.post {
+                playerView.prepareMinimizeBackdrop()
+                playerView.expandFromMiniPlayer()
+            }
+        }
     }
 
     private fun applyWindowInsets() {
@@ -626,14 +647,20 @@ class PlayerActivity : AppCompatActivity() {
      * Back (nút, phím hay vuốt) dùng chung đúng một cơ chế với nút chevron và
      * thao tác kéo xuống: thu nhỏ cả trang về khung mini player rồi mới đóng
      * Activity. Không có nhánh animation riêng cho Back.
+     *
+     * Khi đang toàn màn hình, Back thoát toàn màn hình trước: khung mini player
+     * nằm ở bố cục dọc nên không thể ánh xạ đúng vào cửa sổ ngang.
      */
     private fun registerBackNavigation() {
         onBackPressedDispatcher.addCallback(
             this,
             object : OnBackPressedCallback(true) {
                 override fun handleOnBackPressed() {
-                    // Back luôn thu nhỏ trang, kể cả khi đang toàn màn hình.
-                    playerView.collapse()
+                    if (currentState.isFullscreen) {
+                        viewModel.setFullscreen(false)
+                    } else {
+                        playerView.minimize()
+                    }
                 }
             }
         )

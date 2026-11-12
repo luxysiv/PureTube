@@ -194,12 +194,23 @@ class PlayerNativeView @JvmOverloads constructor(
     private var minimizeSpring: SpringAnimation? = null
 
     /**
-     * Spring hiện tại đang chạy về phía đóng trang (đích 1) thay vì chạy
-     * ngược về trạng thái đầy đủ. Cần biết để cử chỉ mới không cắt ngang
-     * animation đóng, nhưng vẫn được phép bắt đầu lại khi lần thu nhỏ trước
-     * vừa bị huỷ.
+     * Trạng thái duy nhất của hiệu ứng thu nhỏ/mở rộng. Mọi lối vào (chevron,
+     * Back, kéo xuống, mở từ mini player) đều đi qua cùng một máy trạng thái
+     * này, nên không thể có hai animation chồng nhau hoặc hai nhánh xử lý khác
+     * nhau.
      */
-    private var minimizeCommitting = false
+    private var minimizeState = MinimizeState.IDLE
+
+    private enum class MinimizeState {
+        /** Trang đang hiển thị đầy đủ, không có hiệu ứng nào chạy. */
+        IDLE,
+        /** Ngón tay đang kéo trang xuống. */
+        DRAGGING,
+        /** Spring đang chạy về mini player. */
+        MINIMIZING,
+        /** Spring đang chạy từ mini player về trang đầy đủ. */
+        EXPANDING
+    }
 
     /**
      * Thuộc tính tiến trình cho [SpringAnimation]: giúp animation nối tiếp
@@ -416,11 +427,11 @@ class PlayerNativeView @JvmOverloads constructor(
         playerHud.onSkipSponsor = { onSkipSponsor() }
         playerHud.onUnskipSponsor = { onUnskipSponsor() }
         playerHud.onClose = { onClose() }
-        playerHud.onMinimize = { minimizePlayer() }
-        playerHud.onMinimizeBegin = { beginMinimize() }
-        playerHud.onMinimizeProgress = { setMinimizeProgress(it) }
+        playerHud.onMinimize = { minimize() }
+        playerHud.onMinimizeBegin = { beginMinimizeDrag() }
+        playerHud.onMinimizeProgress = { updateMinimizeDrag(it) }
         playerHud.onMinimizeEnd = { commit, velocity ->
-            settleMinimize(commit, velocity)
+            endMinimizeDrag(commit, velocity)
         }
         playerHud.onEnterPiP = { onEnterPiP() }
         playerHud.onPrevious = { onPrevious() }
@@ -517,8 +528,11 @@ class PlayerNativeView @JvmOverloads constructor(
     fun release() {
         minimizeSpring?.cancel()
         minimizeSpring = null
+        minimizeState = MinimizeState.IDLE
         clipHost.clearClipRect()
         minimizeBackdropView.setImageDrawable(null)
+        // Ảnh nền do provider tạo riêng cho trang này nên an toàn để giải phóng.
+        minimizeBackdrop?.recycle()
         minimizeBackdrop = null
         playerHud.release()
         dismissSheets()
@@ -532,59 +546,77 @@ class PlayerNativeView @JvmOverloads constructor(
     }
 
     // ------------------------------------------------------------------
-    // Thu nhỏ kiểu YouTube
+    // Thu nhỏ / mở rộng trang xem (một cơ chế duy nhất)
     // ------------------------------------------------------------------
 
     /**
-     * Bấm nút chevron xuống: chạy cùng hiệu ứng với thao tác vuốt xuống.
-     * Khung hình thu nhỏ dần về đúng chỗ mini player rồi mới đóng trang xem.
+     * Thu nhỏ trang xem về đúng khung mini player.
+     *
+     * Đây là lối vào duy nhất cho nút chevron và phím/vuốt Back. Thao tác kéo
+     * xuống dùng [beginMinimizeDrag]/[updateMinimizeDrag]/[endMinimizeDrag]
+     * nhưng chạy trên đúng cùng phép biến đổi, nên cả ba lối vào chỉ khác nhau
+     * ở chỗ tiến trình do ngón tay hay do spring cung cấp.
      */
-    private fun minimizePlayer() {
-        // Đang chạy hiệu ứng thì bỏ qua, tránh chồng animation. Ngoại lệ: lần
-        // thu nhỏ trước vừa bị huỷ và đang chạy ngược về trạng thái đầy đủ —
-        // huỷ nó để lần bấm mới vẫn có hiệu ứng thay vì bị nuốt mất.
-        if (minimizeSpring?.isRunning == true) {
-            if (minimizeCommitting) return
-            minimizeSpring?.cancel()
-            minimizeSpring = null
+    fun minimize() {
+        when (minimizeState) {
+            // Đang chạy về mini player: bỏ qua để không chồng animation.
+            MinimizeState.MINIMIZING -> return
+            // Đang mở rộng dở: huỷ rồi thu nhỏ tiếp từ đúng vị trí hiện tại.
+            MinimizeState.EXPANDING, MinimizeState.DRAGGING -> cancelMinimizeAnimation()
+            MinimizeState.IDLE -> Unit
         }
         beginMinimize()
+        if (!minimizeBaseCaptured) {
+            // Chưa đo được khung hình (Activity quá nhỏ/đang bị huỷ): đóng
+            // luôn thay vì để trang kẹt ở trạng thái nửa vời.
+            onClose()
+            return
+        }
+        minimizeState = MinimizeState.MINIMIZING
         animateMinimizeTo(1f, 0f) { onClose() }
     }
 
-    /**
-     * Thu nhỏ trang về mini player bằng đúng một hiệu ứng cho mọi lối vào:
-     * nút chevron, phím/vuốt Back của hệ thống và thao tác kéo xuống (kéo
-     * xuống chỉ khác ở chỗ tiến trình do ngón tay cung cấp).
-     */
-    fun collapse() = minimizePlayer()
+    /** Người dùng bắt đầu kéo trang xuống. */
+    fun beginMinimizeDrag() {
+        if (minimizeState == MinimizeState.MINIMIZING) return
+        cancelMinimizeAnimation()
+        beginMinimize()
+        if (!minimizeBaseCaptured) return
+        minimizeState = MinimizeState.DRAGGING
+        // Giữ nguyên tiến trình hiện tại nếu vừa huỷ một animation mở rộng;
+        // frame kế tiếp của ngón tay sẽ cập nhật lại ngay.
+    }
+
+    /** Cập nhật khung hình theo ngón tay (0..1). */
+    fun updateMinimizeDrag(progress: Float) {
+        if (minimizeState != MinimizeState.DRAGGING) return
+        setMinimizeProgress(progress)
+    }
+
+    /** Thả tay: chốt thu nhỏ hoặc trả trang về trạng thái đầy đủ. */
+    fun endMinimizeDrag(commit: Boolean, velocity: Float) {
+        if (minimizeState != MinimizeState.DRAGGING) return
+        if (commit) {
+            minimizeState = MinimizeState.MINIMIZING
+            animateMinimizeTo(1f, velocity) { onClose() }
+        } else {
+            minimizeState = MinimizeState.EXPANDING
+            animateMinimizeTo(0f, velocity, ::resetMinimizeTransform)
+        }
+    }
 
     /**
-     * Mở rộng trang từ đúng khung mini player bằng cùng phép biến đổi và cùng
-     * spring với lúc thu nhỏ, nên thao tác mở là chiều ngược của thao tác
-     * đóng chứ không phải một animation khác.
+     * Mở trang từ mini player: chạy đúng phép biến đổi của [minimize] theo
+     * chiều ngược lại, bằng cùng spring và cùng đích. Không có animation riêng
+     * cho thao tác mở.
      *
      * Chỉ gọi khi trang được mở từ mini player (xem
      * [com.luxysiv.puretube.ui.player.PlayerActivity.EXTRA_EXPAND_FROM_MINI_PLAYER]).
      */
     fun expandFromMiniPlayer() {
-        if (minimizeSpring?.isRunning == true) return
-        val target = minimizeTargetProvider?.invoke() ?: return
-        if (target.width() <= 0 || target.height() <= 0) return
-        val start = {
-            // beginMinimize() chụp hệ toạ độ gốc, chuẩn bị ảnh nền và bo góc
-            // đúng như lúc thu nhỏ. Đặt thẳng tiến trình về 1 (khung mini
-            // player) rồi chạy về 0 bằng chính spring đó.
-            beginMinimize()
-            setMinimizeProgress(1f)
-            // Vẽ xong frame đầu ở đúng khung mini player rồi mới chạy, tránh
-            // nháy trang xem đầy đủ trước khi thu về đích.
-            postOnAnimation {
-                animateMinimizeTo(0f, 0f) { resetMinimizeTransform() }
-            }
-        }
-        if (width > 0 && height > 0) {
-            start()
+        if (minimizeState != MinimizeState.IDLE || minimizeProgress > 0f) return
+        if (width > 0 && height > 0 && videoContainer.width > 0) {
+            startExpand()
         } else {
             // Activity vừa tạo: chờ layout xong mới biết kích thước thật của
             // trang và khung video.
@@ -592,11 +624,29 @@ class PlayerNativeView @JvmOverloads constructor(
                 object : ViewTreeObserver.OnPreDrawListener {
                     override fun onPreDraw(): Boolean {
                         viewTreeObserver.removeOnPreDrawListener(this)
-                        if (width > 0 && height > 0) start()
+                        if (minimizeState == MinimizeState.IDLE &&
+                            width > 0 && height > 0 && videoContainer.width > 0
+                        ) {
+                            startExpand()
+                        }
                         return true
                     }
                 }
             )
+        }
+    }
+
+    private fun startExpand() {
+        beginMinimize()
+        if (!minimizeBaseCaptured) return
+        // Vẽ đúng một frame ở khung mini player rồi mới chạy spring về trang
+        // đầy đủ, tránh nháy trang đầy đủ trước khi thu về đích.
+        minimizeState = MinimizeState.EXPANDING
+        setMinimizeProgress(1f)
+        postOnAnimation {
+            if (minimizeState == MinimizeState.EXPANDING) {
+                animateMinimizeTo(0f, 0f, ::resetMinimizeTransform)
+            }
         }
     }
 
@@ -607,31 +657,31 @@ class PlayerNativeView @JvmOverloads constructor(
      * cục) thay vì lúc bắt đầu vuốt, để không thêm một cú giật vào cử chỉ.
      */
     fun prepareMinimizeBackdrop(refresh: Boolean = false) {
+        // Không thay ảnh nền khi hiệu ứng đang chạy: ImageView có thể đang vẽ
+        // đúng bitmap cũ.
+        if (minimizeState != MinimizeState.IDLE) return
         if (!refresh && minimizeBackdrop != null) return
         val old = minimizeBackdrop
         val next = minimizeBackdropProvider?.invoke()
+        if (next === old) return
         minimizeBackdrop = next
-        // Chỉ giải phóng ảnh cũ khi nó không còn được hiển thị: nếu đang chạy
-        // hiệu ứng mà recycle sẽ làm ImageView vẽ trên bitmap đã giải phóng.
-        if (old !== next && old != null && minimizeBackdropView.visibility != View.VISIBLE) {
-            minimizeBackdropView.setImageDrawable(null)
-            old.recycle()
-        }
+        minimizeBackdropView.setImageDrawable(null)
+        // Giải phóng ảnh cũ sau khi ImageView đã buông nó ra.
+        old?.recycle()
     }
 
     private fun beginMinimize() {
-        minimizeSpring?.cancel()
-        minimizeSpring = null
-        minimizeCommitting = false
-        // Áp dụng cho cả nút chevron: hiệu ứng chỉ còn khung hình.
+        cancelMinimizeAnimation()
+        // Áp dụng cho mọi lối vào: hiệu ứng chỉ còn khung hình.
         playerHud.hideControlsForMinimize()
         if (!minimizeBaseCaptured) captureMinimizeBase()
+        if (!minimizeBaseCaptured) return
         minimizeTargetCache = resolveMinimizeTarget()
         cacheMinimizeTarget()
         // Cho HUD biết quãng đường thật của khung hình tới mini player để cử
         // chỉ kéo đi đúng 1:1 với ngón tay, không lao nhanh gấp nhiều lần.
         val target = minimizeTargetCache
-        if (target != null && minimizeBaseCaptured) {
+        if (target != null) {
             playerHud.minimizeDragDistancePx =
                 (target.top - minimizeBaseTop).coerceAtLeast(context.dp(160f).toFloat())
         }
@@ -651,6 +701,12 @@ class PlayerNativeView @JvmOverloads constructor(
             minimizeBackdropView.visibility = View.GONE
         }
         detailsScroll.alpha = 1f
+    }
+
+    private fun cancelMinimizeAnimation() {
+        minimizeSpring?.cancel()
+        minimizeSpring = null
+        minimizeState = MinimizeState.IDLE
     }
 
     /** Chốt sẵn các giá trị đích để mỗi frame chỉ còn phép nội suy. */
@@ -695,9 +751,11 @@ class PlayerNativeView @JvmOverloads constructor(
             cacheMinimizeTarget()
         }
         // Cả trang xem di chuyển + thu nhỏ như một khối duy nhất.
-        pageRoot.translationX = minimizeTargetX * fraction
-        pageRoot.translationY = minimizeTargetY * fraction
+        val translationX = minimizeTargetX * fraction
+        val translationY = minimizeTargetY * fraction
         val scale = 1f + (minimizeTargetScale - 1f) * fraction
+        pageRoot.translationX = translationX
+        pageRoot.translationY = translationY
         pageRoot.scaleX = scale
         pageRoot.scaleY = scale
         // Bo góc to dần theo tiến trình: bán kính nhìn thấy là
@@ -717,27 +775,30 @@ class PlayerNativeView @JvmOverloads constructor(
         if (fraction <= 0f || target == null) {
             clipHost.clearClipRect()
         } else {
-            // Nội suy tuyến tính từ toàn màn hình về đúng khung mini player.
-            // Mép trái/phải của trang cũng chạy đúng đường này nên khung cắt
-            // luôn trùng khít mép trang, không lộ nền phía sau ở hai bên.
-            clipHost.setClipRect(
-                target.left * fraction,
-                target.top * fraction,
-                minimizeScreenWidth + (target.right - minimizeScreenWidth) * fraction,
+            // Khung nhìn là giao của "cửa sổ đang thu về mini player" với biên
+            // thật của trang đã scale. Kẹp cả bốn mép để cửa sổ không bao giờ
+            // vượt ra ngoài trang (sẽ lộ ảnh nền thành một khe sáng), trong
+            // khi vẫn cắt dần phần thông tin bên dưới video.
+            val pageLeft = translationX
+            val pageTop = translationY
+            val pageRight = minimizeScreenWidth * scale + translationX
+            val pageBottom = minimizeScreenHeight * scale + translationY
+            val windowLeft = target.left * fraction
+            val windowTop = target.top * fraction
+            val windowRight =
+                minimizeScreenWidth + (target.right - minimizeScreenWidth) * fraction
+            val windowBottom =
                 minimizeScreenHeight + (target.bottom - minimizeScreenHeight) * fraction
+            clipHost.setClipRect(
+                windowLeft.coerceAtLeast(pageLeft),
+                windowTop.coerceAtLeast(pageTop),
+                windowRight.coerceAtMost(pageRight),
+                windowBottom.coerceAtMost(pageBottom)
             )
         }
         if (fraction <= 0f) {
             minimizeBackdropView.visibility = View.GONE
             setMinimizeCorners(false)
-        }
-    }
-
-    private fun settleMinimize(commit: Boolean, velocity: Float) {
-        if (commit) {
-            animateMinimizeTo(1f, velocity) { onClose() }
-        } else {
-            animateMinimizeTo(0f, velocity) { resetMinimizeTransform() }
         }
     }
 
@@ -754,9 +815,6 @@ class PlayerNativeView @JvmOverloads constructor(
         onEnd: () -> Unit
     ) {
         minimizeSpring?.cancel()
-        // Ghi nhớ hướng chạy để cử chỉ mới biết có được phép cắt ngang hay
-        // không (đang đóng thì không, đang mở lại thì có).
-        minimizeCommitting = target >= 1f
         val distance = target - minimizeProgress
         // Đã nằm đúng đích (hoặc đã bị kẹp ở biên) mà vận tốc còn đẩy ra
         // ngoài dải 0..1 thì kết thúc luôn. Nếu vẫn chạy spring, giá trị sẽ
@@ -814,6 +872,7 @@ class PlayerNativeView @JvmOverloads constructor(
         minimizeProgress = 0f
         minimizeTargetCache = null
         minimizeTargetReady = false
+        minimizeState = MinimizeState.IDLE
         // Huỷ giữa đường (thả tay chưa đủ xa hoặc huỷ cử chỉ Back) thì trả
         // điều khiển về như trước khi bắt đầu thu nhỏ.
         playerHud.showControlsAfterMinimizeCancel()
