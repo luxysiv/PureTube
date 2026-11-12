@@ -137,12 +137,15 @@ class PlaybackCoordinator(
     private var suppressAutoAdvance = false
     private var lastKnownPositionMs = 0L
     private var lastHistorySaveAt = 0L
-    private var lastEndHandledAt = 0L
+    private var lastEndedMediaId: String? = null
+    private var isClosed = false
 
     private val listener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             _playback.update { it.copy(isPlaying = isPlaying) }
             if (isPlaying) {
+                // Một lượt phát mới (kể cả lặp ONE) được phép xử lý kết thúc lại.
+                lastEndedMediaId = null
                 PlaybackService.start(appContext)
                 sponsor.onIsPlayingChanged(true)
             } else {
@@ -171,11 +174,14 @@ class PlaybackCoordinator(
             if (!playWhenReady &&
                 reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM
             ) {
+                // Cùng một media item có thể phát cả STATE_ENDED lẫn sự kiện này;
+                // onPlaybackEnded() tự chống xử lý trùng bằng media id.
                 onPlaybackEnded()
             }
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            lastEndedMediaId = null
             val video = queueManager.videoFor(mediaItem?.mediaId) ?: return
             val auto = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO
 
@@ -286,6 +292,9 @@ class PlaybackCoordinator(
         clearFailure: Boolean = true,
         isAutoRetry: Boolean = false
     ) {
+        // Mở lại trình phát sau khi close() (thoát app rồi quay lại).
+        isClosed = false
+
         if (!isAutoRetry) {
             autoRetryJob?.cancel()
             autoRetryJob = null
@@ -299,6 +308,7 @@ class PlaybackCoordinator(
 
         stoppedBySleepTimer = false
         suppressAutoAdvance = false
+        lastEndedMediaId = null
         generation += 1
         val requestGeneration = generation
         isResolving = true
@@ -578,6 +588,9 @@ class PlaybackCoordinator(
     }
 
     fun close() {
+        // Idempotent: HomeActivity/Application/Service có thể cùng báo thoát.
+        if (isClosed) return
+        isClosed = true
         generation += 1
         resolveJob?.cancel()
         resolveJob = null
@@ -608,6 +621,7 @@ class PlaybackCoordinator(
         currentVideo = null
         currentResolved = null
         lastKnownPositionMs = 0L
+        lastEndedMediaId = null
         stoppedBySleepTimer = false
         suppressAutoAdvance = false
         _plan.value = null
@@ -645,6 +659,7 @@ class PlaybackCoordinator(
         }
         val targetMs = (target * 1000f).toLong()
         sponsor.onUserSeek(targetMs)
+        lastEndedMediaId = null
         engine.seekTo(targetMs)
         lastKnownPositionMs = targetMs
         _position.value = _position.value.copy(currentSeconds = target)
@@ -1089,9 +1104,12 @@ class PlaybackCoordinator(
     }
 
     private fun onPlaybackEnded() {
-        val now = System.currentTimeMillis()
-        if (now - lastEndHandledAt < END_DEBOUNCE_MS) return
-        lastEndHandledAt = now
+        // STATE_ENDED và PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM có thể
+        // cùng bắn cho một media item. Chốt theo media id thay vì debounce thời
+        // gian để không bỏ sót/lặp khi mạng chậm hoặc người dùng seek.
+        val mediaId = engine.player.currentMediaItem?.mediaId ?: return
+        if (mediaId == lastEndedMediaId) return
+        lastEndedMediaId = mediaId
 
         if (stoppedBySleepTimer || suppressAutoAdvance) return
 
@@ -1393,7 +1411,6 @@ class PlaybackCoordinator(
     private companion object {
         const val TICKER_INTERVAL_MS = 500L
         const val HISTORY_SAVE_INTERVAL_MS = 5_000L
-        const val END_DEBOUNCE_MS = 500L
         const val MAX_SEEK_TO_PREVIOUS_POSITION_MS = 3_000L
         val AUTO_RETRY_DELAYS_MS = longArrayOf(1_000L, 3_000L, 6_000L, 12_000L)
     }

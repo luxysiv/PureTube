@@ -57,14 +57,9 @@ class PlaybackService : MediaSessionService() {
         mediaSession
 
     override fun onTaskRemoved(rootIntent: Intent?) {
-        // Vuốt app khỏi đa nhiệm = thoát hẳn: dừng phát, xoá now-playing và
-        // bỏ notification, không để audio tiếp tục chạy ngầm.
+        // Vuốt app khỏi đa nhiệm = thoát hẳn. close() đã dừng player, xoá
+        // now-playing/queue và dừng service nên không cleanup tay lần nữa.
         PlaybackCoordinatorProvider.peek()?.close()
-        mediaSession?.player?.let { player ->
-            player.pause()
-            player.stop()
-            player.clearMediaItems()
-        }
         stopSelf()
     }
 

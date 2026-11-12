@@ -119,12 +119,4 @@ class HomeActivity : PageActivity() {
         super.onConfigurationChanged(newConfig)
         if (::homeView.isInitialized) homeView.updateLayoutMetrics()
     }
-
-    override fun onDestroy() {
-        // Thoát hẳn app từ trang gốc: dừng phát và xoá now-playing.
-        if (isFinishing && !isChangingConfigurations) {
-            viewModel.stopPlaybackOnExit()
-        }
-        super.onDestroy()
-    }
 }

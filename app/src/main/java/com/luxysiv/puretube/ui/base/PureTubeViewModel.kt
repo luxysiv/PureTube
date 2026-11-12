@@ -14,14 +14,18 @@ import com.luxysiv.puretube.data.model.SponsorMode
 import com.luxysiv.puretube.data.model.VideoDetails
 import com.luxysiv.puretube.data.model.VideoItem
 import com.luxysiv.puretube.player.AutoPlayMode
+import com.luxysiv.puretube.player.LibraryFlags
 import com.luxysiv.puretube.player.PlaybackControllerProvider
 import com.luxysiv.puretube.player.PlaybackOrigin
 import com.luxysiv.puretube.player.PlaybackPosition
+import com.luxysiv.puretube.player.PlaybackUiState
 import com.luxysiv.puretube.player.PurePlayerState
 import com.luxysiv.puretube.player.QueueUiState
+import com.luxysiv.puretube.player.SponsorUiState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -88,35 +92,40 @@ abstract class PureTubeViewModel(application: Application) : AndroidViewModel(ap
     val watchedIds = videoDao.observeWatchedVideoIds().map { it.toSet() }
 
     init {
+        // Một collector duy nhất: mọi thay đổi của 5 nguồn đều đi qua combine,
+        // tránh 5 collector cùng dựng lại PurePlayerState và gây render trùng.
         viewModelScope.launch {
-            playbackController.playback.collect { syncPlaybackState() }
-        }
-        viewModelScope.launch {
-            playbackController.sponsorState.collect { syncPlaybackState() }
-        }
-        viewModelScope.launch {
-            playbackController.settings.collect { syncPlaybackState() }
-        }
-        viewModelScope.launch {
-            playbackController.libraryFlags.collect { syncPlaybackState() }
-        }
-        viewModelScope.launch {
-            playbackController.isMeteredNetwork.collect { syncPlaybackState() }
+            combine(
+                playbackController.playback,
+                playbackController.sponsorState,
+                playbackController.settings,
+                playbackController.libraryFlags,
+                playbackController.isMeteredNetwork
+            ) { playback, sponsor, settings, library, metered ->
+                PlaybackProjection(playback, sponsor, settings, library, metered)
+            }.collect { projection -> syncPlaybackState(projection) }
         }
         viewModelScope.launch {
             playbackController.messages.collect { _message.value = it }
         }
-
-        syncPlaybackState()
     }
 
+    /** Ảnh chụp 5 nguồn trạng thái tại cùng một thời điểm. */
+    private data class PlaybackProjection(
+        val playback: PlaybackUiState,
+        val sponsor: SponsorUiState,
+        val settings: AppSettings,
+        val library: LibraryFlags,
+        val metered: Boolean
+    )
+
     /** Gom trạng thái phát + cấu hình + thư viện thành [PurePlayerState] cho UI. */
-    private fun syncPlaybackState() {
-        val playback = playbackController.playback.value
-        val sponsor = playbackController.sponsorState.value
-        val settings = playbackController.settings.value
-        val library = playbackController.libraryFlags.value
-        val metered = playbackController.isMeteredNetwork.value
+    private fun syncPlaybackState(projection: PlaybackProjection) {
+        val playback = projection.playback
+        val sponsor = projection.sponsor
+        val settings = projection.settings
+        val library = projection.library
+        val metered = projection.metered
         val failure = playback.failure
 
         _playbackFailed.value = failure != null
@@ -195,16 +204,6 @@ abstract class PureTubeViewModel(application: Application) : AndroidViewModel(ap
     }
 
     fun retryPlayback() = playbackController.retry()
-
-    fun closePlayer() = playbackController.close()
-
-    /**
-     * Gọi khi người dùng thoát HẲN app (Back ở màn hình gốc hoặc vuốt khỏi đa nhiệm).
-     *
-     * Khác [onAppBackgrounded] (chỉ nhấn Home): dừng ExoPlayer, tắt service và xoá
-     * video đang xem, để lần mở sau không tự phát tiếp.
-     */
-    fun stopPlaybackOnExit() = closePlayer()
 
     fun togglePlayPause() = playbackController.togglePlayPause()
 

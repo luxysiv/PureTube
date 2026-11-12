@@ -35,6 +35,7 @@ import com.luxysiv.puretube.player.PurePlayerState
 import com.luxysiv.puretube.player.QueueUiState
 import com.luxysiv.puretube.ui.base.PageActivity
 import com.luxysiv.puretube.ui.components.watchProgressMap
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -81,6 +82,14 @@ class PlayerActivity : AppCompatActivity() {
      * phải đưa task trang nền lên lại thay vì để người dùng rơi ra Home.
      */
     private var pipExpanded = false
+
+    /** Ảnh chụp các nguồn cần cho một lần [renderPlayer]. */
+    private data class RenderInputs(
+        val state: PurePlayerState,
+        val plan: PlaybackPlan?,
+        val failed: Boolean,
+        val failureDetail: String?
+    )
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -213,17 +222,29 @@ class PlayerActivity : AppCompatActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch {
-                    viewModel.playerState.collect { state ->
-                        currentState = state
+                    // Gộp 4 nguồn ảnh hưởng trực tiếp tới khung hình thành một
+                    // collector để mỗi thay đổi chỉ render đúng một lần.
+                    combine(
+                        viewModel.playerState,
+                        viewModel.playbackPlan,
+                        viewModel.playbackFailed,
+                        viewModel.playbackFailureDetail
+                    ) { state, plan, failed, detail ->
+                        RenderInputs(state, plan, failed, detail)
+                    }.collect { input ->
+                        currentState = input.state
+                        currentPlan = input.plan
+                        playbackFailed = input.failed
+                        failureDetail = input.failureDetail
                         // Player có thể được tạo lại khi engine khởi động.
                         playerView.bindPlayer(viewModel.player)
-                        if (state.currentVideo == null) {
+                        if (input.state.currentVideo == null) {
                             finish()
                             return@collect
                         }
                         renderPlayer()
                         applyKeepScreenOn()
-                        if (applyFullscreenUi(state.isFullscreen)) {
+                        if (applyFullscreenUi(input.state.isFullscreen)) {
                             // Thanh hệ thống vừa ẩn/hiện: áp lại inset sau khi cờ
                             // toàn màn hình đổi để nội dung không dùng inset cũ.
                             playerView.onWindowConfigurationChanged()
@@ -234,24 +255,6 @@ class PlayerActivity : AppCompatActivity() {
                     viewModel.position.collect { position ->
                         currentPosition = position
                         playerView.updatePosition(position)
-                    }
-                }
-                launch {
-                    viewModel.playbackPlan.collect { plan ->
-                        currentPlan = plan
-                        renderPlayer()
-                    }
-                }
-                launch {
-                    viewModel.playbackFailed.collect { failed ->
-                        playbackFailed = failed
-                        renderPlayer()
-                    }
-                }
-                launch {
-                    viewModel.playbackFailureDetail.collect { detail ->
-                        failureDetail = detail
-                        renderPlayer()
                     }
                 }
                 launch {
