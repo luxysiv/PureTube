@@ -67,6 +67,15 @@ class HomeAdapter(
         onExploreTrending: () -> Unit,
         onMixClick: (HomeMix) -> Unit
     ) {
+        // Danh sách được dựng lại và submit mỗi lần một StateFlow phát lại —
+        // kể cả khi trang chỉ resume sau khi đóng trình phát. Bỏ qua
+        // notifyDataSetChanged() khi dữ liệu không đổi để RecyclerView không
+        // rebind toàn bộ thẻ (nguồn gốc của cú nháy đen thumbnail).
+        val sameRows = rows == this.rows
+        val sameState = favoriteIds == this.favoriteIds &&
+            watchLaterIds == this.watchLaterIds &&
+            watchProgress == this.watchProgress &&
+            actions.currentVideoId == this.actions?.currentVideoId
         this.rows = rows
         this.favoriteIds = favoriteIds
         this.watchLaterIds = watchLaterIds
@@ -75,7 +84,7 @@ class HomeAdapter(
         this.onRetry = onRetry
         this.onExploreTrending = onExploreTrending
         this.onMixClick = onMixClick
-        notifyDataSetChanged()
+        if (!sameRows || !sameState) notifyDataSetChanged()
     }
 
     /** true nếu dòng tại [position] phải chiếm toàn bộ số cột của lưới. */

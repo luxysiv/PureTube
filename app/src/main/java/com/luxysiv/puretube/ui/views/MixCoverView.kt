@@ -25,6 +25,9 @@ class MixCoverView @JvmOverloads constructor(
     private val tiles = ArrayList<ImageView>(4)
     private val emptyColor = ContextCompat.getColor(context, R.color.pure_surface_container_highest)
 
+    /** URL đang hiển thị của từng ô, tránh nạp lại ảnh khi rebind cùng mix. */
+    private val tileUrls = arrayOfNulls<String>(4)
+
     init {
         LayoutInflater.from(context).inflate(R.layout.view_mix_cover, this, true)
         tiles += findViewById<ImageView>(R.id.mix_tile_0)
@@ -36,12 +39,19 @@ class MixCoverView @JvmOverloads constructor(
     fun bind(videos: List<VideoItem>) {
         tiles.forEachIndexed { index, tile ->
             val video = videos.getOrNull(index)
-            if (video == null) {
+            val url = video?.thumbnailUrl
+            tile.setBackgroundColor(emptyColor)
+            if (url.isNullOrBlank()) {
+                tileUrls[index] = null
                 tile.setImageDrawable(null)
-                tile.setBackgroundColor(emptyColor)
-            } else {
-                tile.setBackgroundColor(emptyColor)
-                tile.load(video.thumbnailUrl) { crossfade(true) }
+            } else if (url != tileUrls[index]) {
+                tileUrls[index] = url
+                tile.load(url) {
+                    crossfade(true)
+                    // Ảnh bìa mix cũng được chụp vào nền thu nhỏ bằng canvas
+                    // phần mềm, nên tránh bitmap HARDWARE.
+                    allowHardware(false)
+                }
             }
         }
     }

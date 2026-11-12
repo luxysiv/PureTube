@@ -40,6 +40,13 @@ class VideoCardView @JvmOverloads constructor(
     private var isWatchLater = false
     private var actions: VideoCardActions? = null
 
+    /**
+     * URL thumbnail đang hiển thị. Giữ lại để lần bind sau không nạp lại ảnh
+     * nếu vẫn cùng video — Coil xoá ảnh cũ khi bắt đầu request mới, nên nạp
+     * lại vô ích sẽ làm thumbnail nháy đen mỗi lần danh sách rebind.
+     */
+    private var thumbnailUrl: String? = null
+
     init {
         orientation = VERTICAL
         LayoutInflater.from(context).inflate(R.layout.view_video_card, this, true)
@@ -107,8 +114,20 @@ class VideoCardView @JvmOverloads constructor(
         progressView.visibility = if (progress > 0) View.VISIBLE else View.GONE
 
         thumbnail.contentDescription = video.title
-        thumbnail.load(video.thumbnailUrl) {
-            crossfade(true)
+        val url = video.thumbnailUrl
+        if (url != thumbnailUrl) {
+            thumbnailUrl = url
+            if (url.isBlank()) {
+                thumbnail.setImageDrawable(null)
+            } else {
+                thumbnail.load(url) {
+                    crossfade(true)
+                    // Trang chụp ảnh nền thu nhỏ vẽ bằng canvas phần mềm;
+                    // bitmap HARDWARE không vẽ được vào đó (bị bỏ qua hoặc
+                    // ném lỗi), khiến thumbnail thành ô đen trong ảnh nền.
+                    allowHardware(false)
+                }
+            }
         }
     }
 }

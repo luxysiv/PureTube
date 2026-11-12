@@ -42,6 +42,12 @@ class CompactVideoCardView @JvmOverloads constructor(
     private var isCurrent = false
     private var actions: VideoCardActions? = null
 
+    /**
+     * URL thumbnail đang hiển thị. Bỏ qua nạp lại khi vẫn cùng video để danh
+     * sách rebind không xoá ảnh cũ rồi hiện nền đen trong một frame.
+     */
+    private var thumbnailUrl: String? = null
+
     init {
         orientation = HORIZONTAL
         val verticalPadding = context.dp(8f)
@@ -150,8 +156,19 @@ class CompactVideoCardView @JvmOverloads constructor(
         progressView.visibility = if (progress > 0) View.VISIBLE else View.GONE
 
         thumbnail.contentDescription = video.title
-        thumbnail.load(video.thumbnailUrl) {
-            crossfade(true)
+        val url = video.thumbnailUrl
+        if (url != thumbnailUrl) {
+            thumbnailUrl = url
+            if (url.isBlank()) {
+                thumbnail.setImageDrawable(null)
+            } else {
+                thumbnail.load(url) {
+                    crossfade(true)
+                    // Ảnh chụp nền của hiệu ứng thu nhỏ vẽ bằng canvas phần
+                    // mềm, không dùng được bitmap HARDWARE.
+                    allowHardware(false)
+                }
+            }
         }
     }
 }

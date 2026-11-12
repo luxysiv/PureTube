@@ -833,7 +833,7 @@ class PlayerNativeView @JvmOverloads constructor(
         }
         // Giới hạn vận tốc mở màn theo quãng đường còn lại để spring không
         // lao quá đích (bị kẹp hình) rồi phải chờ nó quay lại.
-        val omega = sqrt(SpringForce.STIFFNESS_MEDIUM)
+        val omega = sqrt(MINIMIZE_SPRING_STIFFNESS)
         val velocity = startVelocity.coerceIn(
             -omega * abs(distance),
             omega * abs(distance)
@@ -845,7 +845,7 @@ class PlayerNativeView @JvmOverloads constructor(
         animation.setSpring(
             SpringForce(target)
                 .setDampingRatio(SpringForce.DAMPING_RATIO_NO_BOUNCY)
-                .setStiffness(SpringForce.STIFFNESS_MEDIUM)
+                .setStiffness(MINIMIZE_SPRING_STIFFNESS)
         )
         // Tiến trình chỉ có 0..1 nên ngưỡng "đủ nhỏ để dừng" phải rất bé;
         // mặc định của DynamicAnimation là 1px sẽ khiến spring dừng ngay.
@@ -2036,5 +2036,15 @@ class PlayerNativeView @JvmOverloads constructor(
 
         /** Bo góc khung hình khi thu nhỏ, khớp khung thumbnail mini player. */
         const val MINIMIZE_CORNER_DP = 8f
+
+        /**
+         * Độ cứng lò xo của hiệu ứng thu nhỏ/mở rộng.
+         *
+         * STIFFNESS_MEDIUM (1500) làm chuyển cảnh xong trong khoảng 150 ms —
+         * nhanh tới mức người dùng chỉ thấy một cú giật. Hạ xuống 350 cho
+         * thời gian rơi vào khoảng 300 ms, cùng nhịp với hiệu ứng thu nhỏ của
+         * YouTube, mà vẫn giữ được cảm giác nối tiếp vận tốc khi vuốt.
+         */
+        const val MINIMIZE_SPRING_STIFFNESS = 350f
     }
 }

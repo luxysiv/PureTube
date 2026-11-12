@@ -24,6 +24,9 @@ class ChannelAvatarView @JvmOverloads constructor(
     private val image: ImageView
     private val initial: TextView
 
+    /** URL avatar đang hiển thị, tránh nạp lại ảnh khi rebind cùng kênh. */
+    private var avatarUrl: String? = null
+
     init {
         LayoutInflater.from(context).inflate(R.layout.view_channel_avatar, this, true)
         image = findViewById(R.id.avatar_image)
@@ -40,12 +43,19 @@ class ChannelAvatarView @JvmOverloads constructor(
         }
 
         if (avatarUrl.isBlank()) {
+            this.avatarUrl = avatarUrl
             image.setImageDrawable(null)
             image.visibility = GONE
         } else {
             image.visibility = VISIBLE
-            image.load(avatarUrl) {
-                crossfade(true)
+            if (avatarUrl != this.avatarUrl) {
+                this.avatarUrl = avatarUrl
+                image.load(avatarUrl) {
+                    crossfade(true)
+                    // Avatar cũng nằm trong ảnh chụp nền thu nhỏ (canvas
+                    // phần mềm) nên không được dùng bitmap HARDWARE.
+                    allowHardware(false)
+                }
             }
         }
     }
