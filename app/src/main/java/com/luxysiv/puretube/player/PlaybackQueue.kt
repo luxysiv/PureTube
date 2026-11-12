@@ -267,7 +267,9 @@ class PlaybackQueue(
             related = related,
             repeatMode = repeatMode,
             hasNext = nextTarget() != null || mix?.hasMore == true,
-            hasPrevious = previousTarget() != null
+            // Có video hiện tại thì "bài trước" luôn khả dụng: coordinator sẽ tua về
+            // đầu hoặc phát mục trước trong playStack/mix khi không có item native.
+            hasPrevious = previousTarget() != null || currentId != null
         )
     }
 }

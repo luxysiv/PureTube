@@ -11,7 +11,7 @@ import com.luxysiv.puretube.error.AppError
 import com.luxysiv.puretube.error.getOrElse
 import com.luxysiv.puretube.error.runAppCatching
 import com.luxysiv.puretube.ui.base.PureTubeViewModel
-import kotlinx.coroutines.Job
+
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -75,7 +75,6 @@ class HomeViewModel(application: Application) : PureTubeViewModel(application) {
     val homeSuggestions: StateFlow<List<VideoItem>> = _homeSuggestions.asStateFlow()
 
     // Job tải mix cho kệ gợi ý ở trang chủ + danh sách video gốc đang dùng
-    private var homeMixesJob: Job? = null
     private var homeMixSeedIds: List<String> = emptyList()
     private var homeMixesRequestId = 0
 
@@ -182,7 +181,6 @@ class HomeViewModel(application: Application) : PureTubeViewModel(application) {
 
     private fun loadHomeMixes(seeds: List<VideoEntity>) {
         val requestId = ++homeMixesRequestId
-        homeMixesJob?.cancel()
         if (seeds.isEmpty()) {
             _homeMixes.value = emptyList()
             _homeSuggestions.value = emptyList()
@@ -191,21 +189,21 @@ class HomeViewModel(application: Application) : PureTubeViewModel(application) {
         }
         val seedIds = seeds.map { it.videoId }
         _isLoadingPersonalization.value = true
-        homeMixesJob = viewModelScope.launch {
+        viewModelScope.launch {
             try {
                 val mixes = seeds.mapNotNull { entry ->
                     val playlist = YouTubeDataRepository.getHomeMix(entry.videoId)
                         .getOrNull() ?: return@mapNotNull null
                     HomeMix(seed = entry.toVideoItem(), playlist = playlist)
                 }
-                // Lịch sử có thể đã đổi trong lúc mạng trả kết quả.
-                if (homeMixSeedIds != seedIds) return@launch
+                // Request cũ hoặc lịch sử đã đổi trong lúc mạng trả kết quả.
+                if (requestId != homeMixesRequestId || homeMixSeedIds != seedIds) return@launch
                 // Mạng lỗi tạm thời: giữ kệ cũ thay vì làm trang chủ nhấp nháy.
                 if (mixes.isEmpty()) return@launch
                 _homeMixes.value = mixes
                 _homeSuggestions.value = buildHomeSuggestions(mixes)
             } finally {
-                // Job cũ bị thay bởi job mới không được tắt cờ của job mới.
+                // Job cũ bị thay bởi request mới không được tắt cờ của request mới.
                 if (requestId == homeMixesRequestId) {
                     _isLoadingPersonalization.value = false
                 }
@@ -240,10 +238,5 @@ class HomeViewModel(application: Application) : PureTubeViewModel(application) {
             index++
         }
         return suggestions
-    }
-
-    override fun onCleared() {
-        homeMixesJob?.cancel()
-        super.onCleared()
     }
 }
