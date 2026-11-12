@@ -1,6 +1,7 @@
 package com.luxysiv.puretube.data.local
 
 import android.content.Context
+import com.luxysiv.puretube.error.getOrElse
 import com.luxysiv.puretube.error.runAppCatchingBlocking
 import org.json.JSONArray
 

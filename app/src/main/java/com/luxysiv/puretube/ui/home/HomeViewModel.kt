@@ -8,6 +8,7 @@ import com.luxysiv.puretube.data.model.VideoCategory
 import com.luxysiv.puretube.data.model.VideoItem
 import com.luxysiv.puretube.data.repository.YouTubeDataRepository
 import com.luxysiv.puretube.error.AppError
+import com.luxysiv.puretube.error.getOrElse
 import com.luxysiv.puretube.error.runAppCatching
 import com.luxysiv.puretube.ui.base.PureTubeViewModel
 import kotlinx.coroutines.Job

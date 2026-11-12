@@ -22,12 +22,6 @@ sealed interface AppResult<out T> {
 
     fun errorOrNull(): AppError? = (this as? Failure)?.error
 
-    fun getOrElse(default: @UnsafeVariance T): T =
-        when (this) {
-            is Success -> value
-            is Failure -> default
-        }
-
     fun <R> map(transform: (T) -> R): AppResult<R> = when (this) {
         is Success -> Success(transform(value))
         is Failure -> this
@@ -46,6 +40,19 @@ sealed interface AppResult<out T> {
         is Failure -> onFailure(error)
     }
 }
+
+/**
+ * Giá trị khi thành công, ngược lại [default].
+ *
+ * Đây là extension thay vì hàm thành viên vì [AppResult.Failure] triển khai
+ * `AppResult<Nothing>`: hàm thành viên nhận `T` sẽ bị trình biên dịch sinh cầu
+ * nối ép kiểu về `Void`, làm hỏng giá trị mặc định lúc chạy.
+ */
+fun <T> AppResult<T>.getOrElse(default: T): T =
+    when (this) {
+        is AppResult.Success -> value
+        is AppResult.Failure -> default
+    }
 
 /**
  * `runCatching` nhưng tôn trọng huỷ coroutine.

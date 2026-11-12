@@ -8,6 +8,7 @@ import com.luxysiv.puretube.data.database.VideoEntity
 import com.luxysiv.puretube.data.local.AppSettings
 import com.luxysiv.puretube.data.local.BackupManager
 import com.luxysiv.puretube.error.AppError
+import com.luxysiv.puretube.error.getOrElse
 import com.luxysiv.puretube.error.runAppCatching
 import com.luxysiv.puretube.ui.base.PureTubeViewModel
 import com.luxysiv.puretube.R

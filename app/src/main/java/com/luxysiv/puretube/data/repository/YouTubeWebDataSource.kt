@@ -2,6 +2,7 @@ package com.luxysiv.puretube.data.repository
 
 import com.luxysiv.puretube.data.model.MixPlaylist
 import com.luxysiv.puretube.data.model.VideoItem
+import com.luxysiv.puretube.error.getOrElse
 import com.luxysiv.puretube.error.runAppCatching
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
