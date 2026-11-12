@@ -57,7 +57,7 @@ import com.luxysiv.puretube.ui.components.mixDisplayTitle
 import com.luxysiv.puretube.ui.views.ChannelAvatarView
 import com.luxysiv.puretube.ui.views.CompactVideoCardView
 import com.luxysiv.puretube.ui.views.MixCoverView
-import com.luxysiv.puretube.ui.views.VideoCardActions
+import com.luxysiv.puretube.ui.views.videoCardActions
 import com.luxysiv.puretube.ui.views.dp
 import com.luxysiv.puretube.ui.views.shareVideo
 import com.luxysiv.puretube.util.Formatters

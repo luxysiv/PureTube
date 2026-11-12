@@ -13,6 +13,7 @@ import com.luxysiv.puretube.error.getOrElse
 import com.luxysiv.puretube.error.runAppCatching
 import com.luxysiv.puretube.ui.base.PureTubeViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -58,8 +59,16 @@ class HomeViewModel(application: Application) : PureTubeViewModel(application) {
     private val _isLoadingPersonalization = MutableStateFlow(false)
     private val _isHistoryLoaded = MutableStateFlow(false)
 
-    /** Request feed gần nhất; replay để collector khởi động muộn vẫn nhận request đầu. */
-    private val feedRequests = MutableSharedFlow<FeedRequest>(replay = 1)
+    /**
+     * Request feed gần nhất; replay để collector khởi động muộn vẫn nhận request
+     * đầu, buffer thêm một phần tử + DROP_OLDEST để thao tác đổi danh mục/làm mới
+     * liên tiếp không bị mất request mới nhất khi collector đang bận.
+     */
+    private val feedRequests = MutableSharedFlow<FeedRequest>(
+        replay = 1,
+        extraBufferCapacity = 1,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST
+    )
 
     /** Tăng khi người dùng kéo làm mới, buộc tải lại mix dù seed không đổi. */
     private val personalizationRefresh = MutableStateFlow(0)
