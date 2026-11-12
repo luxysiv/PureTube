@@ -564,6 +564,13 @@ class PlayerNativeView @JvmOverloads constructor(
         if (!minimizeBaseCaptured) captureMinimizeBase()
         minimizeTargetCache = resolveMinimizeTarget()
         cacheMinimizeTarget()
+        // Cho HUD biết quãng đường thật của khung hình tới mini player để cử
+        // chỉ kéo đi đúng 1:1 với ngón tay, không lao nhanh gấp nhiều lần.
+        val target = minimizeTargetCache
+        if (target != null && minimizeBaseCaptured) {
+            playerHud.minimizeDragDistancePx =
+                (target.top - minimizeBaseTop).coerceAtLeast(context.dp(160f).toFloat())
+        }
         // Bo góc giống mini player trong suốt hiệu ứng.
         setMinimizeCorners(true)
         // Nền tối để vùng quanh trang không lộ màu trắng của cửa sổ khi

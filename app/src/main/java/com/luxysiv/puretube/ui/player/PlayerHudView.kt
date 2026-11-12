@@ -133,6 +133,12 @@ class PlayerHudView @JvmOverloads constructor(
     var onMinimizeBegin: (() -> Unit)? = null
     var onMinimizeProgress: ((Float) -> Unit)? = null
     /**
+     * Quãng đường thật (px) từ vị trí khung hình tới mini player, do
+     * [PlayerNativeView] chốt khi bắt đầu kéo. Nhờ vậy khung hình đi xuống
+     * đúng 1:1 với ngón tay thay vì lao nhanh gấp nhiều lần.
+     */
+    var minimizeDragDistancePx = 0f
+    /**
      * Kết thúc thao tác thu nhỏ. Tham số thứ hai là vận tốc tiến trình
      * (0..1 mỗi giây, dương = đang thu nhỏ) để animation nối tiếp chuyển động
      * của ngón tay thay vì dừng lại rồi chạy lại từ đầu.
@@ -608,11 +614,14 @@ class PlayerHudView @JvmOverloads constructor(
                     }
 
                     DragMode.SWIPE_DOWN -> {
-                        // distanceY dương khi ngón tay đi lên, nên chỉ giữ lại
-                        // phần đi xuống (giá trị âm) để thu nhỏ trình phát nhúng.
-                        if (dragTotalY > 0f) dragTotalY = 0f
+                        // Tính theo toạ độ thô (toạ độ cửa sổ) chứ không dùng
+                        // delta cục bộ: cả trang đang scale/translate nên delta
+                        // cục bộ bị chia cho hệ số scale, khiến cùng một quãng
+                        // vuốt chạy nhanh dần và hiệu ứng bị "vọt".
+                        minimizeDragPx = (e2.rawY - minimizeStartRawY)
+                            .coerceAtLeast(0f)
                         val progress =
-                            (-dragTotalY / minimizeDistancePx.coerceAtLeast(1))
+                            (minimizeDragPx / minimizeDistanceForDrag())
                                 .coerceIn(0f, 1f)
                         onMinimizeProgress?.invoke(progress)
                     }
@@ -653,6 +662,12 @@ class PlayerHudView @JvmOverloads constructor(
             scaleDetector.onTouchEvent(event)
             gestureDetector.onTouchEvent(event)
             when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    // Toạ độ thô làm mốc cho thao tác thu nhỏ: HUD nằm trong
+                    // khối đang scale nên toạ độ cục bộ bị khuếch đại dần.
+                    minimizeStartRawY = event.rawY
+                    minimizeDragPx = 0f
+                }
                 MotionEvent.ACTION_UP -> finishDrag(cancelled = false)
                 MotionEvent.ACTION_CANCEL -> finishDrag(cancelled = true)
             }
@@ -671,10 +686,21 @@ class PlayerHudView @JvmOverloads constructor(
     private var minimizeFling = false
     /** Vận tốc dọc lúc thả tay (px/s, dương = đi xuống). */
     private var minimizeVelocityY = 0f
+    /** Toạ độ Y thô (toạ độ cửa sổ) lúc bắt đầu chạm. */
+    private var minimizeStartRawY = 0f
+    /** Quãng đã vuốt xuống theo toạ độ cửa sổ (px). */
+    private var minimizeDragPx = 0f
     private val touchSlop: Int get() = ViewConfiguration.get(context).scaledTouchSlop
 
     /** Quãng vuốt xuống (px) để thu nhỏ hoàn toàn, giống ngưỡng cũ 120dp. */
     private val minimizeDistancePx: Int get() = context.dp(120f)
+
+    /**
+     * Quãng kéo thực tế để khung hình đi hết đường tới mini player. Trước khi
+     * [PlayerNativeView] chốt được vị trí đích thì tạm dùng ngưỡng cũ.
+     */
+    private fun minimizeDistanceForDrag(): Float =
+        minimizeDragDistancePx.takeIf { it > 0f } ?: minimizeDistancePx.toFloat()
 
     /** Vận tốc vuốt xuống tối thiểu (px/s) để thu nhỏ ngay cả khi quãng ngắn. */
     private val minimizeFlingVelocityPx: Int get() = context.dp(900f)
@@ -1406,13 +1432,16 @@ class PlayerHudView @JvmOverloads constructor(
             }
 
             DragMode.SWIPE_DOWN -> {
+                // Khung hình đi 1:1 với ngón tay nên chỉ cần kéo quá 40%
+                // đường tới mini player là chốt thu nhỏ; vuốt nhanh thì dùng
+                // vận tốc để chốt sớm hơn.
+                val distance = minimizeDistanceForDrag()
                 val commit = !cancelled &&
-                    (minimizeFling || dragTotalY <= -minimizeDistancePx)
+                    (minimizeFling || minimizeDragPx >= distance * MINIMIZE_COMMIT_FRACTION)
                 val settle = onMinimizeEnd
                 if (settle != null) {
                     // Đổi px/s sang tiến trình/s để spring dùng đúng đơn vị.
-                    val velocity = (minimizeVelocityY /
-                        minimizeDistancePx.coerceAtLeast(1))
+                    val velocity = (minimizeVelocityY / distance.coerceAtLeast(1f))
                         .coerceIn(-20f, 20f)
                     settle(commit, velocity)
                 } else if (commit && state?.isFullscreen != true) {
@@ -1429,6 +1458,7 @@ class PlayerHudView @JvmOverloads constructor(
         volumeLevel = null
         minimizeFling = false
         minimizeVelocityY = 0f
+        minimizeDragPx = 0f
         hideSeekPreview()
         updatePosition(position)
         scheduleAutoHide()
@@ -1438,6 +1468,9 @@ class PlayerHudView @JvmOverloads constructor(
         const val CONTROLS_TIMEOUT_MS = 3500L
         const val FLASH_TIMEOUT_MS = 620L
         const val LEVEL_TIMEOUT_MS = 700L
+
+        /** Kéo quá tỉ lệ này đường tới mini player là chốt thu nhỏ khi thả tay. */
+        const val MINIMIZE_COMMIT_FRACTION = 0.4f
 
         /** Giới hạn phóng to bằng pinch, giống Just Player. */
         const val MAX_ZOOM = 3f
