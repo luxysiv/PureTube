@@ -119,11 +119,12 @@ class PlaybackCoordinator(
 
     val player: Player get() = engine.player
 
-    /** Pha phiên phát cấp cao, dùng để làm rõ vòng đời resolve/playback. */
-    private enum class SessionPhase { IDLE, RESOLVING, READY, FAILED, CLOSED }
-
-    @Volatile
-    private var sessionPhase: SessionPhase = SessionPhase.IDLE
+    /**
+     * Pha phiên phát cấp cao. Mọi lần đổi pha đều đi qua [PlaybackSessionMachine]
+     * để chỉ những chuyển đổi hợp lệ mới được áp dụng.
+     */
+    private val session = PlaybackSessionMachine()
+    val sessionPhase: StateFlow<SessionPhase> = session.phase
 
     private var currentVideo: VideoItem? = null
     private var currentResolved: ResolvedMedia? = null
@@ -332,7 +333,7 @@ class PlaybackCoordinator(
         generation += 1
         val requestGeneration = generation
         isResolving = true
-        sessionPhase = SessionPhase.RESOLVING
+        session.transitionTo(SessionPhase.RESOLVING)
         pendingPlayAfterResolve = null
 
         if (clearFailure) {
@@ -465,7 +466,7 @@ class PlaybackCoordinator(
                 autoRetryJob?.cancel()
                 autoRetryJob = null
                 autoRetryAttempt = 0
-                sessionPhase = SessionPhase.READY
+                session.transitionTo(SessionPhase.READY)
                 _playback.update {
                     it.copy(failure = null, isWaitingForNetwork = false)
                 }
@@ -476,9 +477,9 @@ class PlaybackCoordinator(
             } finally {
                 if (generation == requestGeneration) {
                     isResolving = false
-                    if (sessionPhase == SessionPhase.RESOLVING) {
+                    if (session.current == SessionPhase.RESOLVING) {
                         // Resolve bị huỷ/thoát sớm mà chưa vào READY/FAILED: giữ pha trung tính.
-                        sessionPhase = SessionPhase.IDLE
+                        session.transitionTo(SessionPhase.IDLE)
                     }
                     pendingPlayAfterResolve?.let { desired ->
                         pendingPlayAfterResolve = null
@@ -522,67 +523,75 @@ class PlaybackCoordinator(
         if (stoppedBySleepTimer && !force) return
 
         val requestGeneration = generation
-        val target = queue.nextTarget()
-        if (target == null) {
-            if (queue.state.value.mix?.hasMore == true && mixMoreJob?.isActive != true) {
+        // Hàng đợi tự quyết định đích đến; coordinator chỉ thi hành. Chỉ coi là
+        // "native next" khi đích thực sự đã nằm trong cửa sổ playlist ExoPlayer.
+        val nativeNext = queue.nextTarget()?.let { queueManager.hasNext(it.id) } == true
+        when (val navigation = queue.nextNavigation(hasNativeNext = nativeNext)) {
+            PlaybackNavigation.NativeNext -> {
+                engine.player.seekToNext()
+                if (!engine.player.isPlaying) engine.play()
+            }
+
+            is PlaybackNavigation.Play -> play(
+                video = navigation.video,
+                origin = navigation.origin,
+                addToBackStack = false
+            )
+
+            PlaybackNavigation.LoadMoreMix -> {
+                if (mixMoreJob?.isActive == true) return
                 mixMoreJob = scope.launch {
                     val loaded = queue.loadMoreMix()
                     if (!loaded) queue.markMixExhausted()
                     if (generation != requestGeneration) return@launch
-                    val next = queue.nextTarget()
-                    if (next == null) {
-                        // Trang mới không có bài nào dùng được: đánh dấu hết để
-                        // không gọi mạng lại mỗi lần bấm Next.
-                        queue.markMixExhausted()
-                    } else {
-                        play(
-                            video = next,
-                            origin = PlaybackOrigin.NEXT,
+                    when (val retry = queue.nextNavigation(hasNativeNext = false)) {
+                        is PlaybackNavigation.Play -> play(
+                            video = retry.video,
+                            origin = retry.origin,
                             addToBackStack = false
                         )
+                        // Trang mới không có bài nào dùng được: đánh dấu hết để
+                        // không gọi mạng lại mỗi lần bấm Next.
+                        else -> queue.markMixExhausted()
                     }
                 }
             }
-            return
-        }
 
-        if (queueManager.hasNext(target.id)) {
-            engine.player.seekToNext()
-            if (!engine.player.isPlaying) engine.play()
-        } else {
-            play(
-                video = target,
-                origin = PlaybackOrigin.NEXT,
-                addToBackStack = false
-            )
+            PlaybackNavigation.NativePrevious,
+            PlaybackNavigation.SeekToStart,
+            PlaybackNavigation.None -> Unit
         }
     }
 
     fun previous() {
         val player = engine.player
-        if (player.hasPreviousMediaItem()) {
-            val previousIndex = player.currentMediaItemIndex
-            player.seekToPrevious()
-            // Media3 tự tua về đầu bài hiện tại nếu đã xem quá 3 giây; chỉ phát
-            // tiếp khi thực sự chuyển sang bài trước (giống hành vi cũ).
-            if (player.currentMediaItemIndex != previousIndex && !player.isPlaying) {
-                engine.play()
+        val navigation = queue.previousNavigation(
+            hasNativePrevious = player.hasPreviousMediaItem(),
+            positionMs = player.currentPosition,
+            seekThresholdMs = MAX_SEEK_TO_PREVIOUS_POSITION_MS
+        )
+        when (navigation) {
+            PlaybackNavigation.NativePrevious -> {
+                val previousIndex = player.currentMediaItemIndex
+                player.seekToPrevious()
+                // Media3 tự tua về đầu bài hiện tại nếu đã xem quá 3 giây; chỉ
+                // phát tiếp khi thực sự chuyển sang bài trước (giống hành vi cũ).
+                if (player.currentMediaItemIndex != previousIndex && !player.isPlaying) {
+                    engine.play()
+                }
             }
-            return
-        }
-        if (player.currentPosition > MAX_SEEK_TO_PREVIOUS_POSITION_MS) {
-            engine.seekTo(0L)
-            return
-        }
-        val target = queue.previousTarget()
-        if (target != null) {
-            play(
-                video = target,
-                origin = PlaybackOrigin.PREVIOUS,
+
+            PlaybackNavigation.SeekToStart -> engine.seekTo(0L)
+
+            is PlaybackNavigation.Play -> play(
+                video = navigation.video,
+                origin = navigation.origin,
                 addToBackStack = false
             )
-        } else {
-            engine.seekTo(0L)
+
+            PlaybackNavigation.NativeNext,
+            PlaybackNavigation.LoadMoreMix,
+            PlaybackNavigation.None -> Unit
         }
     }
 
@@ -618,7 +627,7 @@ class PlaybackCoordinator(
         // Idempotent: HomeActivity/Application/Service có thể cùng báo thoát.
         if (isClosed) return
         isClosed = true
-        sessionPhase = SessionPhase.CLOSED
+        session.transitionTo(SessionPhase.CLOSED)
         generation += 1
         resolveJob?.cancel()
         resolveJob = null
@@ -1168,7 +1177,7 @@ class PlaybackCoordinator(
 
     private fun onFailure(error: AppError, detail: String?, waitingForNetwork: Boolean) {
         suppressAutoAdvance = true
-        sessionPhase = SessionPhase.FAILED
+        session.transitionTo(SessionPhase.FAILED)
         _playback.update {
             it.copy(
                 isPlaying = false,

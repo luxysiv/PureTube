@@ -14,6 +14,25 @@ enum class QueueAddResult {
 }
 
 /**
+ * Hành động điều hướng đã chuẩn hoá cho coordinator.
+ *
+ * Hàng đợi quyết định "đi đâu" (native playlist, playStack/mix hay tua về đầu)
+ * và coordinator chỉ thi hành. Nhờ vậy previous/next có cùng một contract cho
+ * mọi nguồn (người dùng bấm, auto-next, lỗi mix...).
+ */
+sealed interface PlaybackNavigation {
+    data object NativeNext : PlaybackNavigation
+    data object NativePrevious : PlaybackNavigation
+    data object SeekToStart : PlaybackNavigation
+    data object LoadMoreMix : PlaybackNavigation
+    data object None : PlaybackNavigation
+    data class Play(
+        val video: VideoItem,
+        val origin: PlaybackOrigin
+    ) : PlaybackNavigation
+}
+
+/**
  * Hàng đợi LOGIC của trình phát.
  *
  * - `userQueue`: hàng đợi người dùng tạo, ưu tiên cao nhất.
@@ -93,6 +112,44 @@ class PlaybackQueue(
         val index = playlist?.videos?.indexOfFirst { it.id == currentId } ?: -1
         if (playlist != null && index > 0) return playlist.videos[index - 1]
         return playStack.lastOrNull()
+    }
+
+    /**
+     * Quyết định hành động Next duy nhất cho coordinator.
+     *
+     * [hasNativeNext] = ExoPlayer đã prefetch đúng bài kế tiếp. Khi chưa có
+     * nhưng mix còn trang, trả [PlaybackNavigation.LoadMoreMix] để coordinator
+     * tải thêm rồi hỏi lại; khi hết mọi nguồn trả [PlaybackNavigation.None].
+     */
+    fun nextNavigation(hasNativeNext: Boolean): PlaybackNavigation {
+        if (hasNativeNext) return PlaybackNavigation.NativeNext
+        nextTarget()?.let { return PlaybackNavigation.Play(it, PlaybackOrigin.NEXT) }
+        return if (mix?.hasMore == true) {
+            PlaybackNavigation.LoadMoreMix
+        } else {
+            PlaybackNavigation.None
+        }
+    }
+
+    /**
+     * Quyết định hành động Previous duy nhất cho coordinator.
+     *
+     * Thứ tự giống YouTube: playlist native (nếu có) -> tua về đầu khi đã xem
+     * quá [seekThresholdMs] -> playStack/mix -> tua về đầu.
+     */
+    fun previousNavigation(
+        hasNativePrevious: Boolean,
+        positionMs: Long,
+        seekThresholdMs: Long
+    ): PlaybackNavigation {
+        if (hasNativePrevious) return PlaybackNavigation.NativePrevious
+        if (positionMs > seekThresholdMs) return PlaybackNavigation.SeekToStart
+        val target = previousTarget()
+        return if (target != null) {
+            PlaybackNavigation.Play(target, PlaybackOrigin.PREVIOUS)
+        } else {
+            PlaybackNavigation.SeekToStart
+        }
     }
 
     /** Ghi nhận video sắp phát từ playlist native (không qua play() của coordinator). */

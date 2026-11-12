@@ -428,7 +428,7 @@ object YouTubeWebDataSource {
             val renderer = contents.optJSONObject(i)
                 ?.optJSONObject("playlistPanelVideoRenderer")
                 ?: continue
-            playlistPanelToVideoItem(renderer)?.let { items.add(it) }
+            InnerTubeVideoMapping.playlistPanelVideoItem(renderer)?.let { items.add(it) }
         }
 
         val distinct = items.distinctBy { it.id }
@@ -445,60 +445,6 @@ object YouTubeWebDataSource {
             videos = videos,
             // Mix luôn "vô hạn"; dừng thật sự khi một trang không còn video mới.
             hasMore = videos.isNotEmpty()
-        )
-    }
-
-    private fun rendererChannelId(byline: JSONObject?): String {
-        val runs = byline?.optJSONArray("runs") ?: return ""
-        for (i in 0 until runs.length()) {
-            val run = runs.optJSONObject(i) ?: continue
-            val browseId = run.optJSONObject("navigationEndpoint")
-                ?.optJSONObject("browseEndpoint")
-                ?.optString("browseId")
-            if (!browseId.isNullOrBlank()) return browseId
-        }
-        return ""
-    }
-
-    private fun rendererThumbnail(renderer: JSONObject): String =
-        renderer.optJSONObject("thumbnail")
-            ?.let { InnerTubeJson.bestThumbnailUrl(it) }
-            ?: ""
-
-    private fun rendererChannelAvatar(renderer: JSONObject): String {
-        val fromSupported = renderer
-            .optJSONObject("channelThumbnailSupportedRenderers")
-            ?.optJSONObject("channelThumbnailWithLinkRenderer")
-            ?.optJSONObject("thumbnail")
-            ?.let { InnerTubeJson.bestThumbnailUrl(it) }
-        if (!fromSupported.isNullOrBlank()) return fromSupported
-        val fromDirect = renderer.optJSONObject("channelThumbnail")
-            ?.let { InnerTubeJson.bestThumbnailUrl(it) }
-        return fromDirect.orEmpty()
-    }
-
-    /** Chuyển `playlistPanelVideoRenderer` (Danh sách kết hợp) sang [VideoItem]. */
-    private fun playlistPanelToVideoItem(renderer: JSONObject): VideoItem? {
-        val id = renderer.optString("videoId")
-        if (id.length != 11) return null
-        val title = InnerTubeJson.text(renderer.optJSONObject("title"))
-            ?.takeIf { it.isNotBlank() }
-            ?: return null
-
-        val byline = renderer.optJSONObject("longBylineText")
-            ?: renderer.optJSONObject("shortBylineText")
-        val channelId = rendererChannelId(byline)
-        val thumbnailUrl = rendererThumbnail(renderer).ifBlank { "https://i.ytimg.com/vi/$id/hqdefault.jpg" }
-
-        return VideoItem(
-            id = id,
-            title = title,
-            channelTitle = InnerTubeJson.text(byline) ?: "YouTube",
-            channelId = channelId,
-            duration = InnerTubeJson.text(renderer.optJSONObject("lengthText")) ?: "--:--",
-            viewCount = InnerTubeJson.text(renderer.optJSONObject("shortViewCountText")) ?: "",
-            thumbnailUrl = thumbnailUrl,
-            category = "YouTube"
         )
     }
 
@@ -582,7 +528,7 @@ object YouTubeWebDataSource {
                     ?: node.optJSONObject("gridVideoRenderer")
                     ?: node.optJSONObject("playlistVideoRenderer")
                 if (renderer != null) {
-                    toVideoItem(renderer)?.let { out.add(it) }
+                    InnerTubeVideoMapping.rendererVideoItem(renderer)?.let { out.add(it) }
                 }
                 val keys = node.keys()
                 while (keys.hasNext()) {
@@ -597,56 +543,5 @@ object YouTubeWebDataSource {
         }
     }
 
-    private fun toVideoItem(renderer: JSONObject): VideoItem? {
-        val id = renderer.optString("videoId")
-        if (id.isBlank()) return null
-
-        val ownerObject = renderer.optJSONObject("ownerText")
-            ?: renderer.optJSONObject("longBylineText")
-            ?: renderer.optJSONObject("shortBylineText")
-
-        val channelId = rendererChannelId(ownerObject)
-
-        // Avatar kênh nằm trong channelThumbnailSupportedRenderers của
-        // videoRenderer (một số renderer trả về trực tiếp ở channelThumbnail).
-        val channelAvatarUrl = rendererChannelAvatar(renderer)
-
-        return VideoItem(
-            id = id,
-            title = InnerTubeJson.text(renderer.optJSONObject("title"))
-                ?: renderer.optString("title", "Video YouTube"),
-            channelTitle = InnerTubeJson.text(ownerObject) ?: "YouTube",
-            channelId = channelId,
-            description = InnerTubeJson.text(renderer.optJSONObject("descriptionSnippet")) ?: "",
-            duration = rendererDuration(renderer),
-            viewCount = renderer.optJSONObject("viewCountText")?.optString("simpleText")
-                ?: renderer.optJSONObject("shortViewCountText")?.optString("simpleText")
-                ?: "",
-            publishedTime = renderer.optJSONObject("publishedTimeText")?.optString("simpleText")
-                ?: "",
-            category = "YouTube",
-            channelAvatarUrl = channelAvatarUrl
-        )
-    }
-
-    /**
-     * `gridVideoRenderer` không có `lengthText`; thời lượng nằm trong
-     * `thumbnailOverlays[].thumbnailOverlayTimeStatusRenderer.text`.
-     */
-    private fun rendererDuration(renderer: JSONObject): String {
-        InnerTubeJson.text(renderer.optJSONObject("lengthText"))
-            ?.takeIf { it.isNotBlank() }
-            ?.let { return it }
-
-        val overlays = renderer.optJSONArray("thumbnailOverlays")
-        if (overlays != null) {
-            for (i in 0 until overlays.length()) {
-                val text = overlays.optJSONObject(i)
-                    ?.optJSONObject("thumbnailOverlayTimeStatusRenderer")
-                    ?.optJSONObject("text")
-                InnerTubeJson.text(text)?.takeIf { it.isNotBlank() }?.let { return it }
-            }
-        }
-        return "--:--"
     }
 }

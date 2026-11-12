@@ -13,7 +13,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Nguồn dữ liệu video của app.
@@ -33,7 +36,18 @@ import kotlinx.coroutines.withContext
 object YouTubeDataRepository {
 
     private const val FEED_CACHE_TTL_MS = 5 * 60 * 1000L
-    private val feedCache = mutableMapOf<VideoCategory, Pair<Long, List<VideoItem>>>()
+    private const val FEED_CACHE_MAX_ENTRIES = 8
+    private val feedCache = ExpiringLruCache<VideoCategory, List<VideoItem>>(
+        ttlMs = FEED_CACHE_TTL_MS,
+        maxEntries = FEED_CACHE_MAX_ENTRIES
+    )
+
+    /**
+     * Mỗi danh mục có một lock riêng để coalesce request đồng thời: tab Trang
+     * chủ và các luồng khác có thể cùng xin một feed, chỉ request đầu tiên đi
+     * mạng, các request sau dùng kết quả vừa cache.
+     */
+    private val feedLocks = ConcurrentHashMap<VideoCategory, Mutex>()
 
     /** Kết quả tải feed nội bộ: giữ cả trường hợp request thành công nhưng rỗng. */
     private data class FeedFetch(
@@ -80,25 +94,33 @@ object YouTubeDataRepository {
             cachedFeed(category)?.let { return@withContext AppResult.Success(it) }
         }
 
-        val fetched = runAppCatching {
-            if (category == VideoCategory.ALL) {
-                fetchAllCategoryFeeds()
-            } else {
-                fetchCategoryFeed(category)
-            }
-        }
-        val fetch = fetched.getOrNull()
-            ?: return@withContext AppResult.Failure(
-                fetched.errorOrNull() ?: AppError.Unknown()
-            )
+        // Coalesce các request đồng thời cho cùng danh mục. Kiểm tra cache lại
+        // bên trong lock: request thứ hai (kể cả forceRefresh) dùng kết quả mà
+        // request đầu vừa tải thay vì gọi mạng lần nữa.
+        val lock = feedLocks.getOrPut(category) { Mutex() }
+        lock.withLock {
+            cachedFeed(category)?.let { return@withLock AppResult.Success(it) }
 
-        if (fetch.videos.isNotEmpty()) {
-            putFeedCache(category, fetch.videos)
-        }
-        if (fetch.loaded) {
-            AppResult.Success(fetch.videos)
-        } else {
-            AppResult.Failure(AppError.Network())
+            val fetched = runAppCatching {
+                if (category == VideoCategory.ALL) {
+                    fetchAllCategoryFeeds()
+                } else {
+                    fetchCategoryFeed(category)
+                }
+            }
+            val fetch = fetched.getOrNull()
+                ?: return@withLock AppResult.Failure(
+                    fetched.errorOrNull() ?: AppError.Unknown()
+                )
+
+            if (fetch.videos.isNotEmpty()) {
+                putFeedCache(category, fetch.videos)
+            }
+            if (fetch.loaded) {
+                AppResult.Success(fetch.videos)
+            } else {
+                AppResult.Failure(AppError.Network())
+            }
         }
     }
 
@@ -126,19 +148,10 @@ object YouTubeDataRepository {
         }
 
     private fun cachedFeed(category: VideoCategory): List<VideoItem>? =
-        synchronized(feedCache) {
-            val cached = feedCache[category] ?: return@synchronized null
-            val age = System.currentTimeMillis() - cached.first
-            if (age in 0..FEED_CACHE_TTL_MS) cached.second else {
-                feedCache.remove(category)
-                null
-            }
-        }
+        feedCache.get(category)
 
     private fun putFeedCache(category: VideoCategory, videos: List<VideoItem>) {
-        synchronized(feedCache) {
-            feedCache[category] = System.currentTimeMillis() to videos
-        }
+        feedCache.put(category, videos)
     }
 
     /** Gợi ý tìm kiếm THẬT (YouTube autocomplete) — danh sách chữ như khi gõ trên youtube.com. */

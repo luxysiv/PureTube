@@ -31,18 +31,15 @@ object YouTubeMetadataDataSource {
     private const val MAX_CACHE_ENTRIES = 8
     private const val IN_FLIGHT_TIMEOUT_MS = 20_000L
 
-    private data class CacheEntry(
-        val metadata: YouTubeVideoMetadata,
-        val createdAt: Long
-    )
-
     private class InFlightCall {
         val result = AtomicReference<YouTubeVideoMetadata?>()
         val latch = CountDownLatch(1)
     }
 
-    private val cacheLock = Any()
-    private val cache = LinkedHashMap<String, CacheEntry>()
+    private val cache = ExpiringLruCache<String, YouTubeVideoMetadata>(
+        ttlMs = CACHE_TTL_MS,
+        maxEntries = MAX_CACHE_ENTRIES
+    )
     private val inFlight = ConcurrentHashMap<String, InFlightCall>()
 
     /** Gọi `next` thật (hoặc chờ request cùng `videoId` đang chạy); null khi mạng/JSON lỗi. */
@@ -71,29 +68,11 @@ object YouTubeMetadataDataSource {
     /** Metadata còn hạn cho [videoId], dùng để lấy nhanh token bình luận. */
     fun cachedBlocking(videoId: String): YouTubeVideoMetadata? {
         if (videoId.isBlank()) return null
-        synchronized(cacheLock) {
-            val entry = cache[videoId] ?: return null
-            val age = System.currentTimeMillis() - entry.createdAt
-            if (age !in 0..CACHE_TTL_MS) {
-                cache.remove(videoId)
-                return null
-            }
-            // LRU touch
-            cache.remove(videoId)
-            cache[videoId] = entry
-            return entry.metadata
-        }
+        return cache.get(videoId)
     }
 
     private fun putCache(videoId: String, metadata: YouTubeVideoMetadata) {
-        synchronized(cacheLock) {
-            cache.remove(videoId)
-            cache[videoId] = CacheEntry(metadata, System.currentTimeMillis())
-            while (cache.size > MAX_CACHE_ENTRIES) {
-                val eldestKey = cache.entries.firstOrNull()?.key ?: break
-                cache.remove(eldestKey)
-            }
-        }
+        cache.put(videoId, metadata)
     }
 
     private fun fetchFromNetwork(videoId: String): YouTubeVideoMetadata? {
@@ -286,7 +265,7 @@ object YouTubeMetadataDataSource {
         val out = ArrayList<VideoItem>()
 
         for (lockup in InnerTubeJson.objectsNamed(root, "lockupViewModel")) {
-            val item = lockupToVideoItem(lockup) ?: continue
+            val item = InnerTubeVideoMapping.lockupVideoItem(lockup) ?: continue
             if (item.id == videoId) continue
             out.add(item)
         }
@@ -294,141 +273,11 @@ object YouTubeMetadataDataSource {
             val renderers = InnerTubeJson.objectsNamed(root, "compactVideoRenderer") +
                 InnerTubeJson.objectsNamed(root, "videoRenderer")
             for (renderer in renderers) {
-                val item = legacyRendererToVideoItem(renderer) ?: continue
+                val item = InnerTubeVideoMapping.rendererVideoItem(renderer) ?: continue
                 if (item.id == videoId) continue
                 out.add(item)
             }
         }
         return out.distinctBy { it.id }
-    }
-
-    private fun lockupToVideoItem(lockup: JSONObject): VideoItem? {
-        val id = lockup.optString("contentId")
-        if (id.length != 11) return null
-        val type = lockup.optString("contentType")
-        if (type.isNotBlank() && !type.contains("VIDEO")) return null
-
-        val metadata = lockup.optJSONObject("metadata")
-            ?.optJSONObject("lockupMetadataViewModel")
-            ?: return null
-        val title = InnerTubeJson.text(metadata.optJSONObject("title")) ?: return null
-
-        val rows = metadata.optJSONObject("metadata")
-            ?.optJSONObject("contentMetadataViewModel")
-            ?.optJSONArray("metadataRows")
-        val rowTexts = ArrayList<List<String>>()
-        if (rows != null) {
-            for (i in 0 until rows.length()) {
-                val parts = rows.optJSONObject(i)?.optJSONArray("metadataParts")
-                    ?: continue
-                val values = ArrayList<String>()
-                for (j in 0 until parts.length()) {
-                    val value = parts.optJSONObject(j)
-                        ?.optJSONObject("text")
-                        ?.optString("content")
-                        .orEmpty()
-                    if (value.isNotBlank()) values.add(value)
-                }
-                if (values.isNotEmpty()) rowTexts.add(values)
-            }
-        }
-
-        val channelTitle = rowTexts.firstOrNull()?.firstOrNull() ?: "YouTube"
-        val secondRow = rowTexts.getOrNull(1).orEmpty()
-        val viewCount = secondRow.firstOrNull { InnerTubeJson.parseCount(it) > 0 }.orEmpty()
-        val publishedTime = secondRow.firstOrNull { it != viewCount }.orEmpty()
-
-        val avatarModel = metadata.optJSONObject("image")
-            ?.optJSONObject("decoratedAvatarViewModel")
-        val channelId = avatarModel
-            ?.optJSONObject("rendererContext")
-            ?.optJSONObject("commandContext")
-            ?.optJSONObject("onTap")
-            ?.optJSONObject("innertubeCommand")
-            ?.optJSONObject("browseEndpoint")
-            ?.optString("browseId")
-            .orEmpty()
-        val channelAvatarUrl = InnerTubeJson.bestThumbnailUrl(
-            avatarModel?.optJSONObject("avatar")
-                ?.optJSONObject("avatarViewModel")
-                ?.optJSONObject("image")
-        )
-
-        val thumbnailViewModel = lockup.optJSONObject("contentImage")
-            ?.optJSONObject("thumbnailViewModel")
-        val thumbnailUrl = InnerTubeJson.bestThumbnailUrl(
-            thumbnailViewModel?.optJSONObject("image")
-        )
-
-        var duration = "--:--"
-        val overlays = thumbnailViewModel?.optJSONArray("overlays")
-        if (overlays != null) {
-            for (i in 0 until overlays.length()) {
-                if (duration != "--:--") break
-                val badges = overlays.optJSONObject(i)
-                    ?.optJSONObject("thumbnailBottomOverlayViewModel")
-                    ?.optJSONArray("badges")
-                    ?: continue
-                for (j in 0 until badges.length()) {
-                    val text = badges.optJSONObject(j)
-                        ?.optJSONObject("thumbnailBadgeViewModel")
-                        ?.optString("text")
-                        .orEmpty()
-                    if (Regex("^\\d+(:\\d{2}){1,2}$").matches(text)) {
-                        duration = text
-                        break
-                    }
-                }
-            }
-        }
-
-        return VideoItem(
-            id = id,
-            title = title,
-            channelTitle = channelTitle,
-            channelId = channelId,
-            description = "",
-            duration = duration,
-            viewCount = viewCount,
-            publishedTime = publishedTime,
-            thumbnailUrl = thumbnailUrl.ifBlank { "https://i.ytimg.com/vi/$id/hqdefault.jpg" },
-            category = "YouTube",
-            channelAvatarUrl = channelAvatarUrl
-        )
-    }
-
-    private fun legacyRendererToVideoItem(renderer: JSONObject): VideoItem? {
-        val id = renderer.optString("videoId")
-        if (id.length != 11) return null
-        val owner = renderer.optJSONObject("ownerText")
-            ?: renderer.optJSONObject("longBylineText")
-            ?: renderer.optJSONObject("shortBylineText")
-        val channelId = owner?.optJSONArray("runs")
-            ?.optJSONObject(0)
-            ?.optJSONObject("navigationEndpoint")
-            ?.optJSONObject("browseEndpoint")
-            ?.optString("browseId")
-            .orEmpty()
-        val avatar = renderer.optJSONObject("channelThumbnailSupportedRenderers")
-            ?.optJSONObject("channelThumbnailWithLinkRenderer")
-            ?.optJSONObject("thumbnail")
-            ?.let { InnerTubeJson.bestThumbnailUrl(it) }
-            .orEmpty()
-
-        return VideoItem(
-            id = id,
-            title = InnerTubeJson.text(renderer.optJSONObject("title")) ?: return null,
-            channelTitle = InnerTubeJson.text(owner) ?: "YouTube",
-            channelId = channelId,
-            duration = InnerTubeJson.text(renderer.optJSONObject("lengthText")) ?: "--:--",
-            viewCount = InnerTubeJson.text(renderer.optJSONObject("shortViewCountText"))
-                ?: InnerTubeJson.text(renderer.optJSONObject("viewCountText"))
-                ?: "",
-            publishedTime = InnerTubeJson.text(renderer.optJSONObject("publishedTimeText"))
-                ?: "",
-            thumbnailUrl = "https://i.ytimg.com/vi/$id/hqdefault.jpg",
-            category = "YouTube",
-            channelAvatarUrl = avatar
-        )
     }
 }

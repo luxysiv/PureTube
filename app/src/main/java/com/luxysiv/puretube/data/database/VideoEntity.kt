@@ -27,21 +27,19 @@ data class VideoEntity(
     @ColumnInfo(defaultValue = "0") val favoriteAddedAt: Long = 0L,
     @ColumnInfo(defaultValue = "0") val watchLaterAddedAt: Long = 0L
 ) {
-    fun toVideoItem(): VideoItem {
-        return VideoItem(
-            id = videoId,
-            title = title,
-            channelTitle = channelTitle,
-            channelId = channelId,
-            description = description,
-            duration = duration,
-            viewCount = viewCount,
-            publishedTime = publishedTime,
-            thumbnailUrl = if (thumbnailUrl.isNotBlank()) thumbnailUrl else "https://i.ytimg.com/vi/$videoId/hqdefault.jpg",
-            category = category,
-            channelAvatarUrl = channelAvatarUrl
-        )
-    }
+    fun toVideoItem(): VideoItem = VideoItem(
+        id = videoId,
+        title = title,
+        channelTitle = channelTitle,
+        channelId = channelId,
+        description = description,
+        duration = duration,
+        viewCount = viewCount,
+        publishedTime = publishedTime,
+        thumbnailUrl = thumbnailUrl,
+        category = category,
+        channelAvatarUrl = channelAvatarUrl
+    ).withMappedDefaults()
 
     companion object {
         fun fromVideoItem(

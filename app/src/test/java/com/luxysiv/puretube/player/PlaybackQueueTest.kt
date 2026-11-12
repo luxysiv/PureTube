@@ -164,4 +164,114 @@ class PlaybackQueueTest {
         assertTrue(needsNewMix)
         assertNull(queue.state.value.mix)
     }
+
+    @Test
+    fun `next navigation prefers the native playlist item`() {
+        val queue = PlaybackQueue()
+        queue.onPlayStarted(a, PlaybackOrigin.USER, previous = null)
+        queue.addToQueue(b)
+
+        assertEquals(PlaybackNavigation.NativeNext, queue.nextNavigation(hasNativeNext = true))
+    }
+
+    @Test
+    fun `next navigation plays the queue target with next origin`() {
+        val queue = PlaybackQueue()
+        queue.onPlayStarted(a, PlaybackOrigin.USER, previous = null)
+        queue.addToQueue(b)
+
+        val navigation = queue.nextNavigation(hasNativeNext = false)
+
+        assertTrue(navigation is PlaybackNavigation.Play)
+        navigation as PlaybackNavigation.Play
+        assertEquals(b, navigation.video)
+        assertEquals(PlaybackOrigin.NEXT, navigation.origin)
+    }
+
+    @Test
+    fun `next navigation asks for more mix before giving up`() {
+        val mix = MixPlaylist(id = "mix", videos = listOf(a), hasMore = true)
+        val queue = PlaybackQueue(mixLoader = { mix })
+        queue.onPlayStarted(a, PlaybackOrigin.USER, previous = null)
+        runBlocking { assertTrue(queue.loadMix(a.id)) }
+
+        assertEquals(
+            PlaybackNavigation.LoadMoreMix,
+            queue.nextNavigation(hasNativeNext = false)
+        )
+    }
+
+    @Test
+    fun `next navigation reports none when everything is exhausted`() {
+        val queue = PlaybackQueue()
+        queue.onPlayStarted(a, PlaybackOrigin.USER, previous = null)
+
+        assertEquals(
+            PlaybackNavigation.None,
+            queue.nextNavigation(hasNativeNext = false)
+        )
+    }
+
+    @Test
+    fun `previous navigation prefers the native playlist item`() {
+        val queue = PlaybackQueue()
+        queue.onPlayStarted(b, PlaybackOrigin.USER, previous = a)
+
+        assertEquals(
+            PlaybackNavigation.NativePrevious,
+            queue.previousNavigation(
+                hasNativePrevious = true,
+                positionMs = 60_000L,
+                seekThresholdMs = 3_000L
+            )
+        )
+    }
+
+    @Test
+    fun `previous navigation seeks to start after the threshold`() {
+        val queue = PlaybackQueue()
+        queue.onPlayStarted(b, PlaybackOrigin.USER, previous = a)
+
+        assertEquals(
+            PlaybackNavigation.SeekToStart,
+            queue.previousNavigation(
+                hasNativePrevious = false,
+                positionMs = 10_000L,
+                seekThresholdMs = 3_000L
+            )
+        )
+    }
+
+    @Test
+    fun `previous navigation plays the stack target with previous origin`() {
+        val queue = PlaybackQueue()
+        queue.onPlayStarted(a, PlaybackOrigin.USER, previous = null)
+        queue.onPlayStarted(b, PlaybackOrigin.USER, previous = a)
+
+        val navigation = queue.previousNavigation(
+            hasNativePrevious = false,
+            positionMs = 1_000L,
+            seekThresholdMs = 3_000L
+        )
+
+        assertTrue(navigation is PlaybackNavigation.Play)
+        navigation as PlaybackNavigation.Play
+        assertEquals(a, navigation.video)
+        assertEquals(PlaybackOrigin.PREVIOUS, navigation.origin)
+    }
+
+    @Test
+    fun `previous navigation falls back to seeking when no target exists`() {
+        val queue = PlaybackQueue()
+        queue.onPlayStarted(a, PlaybackOrigin.USER, previous = null)
+
+        assertEquals(
+            PlaybackNavigation.SeekToStart,
+            queue.previousNavigation(
+                hasNativePrevious = false,
+                positionMs = 1_000L,
+                seekThresholdMs = 3_000L
+            )
+        )
+    }
 }

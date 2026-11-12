@@ -9,14 +9,22 @@ data class VideoItem(
     val duration: String = "00:00",
     val viewCount: String = "0",
     val publishedTime: String = "",
-    val thumbnailUrl: String = "https://i.ytimg.com/vi/$id/hqdefault.jpg",
+    val thumbnailUrl: String = videoThumbnailUrl(id),
     val category: String = "General",
     /** Avatar thật của kênh (nếu nguồn dữ liệu trả về), dùng cho thẻ video. */
     val channelAvatarUrl: String = ""
 ) {
     val shareUrl: String
         get() = "https://www.youtube.com/watch?v=$id"
+
+    /** Bản sao đã điền thumbnail dự phòng khi nguồn dữ liệu trả về chuỗi rỗng. */
+    fun withMappedDefaults(): VideoItem =
+        if (thumbnailUrl.isBlank()) copy(thumbnailUrl = videoThumbnailUrl(id)) else this
 }
+
+/** URL thumbnail mặc định dùng chung cho mọi mapper video (domain/entity/JSON). */
+fun videoThumbnailUrl(videoId: String): String =
+    "https://i.ytimg.com/vi/$videoId/hqdefault.jpg"
 
 /** "01:02:03" / "4:05" -> tổng giây; 0 nếu không parse được (live, --:--...). */
 fun parseDurationSeconds(duration: String): Int = parseDurationSecondsOrNull(duration) ?: 0
