@@ -122,13 +122,18 @@ jobs:
       # Release asset KHÔNG tính vào quota Actions artifact (500 MB dùng chung
       # toàn tài khoản GitHub Free) nên tránh được lỗi
       # "Artifact storage quota has been hit".
-      # Chỉ chạy trên main (push hoặc workflow_dispatch), không chạy cho PR.
+      # TẠM THỜI: cho phép nhánh player-overlay phát hành APK test riêng
+      # (tag player-overlay-test) để kiểm thử trên thiết bị trước khi merge.
       - name: Publish Pre-release APK
-        if: env.HAS_SIGNING == 'true' && github.ref == 'refs/heads/main'
+        if: env.HAS_SIGNING == 'true' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/player-overlay')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="pre-release-latest"
+          if [ "${GITHUB_REF_NAME}" = "main" ]; then
+            TAG="pre-release-latest"
+          else
+            TAG="player-overlay-test"
+          fi
           APK_PATH=$(ls app/build/outputs/apk/release/*.apk 2>/dev/null | head -n 1)
           if [ -z "$APK_PATH" ]; then
             echo "Không tìm thấy APK release để đính kèm." >&2
