@@ -796,10 +796,13 @@ class PlayerNativeView @JvmOverloads constructor(
                 windowBottom.coerceAtMost(pageBottom)
             )
         }
-        if (fraction <= 0f) {
-            minimizeBackdropView.visibility = View.GONE
-            setMinimizeCorners(false)
-        }
+        // Không tắt nền/bo góc khi fraction == 0 ở đây. SpringAnimation luôn
+        // phát lại đúng giá trị bắt đầu ở frame đầu tiên (xem
+        // DynamicAnimation.doAnimationFrame), nên lần thu nhỏ bằng Back/chevron
+        // sẽ gọi setMinimizeProgress(0f) một lần trước khi tiến trình tăng.
+        // Nếu tắt ở đây, nền ảnh chụp biến mất và cửa sổ đen lộ ra suốt hiệu
+        // ứng, còn khung hình mất bo góc. Việc dọn dẹp chỉ thuộc về
+        // resetMinimizeTransform() (khi huỷ/trả về trang đầy đủ).
     }
 
     /**
