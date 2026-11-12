@@ -458,6 +458,7 @@ class PlaybackCoordinator(
                 autoRetryJob?.cancel()
                 autoRetryJob = null
                 autoRetryAttempt = 0
+                sessionPhase = SessionPhase.READY
                 _playback.update {
                     it.copy(failure = null, isWaitingForNetwork = false)
                 }
@@ -468,6 +469,10 @@ class PlaybackCoordinator(
             } finally {
                 if (generation == requestGeneration) {
                     isResolving = false
+                    if (sessionPhase == SessionPhase.RESOLVING) {
+                        // Resolve bị huỷ/thoát sớm mà chưa vào READY/FAILED: giữ pha trung tính.
+                        sessionPhase = SessionPhase.IDLE
+                    }
                     pendingPlayAfterResolve?.let { desired ->
                         pendingPlayAfterResolve = null
                         if (!desired) {
@@ -606,6 +611,7 @@ class PlaybackCoordinator(
         // Idempotent: HomeActivity/Application/Service có thể cùng báo thoát.
         if (isClosed) return
         isClosed = true
+        sessionPhase = SessionPhase.CLOSED
         generation += 1
         resolveJob?.cancel()
         resolveJob = null
@@ -1155,6 +1161,7 @@ class PlaybackCoordinator(
 
     private fun onFailure(error: AppError, detail: String?, waitingForNetwork: Boolean) {
         suppressAutoAdvance = true
+        sessionPhase = SessionPhase.FAILED
         _playback.update {
             it.copy(
                 isPlaying = false,

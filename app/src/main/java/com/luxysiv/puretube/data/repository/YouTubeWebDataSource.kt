@@ -62,19 +62,25 @@ object YouTubeWebDataSource {
     // API công khai
     // ------------------------------------------------------------------
 
-    /** Tìm kiếm video trên YouTube (thực sự online). Trả về rỗng nếu cả 2 nguồn đều lỗi. */
+    /**
+     * Tìm kiếm video trên YouTube (thực sự online).
+     *
+     * Trả về danh sách (có thể rỗng) khi ít nhất một nguồn parse thành công.
+     * Ném lỗi khi mọi nguồn đều thất bại (mạng/cấu hình/parse/response lỗi) để
+     * tầng trên phân biệt "không có kết quả" với lỗi.
+     */
     suspend fun search(query: String, limit: Int = 25): List<VideoItem> =
         withContext(Dispatchers.IO) {
             val trimmed = query.trim()
             if (trimmed.isEmpty()) return@withContext emptyList()
 
-            val fromApi = runAppCatching { innerTubeSearch(trimmed) }
-                .getOrElse(emptyList())
-            if (fromApi.isNotEmpty()) return@withContext fromApi.take(limit)
+            val fromApi = runAppCatching { innerTubeSearch(trimmed) }.getOrNull()
+            if (fromApi != null) return@withContext fromApi.take(limit)
 
-            val fromPage = runAppCatching { scrapeSearchPage(trimmed) }
-                .getOrElse(emptyList())
-            fromPage.take(limit)
+            val fromPage = runAppCatching { scrapeSearchPage(trimmed) }.getOrNull()
+            if (fromPage != null) return@withContext fromPage.take(limit)
+
+            throw IllegalStateException("Search failed: all sources unavailable")
         }
 
     /**
@@ -95,10 +101,11 @@ object YouTubeWebDataSource {
     // InnerTube (youtubei/v1/search)
     // ------------------------------------------------------------------
 
-    private fun innerTubeSearch(query: String): List<VideoItem> {
-        if (!ensureClientConfig()) return emptyList()
-        val key = apiKey ?: return emptyList()
-        val version = clientVersion ?: return emptyList()
+    /** @return danh sách đã parse (có thể rỗng) hoặc `null` nếu nguồn thất bại. */
+    private fun innerTubeSearch(query: String): List<VideoItem>? {
+        if (!ensureClientConfig()) return null
+        val key = apiKey ?: return null
+        val version = clientVersion ?: return null
 
         val payload = JSONObject()
             .put(
@@ -119,9 +126,9 @@ object YouTubeWebDataSource {
             url = "https://www.youtube.com/youtubei/v1/search?key=$key&prettyPrint=false",
             body = payload,
             userAgent = InnerTubeHttp.DESKTOP_USER_AGENT
-        ) ?: return emptyList()
-        val root = InnerTubeJson.parseObject(body) ?: return emptyList()
-        if (root.has("error")) return emptyList()
+        ) ?: return null
+        val root = InnerTubeJson.parseObject(body) ?: return null
+        if (root.has("error")) return null
         return collectVideos(root)
     }
 
@@ -499,14 +506,15 @@ object YouTubeWebDataSource {
     // Dự phòng: parse trang kết quả của YouTube
     // ------------------------------------------------------------------
 
-    private fun scrapeSearchPage(query: String): List<VideoItem> {
+    /** @return danh sách đã parse (có thể rỗng) hoặc `null` nếu nguồn thất bại. */
+    private fun scrapeSearchPage(query: String): List<VideoItem>? {
         val url = RESULTS_URL + URLEncoder.encode(query, "UTF-8")
-        val html = InnerTubeHttp.get(url) ?: return emptyList()
-        val json = extractInitialData(html) ?: return emptyList()
+        val html = InnerTubeHttp.get(url) ?: return null
+        val json = extractInitialData(html) ?: return null
         val root = try {
             JSONObject(json)
         } catch (_: Exception) {
-            return emptyList()
+            return null
         }
         return collectVideos(root)
     }
