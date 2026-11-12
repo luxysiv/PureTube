@@ -1280,13 +1280,22 @@ class PlaybackCoordinator(
     }
 
     private fun updateSettings(transform: (AppSettings) -> AppSettings): AppSettings {
-        val updated = transform(_settings.value)
+        val previous = _settings.value
+        val updated = transform(previous)
         _settings.value = updated
         settingsStore.save(updated)
         publishSettings(updated)
         engine.player.pauseAtEndOfMediaItems = !updated.autoNext ||
             queue.state.value.repeatMode == RepeatMode.ONE
-        applyNetworkQuality()
+        // Chất lượng progressive phải thay MediaItem (tốn kém). Chỉ áp lại khi
+        // các mức chất lượng/Data Saver thực sự đổi; bật tắt phụ đề hay tốc độ
+        // không được kéo theo việc dựng lại playlist.
+        if (previous.qualityHeight != updated.qualityHeight ||
+            previous.qualityMobileHeight != updated.qualityMobileHeight ||
+            previous.dataSaver != updated.dataSaver
+        ) {
+            applyNetworkQuality()
+        }
         return updated
     }
 

@@ -4,6 +4,8 @@ import android.app.Application
 import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.viewModelScope
+import com.luxysiv.puretube.data.database.VideoEntity
+import com.luxysiv.puretube.data.local.AppSettings
 import com.luxysiv.puretube.data.local.BackupManager
 import com.luxysiv.puretube.ui.base.PureTubeViewModel
 import kotlinx.coroutines.Dispatchers
@@ -51,26 +53,58 @@ class SettingsViewModel(application: Application) : PureTubeViewModel(applicatio
                         ?.use { it.readText() }
                 }.getOrNull()
             }
+            // Kiểm tra toàn bộ tệp trước khi chạm vào dữ liệu người dùng.
             val payload = raw?.let { BackupManager.parse(it) }
             if (payload == null) {
                 postMessage("Tệp sao lưu không hợp lệ")
                 return@launch
             }
 
+            // Chụp trạng thái hiện tại để hoàn tác nếu ghi dở dang.
+            val previousSettings = settings
+            val previousSearches = searchHistoryStore.load()
+            val previousVideos = runCatching { videoDao.getAllVideosOnce() }
+                .getOrDefault(emptyList())
+
             val restored = runCatching {
                 if (payload.videos.isNotEmpty()) {
                     videoDao.insertAll(payload.videos)
                 }
                 searchHistoryStore.replaceAll(payload.recentSearches)
+                // Coordinator tự áp cài đặt vào player, SponsorBlock và network quality.
+                playbackController.replaceSettings(payload.settings)
             }.isSuccess
+
             if (!restored) {
-                postMessage("Không thể khôi phục dữ liệu video")
+                rollbackImport(previousSettings, previousSearches, previousVideos)
+                postMessage("Không thể khôi phục dữ liệu, đã hoàn tác thay đổi")
                 return@launch
             }
-
-            // Coordinator tự áp cài đặt vào player, SponsorBlock và network quality.
-            playbackController.replaceSettings(payload.settings)
             postMessage("Đã khôi phục bản sao lưu")
+        }
+    }
+
+    /**
+     * Trả video/cài đặt/lịch sử tìm kiếm về ảnh chụp trước khi import.
+     *
+     * Chỉ là best-effort: nếu chính bước hoàn tác lỗi thì vẫn báo lỗi import cho
+     * người dùng thay vì crash, và dữ liệu còn lại vẫn nhất quán theo từng bảng.
+     */
+    private suspend fun rollbackImport(
+        previousSettings: AppSettings,
+        previousSearches: List<String>,
+        previousVideos: List<VideoEntity>
+    ) {
+        runCatching {
+            val previousIds = previousVideos.mapTo(HashSet()) { it.videoId }
+            // Bản ghi mới thêm bởi bản sao lưu không có trong ảnh chụp -> xoá.
+            videoDao.getAllVideosOnce()
+                .filterNot { it.videoId in previousIds }
+                .forEach { videoDao.delete(it.videoId) }
+            // Bản ghi bị REPLACE -> ghi đè lại đúng ảnh chụp cũ.
+            previousVideos.forEach { videoDao.insertOrUpdate(it) }
+            searchHistoryStore.replaceAll(previousSearches)
+            playbackController.replaceSettings(previousSettings)
         }
     }
 }

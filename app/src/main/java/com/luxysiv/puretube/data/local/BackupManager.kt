@@ -168,49 +168,4 @@ object BackupManager {
             hideDescription = optBoolean("hideDescription", defaults.hideDescription)
         )
     }
-
-    private fun VideoEntity.toJson(): JSONObject = JSONObject().apply {
-        put("videoId", videoId)
-        put("title", title)
-        put("channelTitle", channelTitle)
-        put("channelId", channelId)
-        put("description", description)
-        put("duration", duration)
-        put("viewCount", viewCount)
-        put("publishedTime", publishedTime)
-        put("thumbnailUrl", thumbnailUrl)
-        put("category", category)
-        put("channelAvatarUrl", channelAvatarUrl)
-        put("isFavorite", isFavorite)
-        put("isWatchLater", isWatchLater)
-        put("lastWatchedTimestamp", lastWatchedTimestamp)
-        put("watchProgressSeconds", watchProgressSeconds)
-        put("favoriteAddedAt", favoriteAddedAt)
-        put("watchLaterAddedAt", watchLaterAddedAt)
-    }
-
-    private fun JSONObject.toVideoEntity(): VideoEntity? {
-        val videoId = optString("videoId").trim()
-        val title = optString("title").trim()
-        if (videoId.isEmpty() || title.isEmpty()) return null
-        return VideoEntity(
-            videoId = videoId,
-            title = title,
-            channelTitle = optString("channelTitle", "YouTube"),
-            channelId = optString("channelId"),
-            description = optString("description"),
-            duration = optString("duration", "00:00"),
-            viewCount = optString("viewCount", "0"),
-            publishedTime = optString("publishedTime"),
-            thumbnailUrl = optString("thumbnailUrl"),
-            category = optString("category", "General"),
-            channelAvatarUrl = optString("channelAvatarUrl"),
-            isFavorite = optBoolean("isFavorite"),
-            isWatchLater = optBoolean("isWatchLater"),
-            lastWatchedTimestamp = optLong("lastWatchedTimestamp"),
-            watchProgressSeconds = optLong("watchProgressSeconds"),
-            favoriteAddedAt = optLong("favoriteAddedAt"),
-            watchLaterAddedAt = optLong("watchLaterAddedAt")
-        )
-    }
 }
