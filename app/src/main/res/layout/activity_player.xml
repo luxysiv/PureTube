@@ -19,6 +19,7 @@
             android:id="@+id/player_details_scroll"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
+            android:background="@color/pure_background"
             android:clipToPadding="false"
             android:fillViewport="true"
             android:scrollbars="none">

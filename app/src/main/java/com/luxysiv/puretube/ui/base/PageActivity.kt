@@ -4,6 +4,8 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
@@ -133,6 +135,47 @@ abstract class PageActivity : AppCompatActivity() {
             location[0] + target.width,
             location[1] + target.height
         )
+    }
+
+    /**
+     * Ảnh chụp nội dung trang để làm nền cho hiệu ứng thu nhỏ.
+     *
+     * Trang xem nằm trên một cửa sổ đục nên khi nội dung mờ dần sẽ lộ nền
+     * trắng của theme. Ảnh chụp này giúp hiệu ứng trông như đang thu nhỏ về
+     * đúng trang phía sau, giống YouTube.
+     *
+     * Chụp ở nửa độ phân giải vì ảnh chỉ hiện trong lúc thu nhỏ và nằm sau
+     * khung video, không cần sắc nét.
+     */
+    fun minimizeBackdrop(): Bitmap? {
+        val decor = window?.decorView ?: return null
+        val width = decor.width
+        val height = decor.height
+        if (width <= 0 || height <= 0) return null
+        val scale = 0.5f
+        // TextureView không vẽ được vào canvas phần mềm; ẩn khung video của
+        // mini player khi chụp để tránh lỗi và để lộ nền đen của thumbnail.
+        val videoContainer =
+            miniPlayer.findViewById<View>(R.id.mini_player_video_container)
+        val previousVisibility = videoContainer?.visibility
+        videoContainer?.visibility = View.INVISIBLE
+        return try {
+            val bitmap = Bitmap.createBitmap(
+                (width * scale).toInt().coerceAtLeast(1),
+                (height * scale).toInt().coerceAtLeast(1),
+                Bitmap.Config.RGB_565
+            )
+            val canvas = Canvas(bitmap)
+            // Phòng trường hợp view con không vẽ được, nền vẫn là màu trang.
+            canvas.drawColor(ContextCompat.getColor(this, R.color.pure_background))
+            canvas.scale(scale, scale)
+            decor.draw(canvas)
+            bitmap
+        } catch (_: Throwable) {
+            null
+        } finally {
+            if (previousVisibility != null) videoContainer?.visibility = previousVisibility
+        }
     }
 
     private fun collectUiState() {

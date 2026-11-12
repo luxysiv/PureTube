@@ -109,6 +109,10 @@ class PlayerActivity : AppCompatActivity() {
         applyWindowInsets()
 
         bindCallbacks()
+        // Chụp trang phía sau ngay khi mở trình phát (trang còn nguyên bố cục)
+        // để hiệu ứng thu nhỏ có nền thật thay vì nền trắng của cửa sổ. Đẩy
+        // sang frame kế tiếp để việc chụp không làm chậm frame đầu của player.
+        playerView.post { playerView.prepareMinimizeBackdrop() }
         registerBackNavigation()
         observeState()
     }
@@ -132,6 +136,9 @@ class PlayerActivity : AppCompatActivity() {
         playerView.onClose = { finishPlayer() }
         playerView.minimizeTargetProvider = {
             PageActivity.latestVisiblePage()?.miniPlayerVideoBoundsOnScreen()
+        }
+        playerView.minimizeBackdropProvider = {
+            PageActivity.latestVisiblePage()?.minimizeBackdrop()
         }
         playerView.onEnterPiP = { enterPiPMode() }
         playerView.onPrevious = viewModel::playPreviousVideo
