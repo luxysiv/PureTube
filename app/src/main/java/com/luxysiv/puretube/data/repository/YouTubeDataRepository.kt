@@ -249,6 +249,29 @@ object YouTubeDataRepository {
         }
 
     /**
+     * Trang kết quả tìm kiếm tiếp theo, nối bằng continuation token thật của
+     * InnerTube. Token do [searchItemsWithStatus] trả về; hết token thì YouTube
+     * đã hết kết quả và UI không gọi hàm này nữa.
+     */
+    suspend fun loadMoreSearchItemsWithStatus(token: String): AppResult<SearchPage> =
+        withContext(Dispatchers.IO) {
+            if (token.isBlank()) {
+                return@withContext AppResult.Success(SearchPage())
+            }
+
+            runAppCatching { YouTubeWebDataSource.searchPageContinuation(token) }.fold(
+                onSuccess = { page ->
+                    if (page == null) {
+                        AppResult.Failure(AppError.Network())
+                    } else {
+                        AppResult.Success(page)
+                    }
+                },
+                onFailure = { AppResult.Failure(it) }
+            )
+        }
+
+    /**
      * Một trang video của playlist (`browseId=VL<id>`) hoặc trang continuation.
      * Lỗi khi không tải được để UI phân biệt với playlist rỗng.
      */

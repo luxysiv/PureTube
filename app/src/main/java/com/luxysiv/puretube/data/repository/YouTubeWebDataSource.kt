@@ -107,18 +107,31 @@ object YouTubeWebDataSource {
      * Cùng quy ước lỗi với [search]: trả về trang (có thể rỗng) khi ít nhất
      * một nguồn parse thành công, ném lỗi khi mọi nguồn đều thất bại.
      */
-    suspend fun searchPage(query: String, limit: Int = 25): SearchPage =
+    suspend fun searchPage(query: String): SearchPage =
         withContext(Dispatchers.IO) {
             val trimmed = query.trim()
             if (trimmed.isEmpty()) return@withContext SearchPage()
 
             val fromApi = runAppCatching { innerTubeSearchPage(trimmed) }.getOrNull()
-            if (fromApi != null) return@withContext fromApi.take(limit)
+            if (fromApi != null) return@withContext fromApi
 
             val fromPage = runAppCatching { scrapeSearchPageItems(trimmed) }.getOrNull()
-            if (fromPage != null) return@withContext fromPage.take(limit)
+            if (fromPage != null) return@withContext fromPage
 
             throw IllegalStateException("Search failed: all sources unavailable")
+        }
+
+    /**
+     * Trang kết quả tiếp theo của tìm kiếm, dùng đúng token InnerTube trả về.
+     *
+     * Khác với trang đầu, continuation không có dự phòng scrape HTML: chỉ token
+     * của InnerTube mới nối đúng vào phiên tìm kiếm hiện tại. Trả `null` khi mạng
+     * lỗi hoặc YouTube từ chối token để UI hiện nút thử lại.
+     */
+    suspend fun searchPageContinuation(token: String): SearchPage? =
+        withContext(Dispatchers.IO) {
+            if (token.isBlank()) return@withContext null
+            runAppCatching { innerTubeSearchContinuation(token) }.getOrNull()
         }
 
     /**
@@ -179,37 +192,61 @@ object YouTubeWebDataSource {
 
     /** @return trang kết quả đã parse hoặc `null` nếu nguồn thất bại. */
     private fun innerTubeSearchPage(query: String): SearchPage? =
-        innerTubeSearchRoot(query)?.let { SearchPage(collectSearchItems(it)) }
+        innerTubeSearchRoot(query)?.let(::parseSearchPage)
 
-    private fun innerTubeSearchRoot(query: String): JSONObject? {
+    /** Trang tiếp theo: cùng endpoint `search`, chỉ đổi `query` thành `continuation`. */
+    private fun innerTubeSearchContinuation(token: String): SearchPage? =
+        postSearch(searchContext().put("continuation", token))?.let(::parseSearchPage)
+
+    private fun innerTubeSearchRoot(query: String): JSONObject? =
+        postSearch(searchContext().put("query", query))
+
+    private fun searchContext(): JSONObject {
+        ensureClientConfig()
+        val version = clientVersion.orEmpty()
+        return JSONObject().put(
+            "context",
+            JSONObject().put(
+                "client",
+                JSONObject()
+                    .put("clientName", "WEB")
+                    .put("clientVersion", version)
+                    .put("hl", "vi")
+                    .put("gl", "VN")
+            )
+        )
+    }
+
+    /** Gọi `youtubei/v1/search`; dùng chung cho trang đầu và continuation. */
+    private fun postSearch(payload: JSONObject): JSONObject? {
         if (!ensureClientConfig()) return null
         val key = apiKey ?: return null
-        val version = clientVersion ?: return null
-
-        val payload = JSONObject()
-            .put(
-                "context",
-                JSONObject().put(
-                    "client",
-                    JSONObject()
-                        .put("clientName", "WEB")
-                        .put("clientVersion", version)
-                        .put("hl", "vi")
-                        .put("gl", "VN")
-                )
-            )
-            .put("query", query)
-            .toString()
+        val version = clientVersion.orEmpty()
 
         val body = InnerTubeHttp.post(
             url = "https://www.youtube.com/youtubei/v1/search?key=$key&prettyPrint=false",
-            body = payload,
-            userAgent = InnerTubeHttp.DESKTOP_USER_AGENT
+            body = payload.toString(),
+            userAgent = InnerTubeHttp.DESKTOP_USER_AGENT,
+            extraHeaders = mapOf(
+                "X-Youtube-Client-Name" to "1",
+                "X-Youtube-Client-Version" to version
+            )
         ) ?: return null
         val root = InnerTubeJson.parseObject(body) ?: return null
         if (root.has("error")) return null
         return root
     }
+
+    /**
+     * Tách riêng để test bằng JSON mẫu: items + continuation token.
+     *
+     * Dùng cho cả response đầu và response continuation: token mới nằm cuối
+     * danh sách, có thể lấy bằng cùng bộ lọc `continuationItemRenderer`.
+     */
+    internal fun parseSearchPage(root: JSONObject): SearchPage = SearchPage(
+        items = collectSearchItems(root),
+        nextToken = firstContinuationToken(root)
+    )
 
     // ------------------------------------------------------------------
     // Feed danh mục (InnerTube browse)
@@ -692,7 +729,7 @@ object YouTubeWebDataSource {
         scrapeSearchRoot(query)?.let { collectVideos(it) }
 
     private fun scrapeSearchPageItems(query: String): SearchPage? =
-        scrapeSearchRoot(query)?.let { SearchPage(collectSearchItems(it)) }
+        scrapeSearchRoot(query)?.let(::parseSearchPage)
 
     private fun scrapeSearchRoot(query: String): JSONObject? {
         val url = RESULTS_URL + URLEncoder.encode(query, "UTF-8")

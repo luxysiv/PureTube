@@ -7,7 +7,7 @@ PureTube lấy dữ liệu công khai từ YouTube qua InnerTube (giao thức we
 ## Tính năng
 
 ### Xem video
-- Tìm kiếm video, gợi ý từ khóa thật từ YouTube, tìm bằng giọng nói.
+- Tìm kiếm video, gợi ý từ khóa thật từ YouTube, tìm bằng giọng nói; kết quả hiển thị dạng lưới thẻ như tab Thịnh hành và cuộn vô hạn bằng continuation token thật của InnerTube (video lẫn playlist, tự bỏ item trùng).
 - Trình phát DASH/HLS/MP4 với tự động chuyển nguồn khi một nguồn lỗi.
 - Chọn chất lượng (Tự động, 2160p, 1440p, 1080p, 720p, 480p, 360p...), tốc độ phát 0.5x–3x, bật/tắt phụ đề có sẵn của video.
 - Trình phát kiểu YouTube: nút play/pause lớn, tua 10 giây, video kế tiếp, thanh tiến trình đỏ kèm thời gian còn lại, khóa điều khiển khi xem toàn màn hình, tự ẩn HUD và chạm để hiện lại.
@@ -59,7 +59,7 @@ PureTube lấy dữ liệu công khai từ YouTube qua InnerTube (giao thức we
 - Bảng màu cố định giống YouTube — nền trắng/đen, chữ đen/trắng, điểm nhấn đỏ `#FF0000`, liên kết xanh (`#065FD4` ở nền sáng, `#3EA6FF` ở nền tối). Không dùng Material You động để giao diện luôn đồng nhất.
 - Tự theo chế độ Sáng/Tối của hệ thống, không có công tắc giao diện riêng.
 - Thanh điều hướng dưới gồm **Trang chủ · Đăng ký · Bạn**; tab Đăng ký hiển thị feed thật của các kênh người dùng đã đăng ký cục bộ.
-- Trang tìm kiếm toàn màn hình với ô tìm bo tròn, mic, gợi ý, lịch sử và bộ lọc sắp xếp.
+- Trang tìm kiếm toàn màn hình với ô tìm bo tròn, mic, gợi ý, lịch sử và bộ lọc sắp xếp. Kết quả dùng chung lưới thẻ video, chip và footer "Đang tải thêm…" với tab Thịnh hành; chạm cuối danh sách nối tiếp trang `youtubei/v1/search` bằng continuation token, có nút thử lại khi lỗi.
 - Trang "Bạn" có hồ sơ, chip bộ sưu tập (Lịch sử / Đã thích / Xem sau) và danh sách nhóm theo ngày; Cài đặt mở từ biểu tượng bánh răng.
 - Ba lớp kích thước cửa sổ:
   - **Compact (< 600dp)**: thanh điều hướng dưới, mini player nằm ngay trên thanh điều hướng.

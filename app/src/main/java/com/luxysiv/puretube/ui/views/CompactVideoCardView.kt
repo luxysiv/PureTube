@@ -14,7 +14,9 @@ import com.luxysiv.puretube.R
 import com.luxysiv.puretube.data.model.VideoItem
 
 /**
- * Thẻ video dạng hàng ngang (thumbnail bên trái) cho Tìm kiếm và "Bạn".
+ * Thẻ video dạng hàng ngang (thumbnail bên trái) cho Thư viện, Kênh,
+ * Playlist và danh sách liên quan trong trình phát. Kết quả Tìm kiếm dùng
+ * [VideoCardView] dạng lưới như tab Thịnh hành.
  *
  * [showSnippet] bật dòng mô tả hai dòng như kết quả tìm kiếm của YouTube.
  */

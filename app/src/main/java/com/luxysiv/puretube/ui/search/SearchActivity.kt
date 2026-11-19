@@ -12,6 +12,7 @@ import androidx.activity.viewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.luxysiv.puretube.error.AppError
 import com.luxysiv.puretube.ui.base.PageActivity
 import com.luxysiv.puretube.ui.components.watchProgressMap
 import com.luxysiv.puretube.ui.navigation.AppTab
@@ -58,6 +59,8 @@ class SearchActivity : PageActivity() {
         view.onMicClick = { launchVoiceSearch() }
         view.onVideoClick = { video -> playAndOpenPlayer(video) }
         view.onPlaylistClick = { playlist -> PlaylistActivity.start(this, playlist) }
+        view.onLoadMore = viewModel::loadMoreResults
+        view.onRetryLoadMore = viewModel::retryLoadMore
         view.onToggleFavorite = viewModel::toggleFavorite
         view.onToggleWatchLater = viewModel::toggleWatchLater
         view.onToggleSavePlaylist = viewModel::toggleSavedPlaylist
@@ -136,6 +139,21 @@ class SearchActivity : PageActivity() {
                 }
                 launch { viewModel.searchError.collect { searchView.setSearchError(it) } }
                 launch {
+                    combine(
+                        viewModel.isLoadingMore,
+                        viewModel.hasMoreResults,
+                        viewModel.loadMoreError
+                    ) { loadingMore, hasMore, error ->
+                        SearchPagination(loadingMore, hasMore, error)
+                    }.collect { state ->
+                        searchView.setPagination(
+                            loadingMore = state.loadingMore,
+                            hasMore = state.hasMore,
+                            error = state.error
+                        )
+                    }
+                }
+                launch {
                     viewModel.searchSuggestions.collect { searchView.setSuggestions(it) }
                 }
                 launch {
@@ -175,6 +193,12 @@ class SearchActivity : PageActivity() {
         val watchLater: Set<String>,
         val watched: Set<String>,
         val progress: Map<String, Float>
+    )
+
+    private data class SearchPagination(
+        val loadingMore: Boolean,
+        val hasMore: Boolean,
+        val error: AppError?
     )
 
     private companion object {

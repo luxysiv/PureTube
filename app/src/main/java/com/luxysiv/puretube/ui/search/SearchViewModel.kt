@@ -40,6 +40,18 @@ class SearchViewModel(application: Application) : PureTubeViewModel(application)
     private val _searchError = MutableStateFlow<AppError?>(null)
     val searchError: StateFlow<AppError?> = _searchError.asStateFlow()
 
+    /** Đang nối trang kết quả tiếp theo bằng continuation của InnerTube. */
+    private val _isLoadingMore = MutableStateFlow(false)
+    val isLoadingMore: StateFlow<Boolean> = _isLoadingMore.asStateFlow()
+
+    /** YouTube còn trả token continuation cho từ khoá hiện tại. */
+    private val _hasMoreResults = MutableStateFlow(false)
+    val hasMoreResults: StateFlow<Boolean> = _hasMoreResults.asStateFlow()
+
+    /** Lỗi khi nối trang; khác với [searchError] của lần tìm đầu tiên. */
+    private val _loadMoreError = MutableStateFlow<AppError?>(null)
+    val loadMoreError: StateFlow<AppError?> = _loadMoreError.asStateFlow()
+
     /** Gợi ý tìm kiếm THẬT từ YouTube autocomplete (giống danh sách chữ của youtube.com). */
     private val _searchSuggestions = MutableStateFlow<List<String>>(emptyList())
     val searchSuggestions: StateFlow<List<String>> = _searchSuggestions.asStateFlow()
@@ -58,6 +70,16 @@ class SearchViewModel(application: Application) : PureTubeViewModel(application)
     // Debounce cho gợi ý tìm kiếm (autocomplete)
     private var suggestionJob: Job? = null
 
+    // Trang kết quả tiếp theo đang tải (tối đa một job tại một thời điểm).
+    private var loadMoreJob: Job? = null
+
+    // Token continuation của phiên tìm kiếm hiện tại, do InnerTube trả về.
+    private var nextPageToken = ""
+
+    // YouTube đôi khi trả trang rỗng kèm token mới: giới hạn 2 lần liên tiếp
+    // để lưới không tự gọi continuation mãi khi đã hết kết quả thật.
+    private var emptyContinuationPages = 0
+
     // Đánh dấu lượt tìm kiếm mới nhất để bỏ qua kết quả của lượt đã huỷ
     private var searchRequestId = 0
 
@@ -74,8 +96,9 @@ class SearchViewModel(application: Application) : PureTubeViewModel(application)
         _searchQuery.value = query
         searchJob?.cancel()
         suggestionJob?.cancel()
+        loadMoreJob?.cancel()
         searchRequestId++
-        _searchError.value = null
+        resetPagination()
 
         if (query.isBlank()) {
             _searchResults.value = emptyList()
@@ -124,10 +147,12 @@ class SearchViewModel(application: Application) : PureTubeViewModel(application)
 
         searchJob?.cancel()
         suggestionJob?.cancel()
+        loadMoreJob?.cancel()
         _searchSuggestions.value = emptyList()
         _searchQuery.value = trimmed
         _isShowingResults.value = true
         _searchError.value = null
+        resetPagination()
 
         val requestId = ++searchRequestId
         searchJob = viewModelScope.launch {
@@ -138,11 +163,83 @@ class SearchViewModel(application: Application) : PureTubeViewModel(application)
             val result = YouTubeDataRepository.searchItemsWithStatus(trimmed)
 
             if (requestId == searchRequestId) {
-                _searchResults.value = prioritizeWatched(result.getOrNull()?.items.orEmpty())
+                val page = result.getOrNull()
+                _searchResults.value = prioritizeWatched(page?.items.orEmpty())
+                nextPageToken = page?.nextToken.orEmpty()
+                _hasMoreResults.value = page?.hasMore == true
                 _searchError.value = result.errorOrNull()
                 _isSearching.value = false
             }
         }
+    }
+
+    /**
+     * Nối thêm một trang kết quả bằng continuation token thật của YouTube.
+     *
+     * Mỗi phiên tìm kiếm có một token riêng: đổi từ khoá hoặc tìm lại sẽ huỷ
+     * token cũ, nên kết quả trả về muộn của phiên trước bị bỏ qua.
+     */
+    fun loadMoreResults() {
+        val token = nextPageToken
+        if (token.isBlank() || _isSearching.value || _isLoadingMore.value) return
+        if (!_hasMoreResults.value || _loadMoreError.value != null) return
+
+        val requestId = searchRequestId
+        loadMoreJob = viewModelScope.launch {
+            _isLoadingMore.value = true
+            val result = YouTubeDataRepository.loadMoreSearchItemsWithStatus(token)
+
+            if (requestId != searchRequestId || nextPageToken != token) {
+                return@launch
+            }
+
+            result.fold(
+                onSuccess = { page ->
+                    _searchResults.value = mergeResults(_searchResults.value, page.items)
+                    emptyContinuationPages =
+                        if (page.items.isEmpty()) emptyContinuationPages + 1 else 0
+                    // Token lặp lại, rỗng hoặc trang rỗng liên tiếp nghĩa là hết kết quả.
+                    val newerToken = page.nextToken.takeIf {
+                        it.isNotBlank() && it != token && emptyContinuationPages < 3
+                    }.orEmpty()
+                    nextPageToken = newerToken
+                    _hasMoreResults.value = newerToken.isNotBlank()
+                    _loadMoreError.value = null
+                },
+                onFailure = { error -> _loadMoreError.value = error }
+            )
+            _isLoadingMore.value = false
+        }
+    }
+
+    /** Bấm "Thử lại" ở footer: xoá lỗi rồi tải tiếp đúng token hiện tại. */
+    fun retryLoadMore() {
+        if (_loadMoreError.value == null) return
+        _loadMoreError.value = null
+        loadMoreResults()
+    }
+
+    private fun resetPagination() {
+        nextPageToken = ""
+        emptyContinuationPages = 0
+        _isLoadingMore.value = false
+        _hasMoreResults.value = false
+        _loadMoreError.value = null
+    }
+
+    /** Gộp item mới vào cuối danh sách, bỏ item trùng video/playlist đã có. */
+    private fun mergeResults(
+        current: List<SearchItem>,
+        incoming: List<SearchItem>
+    ): List<SearchItem> {
+        if (incoming.isEmpty()) return current
+        val seen = current.mapTo(HashSet(current.size)) { it.identityKey() }
+        return current + incoming.filter { seen.add(it.identityKey()) }
+    }
+
+    private fun SearchItem.identityKey(): String = when (this) {
+        is SearchItem.Video -> "video:${video.id}"
+        is SearchItem.Playlist -> "playlist:${playlist.id}"
     }
 
     /**
@@ -191,6 +288,7 @@ class SearchViewModel(application: Application) : PureTubeViewModel(application)
     override fun onCleared() {
         searchJob?.cancel()
         suggestionJob?.cancel()
+        loadMoreJob?.cancel()
         super.onCleared()
     }
 }

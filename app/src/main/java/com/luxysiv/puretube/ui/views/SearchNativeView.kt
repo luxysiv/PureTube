@@ -1,7 +1,6 @@
 package com.luxysiv.puretube.ui.views
 
 import android.content.Context
-import android.graphics.Rect
 import android.graphics.Typeface
 import android.text.Editable
 import android.text.SpannableString
@@ -23,20 +22,24 @@ import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.luxysiv.puretube.R
 import com.luxysiv.puretube.data.model.PlaylistItem
 import com.luxysiv.puretube.data.model.SearchItem
 import com.luxysiv.puretube.data.model.VideoItem
 import com.luxysiv.puretube.error.AppError
+import com.luxysiv.puretube.ui.adaptive.videoGridColumnsForWidth
 import com.luxysiv.puretube.util.presentation
 
 /**
  * Nội dung Tìm kiếm native.
  *
- * Giữ nguyên các trạng thái của bản Compose: trống (lịch sử + gợi ý), đang gõ
- * (gợi ý), đang tải và kết quả kèm chip sắp xếp. Activity chỉ cần đẩy trạng
- * thái từ ViewModel vào các hàm `set...`.
+ * Giữ nguyên các trạng thái: trống (lịch sử + gợi ý), đang gõ (gợi ý), đang
+ * tải và kết quả. Phần kết quả dùng cùng lưới thẻ video, chip và footer tải
+ * tiếp với tab Thịnh hành của Trang chủ; cuộn gần cuối sẽ nối trang InnerTube
+ * kế tiếp bằng continuation token thật. Activity chỉ cần đẩy trạng thái từ
+ * ViewModel vào các hàm `set...`.
  */
 class SearchNativeView @JvmOverloads constructor(
     context: Context,
@@ -62,6 +65,9 @@ class SearchNativeView @JvmOverloads constructor(
     private var recentSearches: List<String> = emptyList()
     private var popularSearches: List<String> = emptyList()
     private var results: List<SearchItem> = emptyList()
+    private var isLoadingMore = false
+    private var hasMoreResults = false
+    private var loadMoreError: AppError? = null
     private var watchedIds: Set<String> = emptySet()
     private var favoriteIds: Set<String> = emptySet()
     private var watchLaterIds: Set<String> = emptySet()
@@ -81,6 +87,8 @@ class SearchNativeView @JvmOverloads constructor(
     var onMicClick: (() -> Unit)? = null
     var onVideoClick: ((VideoItem) -> Unit)? = null
     var onPlaylistClick: ((PlaylistItem) -> Unit)? = null
+    var onLoadMore: (() -> Unit)? = null
+    var onRetryLoadMore: (() -> Unit)? = null
     var onToggleFavorite: ((VideoItem) -> Unit)? = null
     var onToggleWatchLater: ((VideoItem) -> Unit)? = null
     var onToggleSavePlaylist: ((PlaylistItem) -> Unit)? = null
@@ -97,7 +105,18 @@ class SearchNativeView @JvmOverloads constructor(
         list = findViewById(R.id.search_list)
 
         list.adapter = adapter
-        list.addItemDecoration(SearchResultDecoration())
+        // Cùng khoảng cách lưới với tab Thịnh hành.
+        list.addItemDecoration(SpacingItemDecoration(context.dp(16f)))
+
+        // Cuộn gần cuối kết quả thì nối trang InnerTube kế tiếp. Giống Trang
+        // chủ: không tự thử lại khi footer đang hiện lỗi.
+        list.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
+                if (dy <= 0) return
+                maybeLoadMore()
+            }
+        })
+
         updateLayoutMetrics()
 
         backButton.setOnClickListener { onBackClick?.invoke() }
@@ -136,7 +155,8 @@ class SearchNativeView @JvmOverloads constructor(
     fun updateLayoutMetrics() {
         val widthDp = resources.configuration.screenWidthDp
         val compact = widthDp < 600
-        val newColumns = if (widthDp >= 840) 2 else 1
+        val newColumns = videoGridColumnsForWidth(widthDp)
+        val newPadding = context.dp(if (compact) 16f else 24f)
 
         if (newColumns != columns || list.layoutManager == null) {
             columns = newColumns
@@ -147,8 +167,11 @@ class SearchNativeView @JvmOverloads constructor(
             }
             list.layoutManager = manager
         }
-        val extraHorizontal = if (compact) 0 else context.dp(8f)
-        list.setPadding(extraHorizontal, 0, extraHorizontal, context.dp(24f))
+        // Giống lưới Thịnh hành: padding half-spacing cộng thêm 8dp để ô đầu/cuối
+        // thẳng hàng với chip và thanh tìm kiếm.
+        val gridEdgePadding = newPadding - context.dp(8f)
+        list.setPadding(gridEdgePadding, 0, gridEdgePadding, context.dp(32f))
+        render()
     }
 
     // ------------------------------------------------------------------
@@ -199,6 +222,14 @@ class SearchNativeView @JvmOverloads constructor(
 
     fun setResults(values: List<SearchItem>) {
         results = values
+        render()
+    }
+
+    /** Trạng thái nối trang: đang tải, còn token hay đang lỗi. */
+    fun setPagination(loadingMore: Boolean, hasMore: Boolean, error: AppError?) {
+        isLoadingMore = loadingMore
+        hasMoreResults = hasMore
+        loadMoreError = error
         render()
     }
 
@@ -260,6 +291,22 @@ class SearchNativeView @JvmOverloads constructor(
         clearFocusAndHideKeyboard()
     }
 
+    /**
+     * Chủ động nối thêm trang khi danh sách chưa đủ dài để cuộn (tablet nhiều
+     * cột) hoặc người dùng đã chạm cuối. Các cờ được ViewModel cập nhật đồng bộ
+     * ngay khi `onLoadMore` gọi, nên không tạo nhiều request trùng nhau.
+     */
+    private fun maybeLoadMore() {
+        if (!isShowingResults || isSearching || isLoadingMore) return
+        if (!hasMoreResults || loadMoreError != null) return
+        val manager = list.layoutManager as? LinearLayoutManager ?: return
+        val last = manager.findLastVisibleItemPosition()
+        val count = list.adapter?.itemCount ?: 0
+        if (last == RecyclerView.NO_POSITION || last >= count - 3) {
+            onLoadMore?.invoke()
+        }
+    }
+
     // ------------------------------------------------------------------
     // Dựng danh sách
     // ------------------------------------------------------------------
@@ -282,6 +329,7 @@ class SearchNativeView @JvmOverloads constructor(
         }
 
         adapter.submit(rows, this)
+        if (isShowingResults) list.post { maybeLoadMore() }
     }
 
     private fun onWatchLaterIdsCallback(): ((VideoItem) -> Unit)? =
@@ -363,6 +411,15 @@ class SearchNativeView @JvmOverloads constructor(
                 )
             }
         }
+
+        // Footer giống Thịnh hành: spinner hoặc lỗi kèm nút thử lại, luôn ở cuối.
+        if (results.isNotEmpty()) {
+            val moreError = loadMoreError
+            when {
+                moreError != null -> rows += SearchRow.LoadMoreError(moreError)
+                isLoadingMore -> rows += SearchRow.LoadingMore
+            }
+        }
         return rows
     }
 
@@ -426,6 +483,10 @@ class SearchNativeView @JvmOverloads constructor(
         data class Playlist(val playlist: PlaylistItem, val isSaved: Boolean = false) : SearchRow
 
         data class Empty(val query: String) : SearchRow
+
+        data object LoadingMore : SearchRow
+
+        data class LoadMoreError(val error: AppError) : SearchRow
     }
 
     private inner class SearchAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
@@ -452,6 +513,8 @@ class SearchNativeView @JvmOverloads constructor(
                         old is SearchRow.Empty && new is SearchRow.Empty -> old.query == new.query
                         old is SearchRow.Error && new is SearchRow.Error -> true
                         old is SearchRow.SortChips && new is SearchRow.SortChips -> true
+                        old is SearchRow.LoadingMore && new is SearchRow.LoadingMore -> true
+                        old is SearchRow.LoadMoreError && new is SearchRow.LoadMoreError -> true
                         else -> false
                     }
                 }
@@ -465,7 +528,7 @@ class SearchNativeView @JvmOverloads constructor(
         }
 
         fun isFullSpan(position: Int): Boolean = when (rows.getOrNull(position)) {
-            is SearchRow.Video, is SearchRow.Playlist -> false
+            is SearchRow.Video -> false
             else -> true
         }
 
@@ -479,6 +542,7 @@ class SearchNativeView @JvmOverloads constructor(
             is SearchRow.Playlist -> TYPE_PLAYLIST
             is SearchRow.Empty -> TYPE_EMPTY
             is SearchRow.Error -> TYPE_ERROR
+            is SearchRow.LoadingMore, is SearchRow.LoadMoreError -> TYPE_LOAD_MORE
         }
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
@@ -492,7 +556,7 @@ class SearchNativeView @JvmOverloads constructor(
                 TYPE_CHIPS -> ChipsHolder(inflater.inflate(R.layout.view_search_chips, parent, false))
 
                 TYPE_VIDEO -> {
-                    val card = CompactVideoCardView(parent.context)
+                    val card = VideoCardView(parent.context)
                     card.layoutParams = RecyclerView.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.WRAP_CONTENT
@@ -510,7 +574,15 @@ class SearchNativeView @JvmOverloads constructor(
                 }
 
                 TYPE_EMPTY -> EmptyHolder(inflater.inflate(R.layout.view_search_empty, parent, false))
-                else -> ErrorHolder(inflater.inflate(R.layout.view_search_error, parent, false))
+                TYPE_ERROR -> ErrorHolder(inflater.inflate(R.layout.view_search_error, parent, false))
+                else -> {
+                    val footer = LoadMoreView(parent.context)
+                    footer.layoutParams = RecyclerView.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    )
+                    LoadMoreHolder(footer)
+                }
             }
         }
 
@@ -527,7 +599,6 @@ class SearchNativeView @JvmOverloads constructor(
                         isFavorite = favoriteIds.contains(video.id),
                         isWatchLater = watchLaterIds.contains(video.id),
                         progressFraction = watchProgress[video.id] ?: 0f,
-                        showSnippet = true,
                         actions = currentActions
                     )
                 }
@@ -542,6 +613,12 @@ class SearchNativeView @JvmOverloads constructor(
                 is SearchRow.Empty -> (holder as EmptyHolder).bind(row.query)
                 is SearchRow.Error -> (holder as ErrorHolder).bind(row.error) {
                     host?.submitSearch(query)
+                }
+                is SearchRow.LoadingMore -> (holder as LoadMoreHolder).card.bind(null) {
+                    onLoadMore?.invoke()
+                }
+                is SearchRow.LoadMoreError -> (holder as LoadMoreHolder).card.bind(row.error) {
+                    onRetryLoadMore?.invoke()
                 }
             }
         }
@@ -623,39 +700,11 @@ class SearchNativeView @JvmOverloads constructor(
         }
     }
 
-    private inner class SearchResultDecoration : RecyclerView.ItemDecoration() {
-        override fun getItemOffsets(
-            outRect: Rect,
-            view: View,
-            parent: RecyclerView,
-            state: RecyclerView.State
-        ) {
-            val position = parent.getChildAdapterPosition(view)
-            if (position == RecyclerView.NO_POSITION || adapter.isFullSpan(position)) {
-                outRect.set(0, 0, 0, 0)
-                return
-            }
-            val outer = context.dp(16f)
-            val verticalHalf = context.dp(5f)
-            if (columns <= 1) {
-                outRect.set(outer, verticalHalf, outer, verticalHalf)
-            } else {
-                val halfGap = context.dp(8f)
-                val lp = view.layoutParams as? GridLayoutManager.LayoutParams
-                val spanIndex = lp?.spanIndex ?: 0
-                outRect.set(
-                    if (spanIndex == 0) outer else halfGap,
-                    verticalHalf,
-                    if (spanIndex == columns - 1) outer else halfGap,
-                    verticalHalf
-                )
-            }
-        }
-    }
-
-    private class VideoHolder(val card: CompactVideoCardView) : RecyclerView.ViewHolder(card)
+    private class VideoHolder(val card: VideoCardView) : RecyclerView.ViewHolder(card)
 
     private class PlaylistHolder(val card: PlaylistCardView) : RecyclerView.ViewHolder(card)
+
+    private class LoadMoreHolder(val card: LoadMoreView) : RecyclerView.ViewHolder(card)
 
     private inner class EmptyHolder(view: View) : RecyclerView.ViewHolder(view) {
         private val title: TextView = view.findViewById(R.id.search_empty_title)
@@ -729,5 +778,6 @@ class SearchNativeView @JvmOverloads constructor(
         const val TYPE_EMPTY = 4
         const val TYPE_ERROR = 5
         const val TYPE_PLAYLIST = 6
+        const val TYPE_LOAD_MORE = 7
     }
 }

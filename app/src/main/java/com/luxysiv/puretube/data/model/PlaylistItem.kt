@@ -35,10 +35,19 @@ sealed interface SearchItem {
     data class Playlist(val playlist: PlaylistItem) : SearchItem
 }
 
-/** Kết quả tìm kiếm đã tách sẵn video/playlist để UI và tầng trên dùng lại. */
+/**
+ * Kết quả tìm kiếm đã tách sẵn video/playlist để UI và tầng trên dùng lại.
+ *
+ * [nextToken] là continuation token thật do InnerTube `search` trả về; rỗng
+ * nghĩa là YouTube đã hết kết quả. Token được giữ nguyên khi cắt bớt items để
+ * tầng trên vẫn nối đúng trang kế tiếp.
+ */
 data class SearchPage(
-    val items: List<SearchItem> = emptyList()
+    val items: List<SearchItem> = emptyList(),
+    val nextToken: String = ""
 ) {
+    val hasMore: Boolean get() = nextToken.isNotBlank()
+
     val videos: List<VideoItem>
         get() = items.mapNotNull { (it as? SearchItem.Video)?.video }
 
