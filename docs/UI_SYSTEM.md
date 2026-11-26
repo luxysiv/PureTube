@@ -328,6 +328,8 @@ Card trong cùng một lưới phải cùng chiều cao thumbnail; metadata đư
 
 Tỷ lệ supporting pane: Medium `50/50` nếu nội dung phụ ngắn; Expanded `70/30`. Không bao giờ ép video xuống dưới 320dp chiều cao khi còn có thể xếp ngang.
 
+Quyết định implement: Settings dùng supporting pane thật ở Expanded (nhóm trái, nội dung + chú thích phải, `30/70`); Playlist / Channel / Library giữ Feed ở mọi lớp vì canonical cho phép `Feed hoặc List-detail` và các màn này không có payload chi tiết độc lập để tách pane.
+
 ### 4.4 Insets & edge-to-edge
 
 - `PageActivity` bật edge-to-edge. Insets được áp tập trung:

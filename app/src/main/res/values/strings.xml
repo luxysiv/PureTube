@@ -199,6 +199,7 @@
     <string name="settings_section_content">NỘI DUNG TRANG XEM</string>
     <string name="settings_section_data">DỮ LIỆU &amp; LỊCH SỬ</string>
     <string name="settings_section_about">VỀ PURETUBE</string>
+    <string name="settings_nav_profile">Hồ sơ</string>
     <string name="settings_auto">Tự động</string>
     <string name="settings_default">Mặc định</string>
     <string name="settings_custom">Tùy chỉnh</string>

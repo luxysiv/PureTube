@@ -10,8 +10,10 @@ import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.luxysiv.puretube.BuildConfig
@@ -100,9 +102,13 @@ class SettingsNativeView @JvmOverloads constructor(
 ) : LinearLayout(context, attrs, defStyleAttr), LayoutMetricsAwareView {
 
     private val list: RecyclerView
+    private val settingsNav: RecyclerView
+    private val navDivider: View
     private val adapter = SettingsAdapter()
+    private val navAdapter = SettingsNavAdapter()
 
     private var state = SettingsState()
+    private var currentRows: List<SettingsRow> = emptyList()
     private var columns = 1
 
     var onBack: (() -> Unit)? = null
@@ -140,7 +146,11 @@ class SettingsNativeView @JvmOverloads constructor(
         LayoutInflater.from(context).inflate(R.layout.view_settings, this, true)
 
         list = findViewById(R.id.settings_list)
+        settingsNav = findViewById(R.id.settings_nav)
+        navDivider = findViewById(R.id.settings_nav_divider)
         list.adapter = adapter
+        settingsNav.layoutManager = LinearLayoutManager(context)
+        settingsNav.adapter = navAdapter
         findViewById<ImageButton>(R.id.settings_back).setOnClickListener {
             onBack?.invoke()
         }
@@ -154,14 +164,21 @@ class SettingsNativeView @JvmOverloads constructor(
 
     fun setState(state: SettingsState) {
         this.state = state
-        adapter.submit(buildRows(state))
+        currentRows = buildRows(state)
+        adapter.submit(currentRows)
+        refreshNav()
     }
 
     override fun onWindowWidthChanged(widthDp: Int) = updateLayoutMetrics(widthDp)
 
     fun updateLayoutMetrics(widthDp: Int = currentWindowWidthDp()) {
         val widthClass = windowWidthClassForWidth(widthDp)
-        val newColumns = settingsColumnsForWidth(widthDp)
+        // §4.3: Expanded tách nhóm cài đặt sang pane trái; phần nội dung bên
+        // phải hẹp hơn nên dùng 1 cột để giữ chú thích dễ đọc.
+        val useSupportingPane = widthClass == WindowWidthClass.Expanded
+        settingsNav.visibility = if (useSupportingPane) View.VISIBLE else View.GONE
+        navDivider.visibility = if (useSupportingPane) View.VISIBLE else View.GONE
+        val newColumns = if (useSupportingPane) 1 else settingsColumnsForWidth(widthDp)
         val padding = context.dp(
             when (widthClass) {
                 WindowWidthClass.Compact -> 16f
@@ -188,7 +205,77 @@ class SettingsNativeView @JvmOverloads constructor(
             padding - context.dp(4f),
             context.dp(32f)
         )
+        if (useSupportingPane) refreshNav()
         adapter.notifyDataSetChanged()
+    }
+
+    /** Dựng danh mục bên trái từ các hàng Section hiện có. */
+    private fun refreshNav() {
+        if (settingsNav.visibility != View.VISIBLE) return
+        val items = ArrayList<NavItem>()
+        currentRows.forEachIndexed { index, row ->
+            val label = when (row) {
+                SettingsRow.Profile -> context.getString(R.string.settings_nav_profile)
+                is SettingsRow.Section -> row.title
+                SettingsRow.About -> context.getString(R.string.settings_section_about)
+                else -> return@forEachIndexed
+            }
+            items += NavItem(label, index)
+        }
+        navAdapter.submit(items)
+    }
+
+    private data class NavItem(val label: String, val targetPosition: Int)
+
+    private inner class SettingsNavAdapter : RecyclerView.Adapter<SettingsNavAdapter.NavHolder>() {
+        private var items: List<NavItem> = emptyList()
+        private var selectedPosition = 0
+
+        fun submit(newItems: List<NavItem>) {
+            items = newItems
+            notifyDataSetChanged()
+        }
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): NavHolder {
+            val view = LayoutInflater.from(parent.context)
+                .inflate(R.layout.view_settings_nav_item, parent, false)
+            return NavHolder(view)
+        }
+
+        override fun getItemCount(): Int = items.size
+
+        override fun onBindViewHolder(holder: NavHolder, position: Int) {
+            val item = items[position]
+            holder.bind(item, position == selectedPosition)
+            holder.itemView.setOnClickListener {
+                selectedPosition = position
+                notifyDataSetChanged()
+                val manager = list.layoutManager
+                if (manager is LinearLayoutManager) {
+                    manager.scrollToPositionWithOffset(item.targetPosition, 0)
+                }
+            }
+        }
+
+        inner class NavHolder(view: View) : RecyclerView.ViewHolder(view) {
+            val label: TextView = view.findViewById(R.id.settings_nav_label)
+
+            fun bind(item: NavItem, selected: Boolean) {
+                label.text = item.label
+                label.contentDescription = item.label
+                label.isSelected = selected
+                label.setBackgroundResource(
+                    if (selected) R.drawable.bg_nav_item_selected else R.drawable.bg_nav_item
+                )
+                label.setTextColor(
+                    ContextCompat.getColor(
+                        context,
+                        if (selected) R.color.pure_nav_selected
+                        else R.color.pure_on_surface_variant
+                    )
+                )
+            }
+        }
     }
 
     private fun buildRows(state: SettingsState): List<SettingsRow> {
