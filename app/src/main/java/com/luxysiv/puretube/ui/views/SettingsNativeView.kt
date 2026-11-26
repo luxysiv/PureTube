@@ -198,37 +198,36 @@ class SettingsNativeView @JvmOverloads constructor(
 
         rows += toggle(
             R.drawable.ic_headphones,
-            "Phát trong nền",
-            "Tiếp tục nghe khi chuyển ứng dụng hoặc tắt màn hình",
+            context.getString(R.string.settings_background_play),
+            context.getString(R.string.settings_background_play_desc),
             state.isBackgroundPlayEnabled
         ) { onToggleBackgroundPlay?.invoke() }
 
         rows += toggle(
             R.drawable.ic_skip_next,
-            "Tự phát video kế tiếp",
-            "Khi video kết thúc, tự động phát video liên quan đầu tiên",
+            context.getString(R.string.settings_auto_next),
+            context.getString(R.string.settings_auto_next_desc),
             state.isAutoNextEnabled
         ) { onToggleAutoNext?.invoke() }
 
         rows += toggle(
             R.drawable.ic_picture_in_picture,
-            "Tự chuyển hình trong hình",
-            "Thu nhỏ vào cửa sổ nổi khi bạn rời ứng dụng lúc đang phát",
+            context.getString(R.string.settings_auto_pip),
+            context.getString(R.string.settings_auto_pip_desc),
             state.isAutoPiPEnabled
         ) { onToggleAutoPiP?.invoke() }
 
         rows += toggle(
             R.drawable.ic_restore,
-            "Tiếp tục xem từ vị trí đã dừng",
-            "Tự tua đến chỗ đang xem dở khi mở lại video",
+            context.getString(R.string.settings_resume),
+            context.getString(R.string.settings_resume_desc),
             state.isResumeEnabled
         ) { onToggleResume?.invoke() }
 
         rows += toggle(
             R.drawable.ic_block,
-            "Bỏ qua đoạn tài trợ",
-            "Bật SponsorBlock để tự tua qua quảng cáo/tài trợ. Tắt là tắt hoàn toàn: " +
-                "không gọi máy chủ, không hiện marker hay nút bỏ qua.",
+            context.getString(R.string.settings_sponsor_block),
+            context.getString(R.string.settings_sponsor_block_desc),
             state.isSponsorBlockEnabled
         ) { onToggleSponsorBlock?.invoke() }
 
@@ -239,36 +238,36 @@ class SettingsNativeView @JvmOverloads constructor(
 
             rows += toggle(
                 R.drawable.ic_block,
-                "Miễn trừ kênh đang phát",
-                "Không tự tua đoạn tài trợ của kênh đang xem",
+                context.getString(R.string.settings_sponsor_whitelist_current),
+                context.getString(R.string.settings_sponsor_whitelist_current_desc),
                 state.isCurrentChannelSponsorWhitelisted
             ) { onToggleCurrentChannelSponsorWhitelist?.invoke() }
 
             rows += toggle(
                 R.drawable.ic_info,
-                "Thông báo khi bỏ qua",
-                "Hiện thông báo ngắn mỗi lần tự tua qua đoạn tài trợ",
+                context.getString(R.string.settings_sponsor_notify),
+                context.getString(R.string.settings_sponsor_notify_desc),
                 state.sponsorNotify
             ) { onSetSponsorNotify?.invoke(it) }
 
             rows += toggle(
                 R.drawable.ic_skip_next,
-                "Nút Bỏ qua / Hoàn tác",
-                "Hiện nút bỏ qua đoạn thủ công và hoàn tác trong 5 giây",
+                context.getString(R.string.settings_sponsor_skip_button),
+                context.getString(R.string.settings_sponsor_skip_button_desc),
                 state.sponsorShowSkipButton
             ) { onSetSponsorShowSkipButton?.invoke(it) }
 
             rows += toggle(
                 R.drawable.ic_restore,
-                "Tôn trọng thao tác tua lại",
-                "Tua lại vào đoạn đã bỏ qua thì cho xem hết đoạn đó",
+                context.getString(R.string.settings_sponsor_graceful_rewind),
+                context.getString(R.string.settings_sponsor_graceful_rewind_desc),
                 state.sponsorGracefulRewind
             ) { onSetSponsorGracefulRewind?.invoke(it) }
 
             rows += SettingsRow.Choice(
                 iconRes = R.drawable.ic_code,
-                title = "Máy chủ SponsorBlock",
-                description = "Dùng API chính thức hoặc máy chủ tự host",
+                title = context.getString(R.string.settings_sponsor_api_title),
+                description = context.getString(R.string.settings_sponsor_api_desc),
                 valueText = if (state.sponsorApiUrl.isBlank() ||
                     state.sponsorApiUrl.contains("sponsor.ajay.app")
                 ) {
@@ -288,7 +287,7 @@ class SettingsNativeView @JvmOverloads constructor(
                 rows += SettingsRow.Choice(
                     iconRes = R.drawable.ic_block,
                     title = category.label,
-                    description = "Cách xử lý đoạn do cộng đồng đánh dấu",
+                    description = context.getString(R.string.settings_sponsor_category_desc),
                     valueText = mode.label,
                     onClick = { onPickSponsorCategory?.invoke(category) }
                 )
@@ -296,8 +295,8 @@ class SettingsNativeView @JvmOverloads constructor(
 
             rows += SettingsRow.Choice(
                 iconRes = R.drawable.ic_delete_sweep,
-                title = "Kênh miễn trừ",
-                description = "Bật/tắt miễn trừ cho kênh đang xem trong trình phát",
+                title = context.getString(R.string.settings_sponsor_whitelist),
+                description = context.getString(R.string.settings_sponsor_whitelist_desc),
                 valueText = if (state.sponsorWhitelistCount > 0) {
                     context.getString(R.string.settings_k_channel, state.sponsorWhitelistCount)
                 } else {
@@ -311,78 +310,81 @@ class SettingsNativeView @JvmOverloads constructor(
 
         rows += toggle(
             R.drawable.ic_block,
-            "Ẩn bình luận",
-            "Không tải và không hiển thị phần bình luận",
+            context.getString(R.string.settings_hide_comments),
+            context.getString(R.string.settings_hide_comments_desc),
             state.hideComments
         ) { onSetHideComments?.invoke(it) }
 
         rows += toggle(
             R.drawable.ic_block,
-            "Ẩn video liên quan",
-            "Ẩn video gợi ý dưới trang xem",
+            context.getString(R.string.settings_hide_related),
+            context.getString(R.string.settings_hide_related_desc),
             state.hideRelated
         ) { onSetHideRelated?.invoke(it) }
 
         rows += toggle(
             R.drawable.ic_block,
-            "Ẩn mô tả video",
-            "Ẩn thẻ mô tả trên trang xem",
+            context.getString(R.string.settings_hide_description),
+            context.getString(R.string.settings_hide_description_desc),
             state.hideDescription
         ) { onSetHideDescription?.invoke(it) }
 
         rows += SettingsRow.Choice(
             iconRes = R.drawable.ic_wifi,
-            title = "Chất lượng trên Wi-Fi",
-            description = "Giới hạn độ phân giải tối đa khi dùng Wi-Fi",
+            title = context.getString(R.string.settings_wifi_quality),
+            description = context.getString(R.string.settings_wifi_quality_desc),
             valueText = state.wifiQualityLabel,
             onClick = { onPickWifiQuality?.invoke() }
         )
 
         rows += SettingsRow.Choice(
             iconRes = R.drawable.ic_signal_cellular,
-            title = "Chất lượng trên dữ liệu di động",
-            description = "Giới hạn độ phân giải khi dùng 4G/5G",
+            title = context.getString(R.string.settings_mobile_quality),
+            description = context.getString(R.string.settings_mobile_quality_desc),
             valueText = state.mobileQualityLabel,
             onClick = { onPickMobileQuality?.invoke() }
         )
 
         rows += toggle(
             R.drawable.ic_data_saver,
-            "Tiết kiệm dữ liệu",
-            "Trên mạng di động, hạ chất lượng \"Tự động\" xuống 480p",
+            context.getString(R.string.settings_data_saver),
+            context.getString(R.string.settings_data_saver_desc),
             state.isDataSaverEnabled
         ) { onToggleDataSaver?.invoke() }
 
         rows += SettingsRow.Choice(
             iconRes = R.drawable.ic_play_circle,
-            title = "Tốc độ phát",
-            description = "Tăng/giảm tốc độ phát video",
+            title = context.getString(R.string.settings_speed),
+            description = context.getString(R.string.settings_speed_desc),
             valueText = "${Formatters.speed(state.playbackSpeed)}x",
             onClick = { onPickSpeed?.invoke() }
         )
 
         rows += SettingsRow.Choice(
             iconRes = R.drawable.ic_graphic_eq,
-            title = "Cao độ",
-            description = "Điều chỉnh giọng đọc khi xem ở tốc độ khác",
+            title = context.getString(R.string.settings_pitch),
+            description = context.getString(R.string.settings_pitch_desc),
             valueText = "${Formatters.speed(state.playbackPitch)}x",
             onClick = { onPickPitch?.invoke() }
         )
 
         rows += toggle(
             R.drawable.ic_volume_off,
-            "Bỏ qua khoảng lặng",
-            "Tự tua nhanh qua đoạn video không có âm thanh",
+            context.getString(R.string.settings_skip_silence),
+            context.getString(R.string.settings_skip_silence_desc),
             state.isSkipSilenceEnabled
         ) { onToggleSkipSilence?.invoke() }
 
         rows += SettingsRow.Choice(
             iconRes = R.drawable.ic_timer,
-            title = "Hẹn giờ tắt",
+            title = context.getString(R.string.settings_sleep_timer),
             description = if (state.sleepTimerMinutes > 0) {
-                "Đang hẹn giờ: ${state.sleepTimerMinutes} phút"
+                context.getString(
+                    R.string.settings_sleep_timer_active_desc,
+                    state.sleepTimerMinutes
+                )
             } else {
-                "Tự dừng phát sau một khoảng thời gian"
+                context.getString(R.string.settings_sleep_timer_desc)
             },
             valueText = if (state.sleepTimerMinutes > 0) {
                 context.getString(R.string.settings_minutes_short, state.sleepTimerMinutes)
@@ -396,32 +398,32 @@ class SettingsNativeView @JvmOverloads constructor(
 
         rows += SettingsRow.Choice(
             iconRes = R.drawable.ic_delete,
-            title = "Xóa lịch sử xem",
-            description = "Dọn dẹp video đã xem và tiến độ trên thiết bị",
+            title = context.getString(R.string.settings_clear_history),
+            description = context.getString(R.string.settings_clear_history_desc),
             valueText = context.getString(R.string.settings_delete),
             onClick = { onClearHistory?.invoke() }
         )
 
         rows += SettingsRow.Choice(
             iconRes = R.drawable.ic_delete_sweep,
-            title = "Xóa lịch sử tìm kiếm",
-            description = "Xóa các từ khóa đã tìm gần đây",
+            title = context.getString(R.string.settings_clear_search_history),
+            description = context.getString(R.string.settings_clear_search_history_desc),
             valueText = context.getString(R.string.settings_delete),
             onClick = { onClearSearchHistory?.invoke() }
         )
 
         rows += SettingsRow.Choice(
             iconRes = R.drawable.ic_restore,
-            title = "Xuất bản sao lưu",
-            description = "Lưu cài đặt, video đã lưu và lịch sử tìm kiếm ra tệp JSON",
+            title = context.getString(R.string.settings_export_backup),
+            description = context.getString(R.string.settings_export_backup_desc),
             valueText = context.getString(R.string.settings_export),
             onClick = { onExportBackup?.invoke() }
         )
 
         rows += SettingsRow.Choice(
             iconRes = R.drawable.ic_restore,
-            title = "Khôi phục bản sao lưu",
-            description = "Chọn tệp JSON đã xuất để khôi phục dữ liệu trên thiết bị này",
+            title = context.getString(R.string.settings_import_backup),
+            description = context.getString(R.string.settings_import_backup_desc),
             valueText = context.getString(R.string.settings_import),
             onClick = { onImportBackup?.invoke() }
         )
