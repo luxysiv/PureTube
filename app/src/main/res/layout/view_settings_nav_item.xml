@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/settings_nav_label"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_nav_item"
+    android:clickable="true"
+    android:focusable="true"
+    android:fontFamily="@font/plus_jakarta_sans"
+    android:gravity="center_vertical"
+    android:maxLines="2"
+    android:minHeight="48dp"
+    android:paddingStart="16dp"
+    android:paddingTop="8dp"
+    android:paddingEnd="16dp"
+    android:paddingBottom="8dp"
+    android:textColor="@color/pure_on_surface_variant"
+    android:textSize="14sp" />

@@ -9,7 +9,6 @@ import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.content.res.Configuration
-import android.graphics.Color
 import android.graphics.Rect
 import android.graphics.drawable.Icon
 import android.os.Build
@@ -20,6 +19,7 @@ import android.view.WindowManager
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
+import androidx.window.layout.WindowMetricsCalculator
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
@@ -35,6 +35,8 @@ import androidx.core.widget.ImageViewCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.window.layout.FoldingFeature
+import androidx.window.layout.WindowInfoTracker
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
 import com.luxysiv.puretube.R
@@ -45,6 +47,9 @@ import com.luxysiv.puretube.player.PlaybackPosition
 import com.luxysiv.puretube.player.PlayerPipActionReceiver
 import com.luxysiv.puretube.player.PurePlayerState
 import com.luxysiv.puretube.player.QueueUiState
+import com.luxysiv.puretube.ui.adaptive.FoldAwareView
+import com.luxysiv.puretube.ui.adaptive.FoldLayoutState
+import com.luxysiv.puretube.ui.adaptive.LayoutMetricsAwareView
 import com.luxysiv.puretube.ui.adaptive.WindowWidthClass
 import com.luxysiv.puretube.ui.adaptive.windowWidthClassForWidth
 import com.luxysiv.puretube.ui.components.watchProgressMap
@@ -126,6 +131,8 @@ abstract class PageActivity : AppCompatActivity() {
     private var pipRequestedByUser = false
 
     private var widthClass = WindowWidthClass.Compact
+    private var foldState = FoldLayoutState.NONE
+    private var pageView: View? = null
     private var snackbar: Snackbar? = null
 
     private val notificationPermissionLauncher = registerForActivityResult(
@@ -144,6 +151,8 @@ abstract class PageActivity : AppCompatActivity() {
         setUpPageContent()
         setUpMiniPlayer()
         setUpPlayerOverlay()
+        observeFoldableLayout()
+        dispatchFoldLayout()
         collectUiState()
         observePlayer()
 
@@ -184,6 +193,7 @@ abstract class PageActivity : AppCompatActivity() {
 
     private fun setUpPageContent() {
         val nativeView = createPageView()
+        pageView = nativeView
         contentContainer.addView(
             nativeView,
             android.view.ViewGroup.LayoutParams.MATCH_PARENT,
@@ -633,7 +643,9 @@ abstract class PageActivity : AppCompatActivity() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         // PiP hiển thị icon trên nền tối: tô trắng để không bị chìm.
-        val icon = Icon.createWithResource(this, iconRes).apply { setTint(Color.WHITE) }
+        val icon = Icon.createWithResource(this, iconRes).apply {
+            setTint(ContextCompat.getColor(this@PageActivity, R.color.pure_player_on_scrim))
+        }
         return RemoteAction(icon, label, label, pending)
     }
 
@@ -876,23 +888,79 @@ abstract class PageActivity : AppCompatActivity() {
     // Bố cục thích ứng + system bar
     // ------------------------------------------------------------------
 
-    private fun applyResponsiveLayout() {
-        widthClass = windowWidthClassForWidth(resources.configuration.screenWidthDp)
-        val wide = widthClass != WindowWidthClass.Compact
+    /** Chiều rộng cửa sổ hiện tại (đúng trong split-screen/fold), tính bằng dp. */
+    protected fun currentWindowWidthDp(): Int {
+        val bounds = WindowMetricsCalculator.getOrCreate()
+            .computeCurrentWindowMetrics(this).bounds
+        return (bounds.width() / resources.displayMetrics.density).roundToInt()
+    }
 
-        sideNav.visibility = if (wide) View.VISIBLE else View.GONE
-        bottomNav.visibility = if (wide) View.GONE else View.VISIBLE
-        rail.visibility = if (widthClass == WindowWidthClass.Medium) View.VISIBLE else View.GONE
-        drawer.visibility = if (widthClass == WindowWidthClass.Expanded) View.VISIBLE else View.GONE
-
-        if (wide) {
-            val widthRes = if (widthClass == WindowWidthClass.Expanded) {
-                R.dimen.page_drawer_width
-            } else {
-                R.dimen.page_rail_width
+    /** Đọc FoldingFeature; không đoán posture bằng breakpoint (§4.6). */
+    private fun observeFoldableLayout() {
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                WindowInfoTracker.getOrCreate(this@PageActivity)
+                    .windowLayoutInfo(this@PageActivity)
+                    .collect { info ->
+                        val feature = info.displayFeatures
+                            .filterIsInstance<FoldingFeature>()
+                            .firstOrNull()
+                        val next = FoldLayoutState.from(feature)
+                        if (next != foldState) {
+                            foldState = next
+                            applyResponsiveLayout()
+                            dispatchFoldLayout()
+                        }
+                    }
             }
+        }
+    }
+
+    private fun dispatchFoldLayout() {
+        (pageView as? FoldAwareView)?.onFoldLayoutChanged(foldState)
+        (pageView as? LayoutMetricsAwareView)?.onWindowWidthChanged(currentWindowWidthDp())
+        playerOverlay.onFoldLayoutChanged(foldState)
+    }
+
+    private fun applyResponsiveLayout() {
+        val density = resources.displayMetrics.density.coerceAtLeast(1f)
+        val shellWidthDp = if (foldState.isBook && foldState.hingeStartX > 0) {
+            (foldState.hingeStartX / density).roundToInt()
+        } else {
+            currentWindowWidthDp()
+        }
+        widthClass = windowWidthClassForWidth(shellWidthDp)
+        val wide = widthClass != WindowWidthClass.Compact
+        // Khi hinge separating, điều hướng nằm hẳn trong pane trái (rail) để
+        // không đặt touch target lên vùng gập.
+        val useRailOnly = foldState.isSeparating
+
+        sideNav.visibility = if (wide || useRailOnly) View.VISIBLE else View.GONE
+        bottomNav.visibility = if (wide || useRailOnly) View.GONE else View.VISIBLE
+        rail.visibility = if (widthClass == WindowWidthClass.Medium || useRailOnly) {
+            View.VISIBLE
+        } else {
+            View.GONE
+        }
+        drawer.visibility = if (widthClass == WindowWidthClass.Expanded && !useRailOnly) {
+            View.VISIBLE
+        } else {
+            View.GONE
+        }
+
+        if (sideNav.visibility == View.VISIBLE) {
             val params = sideNav.layoutParams
-            params.width = resources.getDimensionPixelSize(widthRes)
+            params.width = if (useRailOnly && foldState.isBook) {
+                foldState.hingeStartX.coerceAtLeast(1)
+            } else {
+                resources.getDimensionPixelSize(
+                    if (widthClass == WindowWidthClass.Expanded) {
+                        R.dimen.page_drawer_width
+                    } else {
+                        R.dimen.page_rail_width
+                    }
+                )
+            }
             sideNav.layoutParams = params
         }
 
@@ -951,6 +1019,7 @@ abstract class PageActivity : AppCompatActivity() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         applyResponsiveLayout()
+        (pageView as? LayoutMetricsAwareView)?.onWindowWidthChanged(currentWindowWidthDp())
         ViewCompat.requestApplyInsets(pageRoot)
         ViewCompat.requestApplyInsets(playerOverlay)
         // Trình phát xoay tự do theo màn hình nên cập nhật lại bố cục và inset
@@ -1013,7 +1082,7 @@ abstract class PageActivity : AppCompatActivity() {
                     if (playerOpen) {
                         // Sheet đang mở (cài đặt/danh sách/bình luận...) được ưu
                         // tiên đóng trước, rồi mới thoát fullscreen hoặc thu nhỏ.
-                        if (playerOverlay.dismissOpenSheets()) return
+                        if (playerOverlay.dismissTopmostSheet()) return
                         if (playerState.isFullscreen) {
                             playerViewModel.setFullscreen(false)
                         } else {

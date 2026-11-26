@@ -1,4 +1,5 @@
 package com.luxysiv.puretube.ui.views
+import com.luxysiv.puretube.ui.adaptive.LayoutMetricsAwareView
 
 import android.content.Context
 import android.graphics.Rect
@@ -18,14 +19,16 @@ import com.luxysiv.puretube.R
 import com.luxysiv.puretube.data.model.ChannelPage
 import com.luxysiv.puretube.data.model.VideoItem
 import com.luxysiv.puretube.error.AppError
+import com.luxysiv.puretube.ui.adaptive.WindowWidthClass
 import com.luxysiv.puretube.ui.adaptive.videoGridColumnsForWidth
+import com.luxysiv.puretube.ui.adaptive.windowWidthClassForWidth
 import com.luxysiv.puretube.util.presentation
 
 class ChannelNativeView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
     defStyleAttr: Int = 0
-) : LinearLayout(context, attrs, defStyleAttr) {
+) : LinearLayout(context, attrs, defStyleAttr), LayoutMetricsAwareView {
 
     private val backButton: ImageButton
     private val headerCard: View
@@ -34,6 +37,7 @@ class ChannelNativeView @JvmOverloads constructor(
     private val subsView: TextView
     private val list: RecyclerView
     private val loading: ProgressBar
+    private val skeleton: View
     private val moreProgress: ProgressBar
     private val errorBlock: View
     private val errorTitle: TextView
@@ -81,6 +85,7 @@ class ChannelNativeView @JvmOverloads constructor(
         subsView = findViewById(R.id.channel_page_subs)
         list = findViewById(R.id.channel_page_list)
         loading = findViewById(R.id.channel_page_loading)
+        skeleton = findViewById(R.id.channel_page_skeleton)
         moreProgress = findViewById(R.id.channel_page_more)
         errorBlock = findViewById(R.id.channel_page_error)
         errorTitle = findViewById(R.id.channel_page_error_title)
@@ -99,7 +104,7 @@ class ChannelNativeView @JvmOverloads constructor(
                     val half = context.dp(8f)
                     outRect.set(half, half, half, half)
                 } else {
-                    val verticalHalf = context.dp(5f)
+                    val verticalHalf = context.dp(4f)
                     outRect.set(0, verticalHalf, 0, verticalHalf)
                 }
             }
@@ -118,11 +123,18 @@ class ChannelNativeView @JvmOverloads constructor(
         retryButton.setOnClickListener { onRetry?.invoke() }
     }
 
-    fun updateLayoutMetrics() {
-        val widthDp = resources.configuration.screenWidthDp
-        val compact = widthDp < 600
+    override fun onWindowWidthChanged(widthDp: Int) = updateLayoutMetrics(widthDp)
+
+    fun updateLayoutMetrics(widthDp: Int = currentWindowWidthDp()) {
+        val widthClass = windowWidthClassForWidth(widthDp)
         val newColumns = videoGridColumnsForWidth(widthDp)
-        val edge = context.dp(if (compact) 16f else 24f)
+        val edge = context.dp(
+            when (widthClass) {
+                WindowWidthClass.Compact -> 16f
+                WindowWidthClass.Medium -> 24f
+                WindowWidthClass.Expanded -> 32f
+            }
+        )
 
         (headerCard.layoutParams as? MarginLayoutParams)?.let { lp ->
             if (lp.marginStart != edge || lp.marginEnd != edge) {
@@ -177,7 +189,8 @@ class ChannelNativeView @JvmOverloads constructor(
     }
 
     private fun render() {
-        loading.visibility = if (isLoading) View.VISIBLE else View.GONE
+        skeleton.visibility = if (isLoading) View.VISIBLE else View.GONE
+        loading.visibility = View.GONE
         moreProgress.visibility = if (isLoadingMore && !isLoading) View.VISIBLE else View.GONE
         val showError = error != null && videos.isEmpty() && !isLoading
         errorBlock.visibility = if (showError) View.VISIBLE else View.GONE

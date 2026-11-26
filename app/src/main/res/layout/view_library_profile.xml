@@ -21,7 +21,7 @@
             android:fontFamily="@font/plus_jakarta_sans"
             android:gravity="center"
             android:text="@string/home_avatar_letter"
-            android:textColor="@android:color/white"
+            android:textColor="@color/pure_on_primary"
             android:textSize="24sp"
             android:textStyle="bold" />
 
@@ -47,14 +47,14 @@
                 android:layout_marginTop="2dp"
                 android:text="@string/library_profile_subtitle"
                 android:textColor="@color/pure_on_surface_variant"
-                android:textSize="13sp" />
+                android:textSize="14sp" />
         </LinearLayout>
     </LinearLayout>
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="14dp"
+        android:layout_marginTop="16dp"
         android:orientation="horizontal">
 
         <LinearLayout
@@ -64,6 +64,7 @@
             android:layout_weight="1"
             android:background="@drawable/bg_stat_pill"
             android:clickable="true"
+            android:contentDescription="@string/library_stat_history"
             android:focusable="true"
             android:foreground="?attr/selectableItemBackground"
             android:gravity="center"
@@ -89,7 +90,7 @@
                 android:maxLines="1"
                 android:text="@string/library_stat_history"
                 android:textColor="@color/pure_on_surface_variant"
-                android:textSize="11sp" />
+                android:textSize="12sp" />
         </LinearLayout>
 
         <LinearLayout
@@ -100,6 +101,7 @@
             android:layout_weight="1"
             android:background="@drawable/bg_stat_pill"
             android:clickable="true"
+            android:contentDescription="@string/library_stat_favorites"
             android:focusable="true"
             android:foreground="?attr/selectableItemBackground"
             android:gravity="center"
@@ -125,7 +127,7 @@
                 android:maxLines="1"
                 android:text="@string/library_stat_favorites"
                 android:textColor="@color/pure_on_surface_variant"
-                android:textSize="11sp" />
+                android:textSize="12sp" />
         </LinearLayout>
 
         <LinearLayout
@@ -136,6 +138,7 @@
             android:layout_weight="1"
             android:background="@drawable/bg_stat_pill"
             android:clickable="true"
+            android:contentDescription="@string/library_stat_watch_later"
             android:focusable="true"
             android:foreground="?attr/selectableItemBackground"
             android:gravity="center"
@@ -161,7 +164,7 @@
                 android:maxLines="1"
                 android:text="@string/library_stat_watch_later"
                 android:textColor="@color/pure_on_surface_variant"
-                android:textSize="11sp" />
+                android:textSize="12sp" />
         </LinearLayout>
     </LinearLayout>
 </LinearLayout>

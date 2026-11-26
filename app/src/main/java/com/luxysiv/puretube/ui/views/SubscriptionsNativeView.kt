@@ -1,4 +1,5 @@
 package com.luxysiv.puretube.ui.views
+import com.luxysiv.puretube.ui.adaptive.LayoutMetricsAwareView
 
 import android.content.Context
 import android.graphics.Typeface
@@ -24,7 +25,9 @@ import com.luxysiv.puretube.R
 import com.luxysiv.puretube.data.model.SubscribedChannel
 import com.luxysiv.puretube.data.model.VideoItem
 import com.luxysiv.puretube.error.AppError
-import com.luxysiv.puretube.ui.adaptive.videoGridColumnsForWidth
+import com.luxysiv.puretube.ui.adaptive.WindowWidthClass
+import com.luxysiv.puretube.ui.adaptive.subscriptionGridColumnsForWidth
+import com.luxysiv.puretube.ui.adaptive.windowWidthClassForWidth
 
 /**
  * Nội dung trang Đăng ký native.
@@ -37,7 +40,7 @@ class SubscriptionsNativeView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
     defStyleAttr: Int = 0
-) : LinearLayout(context, attrs, defStyleAttr) {
+) : LinearLayout(context, attrs, defStyleAttr), LayoutMetricsAwareView {
 
     private val channelList: RecyclerView
     private val grid: RecyclerView
@@ -156,11 +159,18 @@ class SubscriptionsNativeView @JvmOverloads constructor(
         if (manageDialog?.isShowing == true) rebuildManageRows()
     }
 
-    fun updateLayoutMetrics() {
-        val widthDp = resources.configuration.screenWidthDp
-        val newColumns = videoGridColumnsForWidth(widthDp)
-        val compact = widthDp < 600
-        val newPadding = context.dp(if (compact) 16f else 24f)
+    override fun onWindowWidthChanged(widthDp: Int) = updateLayoutMetrics(widthDp)
+
+    fun updateLayoutMetrics(widthDp: Int = currentWindowWidthDp()) {
+        val widthClass = windowWidthClassForWidth(widthDp)
+        val newColumns = subscriptionGridColumnsForWidth(widthDp)
+        val newPadding = context.dp(
+            when (widthClass) {
+                WindowWidthClass.Compact -> 16f
+                WindowWidthClass.Medium -> 24f
+                WindowWidthClass.Expanded -> 32f
+            }
+        )
 
         val columnsChanged = newColumns != columns
         columns = newColumns
@@ -312,10 +322,11 @@ class SubscriptionsNativeView @JvmOverloads constructor(
                 if (isSelected) R.drawable.bg_chip_selected else R.drawable.bg_chip
             )
             holder.label.text = label
+            chip.contentDescription = context.getString(R.string.a11y_channel_chip, label)
             holder.label.setTextColor(
                 ContextCompat.getColor(
                     context,
-                    if (isSelected) R.color.pure_surface else R.color.pure_on_surface
+                    if (isSelected) R.color.pure_nav_selected else R.color.pure_on_surface_variant
                 )
             )
             holder.label.applyBold(isSelected)
@@ -454,6 +465,7 @@ class SubscriptionsNativeView @JvmOverloads constructor(
 
             row.isClickable = true
             row.isFocusable = true
+            row.contentDescription = context.getString(R.string.a11y_channel_chip, channel.title)
             row.setOnClickListener {
                 com.luxysiv.puretube.ui.channel.ChannelActivity.start(
                     context = context,
@@ -470,6 +482,9 @@ class SubscriptionsNativeView @JvmOverloads constructor(
                 minHeight = context.dp(48f)
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(context.dp(12f), 0, context.dp(8f), 0)
+                contentDescription = context.getString(
+                    R.string.subscriptions_unsubscribe_channel, channel.title
+                )
                 isClickable = true
                 isFocusable = true
                 setOnClickListener { onUnsubscribe?.invoke(channel.channelId) }

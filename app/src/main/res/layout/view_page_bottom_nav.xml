@@ -56,7 +56,7 @@
                 android:maxLines="1"
                 android:text="@string/nav_home"
                 android:textColor="@color/pure_nav_unselected"
-                android:textSize="11sp" />
+                android:textSize="12sp" />
         </LinearLayout>
 
         <LinearLayout
@@ -96,7 +96,7 @@
                 android:maxLines="1"
                 android:text="@string/nav_subscriptions"
                 android:textColor="@color/pure_nav_unselected"
-                android:textSize="11sp" />
+                android:textSize="12sp" />
         </LinearLayout>
 
         <LinearLayout
@@ -136,7 +136,7 @@
                 android:maxLines="1"
                 android:text="@string/nav_library"
                 android:textColor="@color/pure_nav_unselected"
-                android:textSize="11sp" />
+                android:textSize="12sp" />
         </LinearLayout>
     </LinearLayout>
 </LinearLayout>

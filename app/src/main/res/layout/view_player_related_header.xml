@@ -3,8 +3,8 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
-    android:paddingTop="14dp"
-    android:paddingBottom="6dp">
+    android:paddingTop="16dp"
+    android:paddingBottom="8dp">
 
     <View
         android:layout_width="match_parent"
@@ -15,7 +15,7 @@
         android:id="@+id/player_related_title"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="14dp"
+        android:layout_marginTop="16dp"
         android:fontFamily="@font/plus_jakarta_sans"
         android:text="@string/player_related"
         android:textColor="@color/pure_on_surface"

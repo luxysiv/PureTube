@@ -4,14 +4,15 @@
     android:layout_height="wrap_content"
     android:background="@drawable/bg_chip"
     android:clickable="true"
+    android:contentDescription="@string/a11y_category"
     android:focusable="true"
     android:fontFamily="@font/plus_jakarta_sans"
     android:gravity="center"
     android:maxLines="1"
-    android:minHeight="40dp"
+    android:minHeight="48dp"
     android:paddingStart="16dp"
     android:paddingTop="8dp"
     android:paddingEnd="16dp"
     android:paddingBottom="8dp"
     android:textColor="@color/pure_on_surface"
-    android:textSize="13sp" />
+    android:textSize="14sp" />

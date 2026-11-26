@@ -5,7 +5,7 @@ import com.luxysiv.puretube.data.model.parseDurationSeconds
 
 /**
  * Phần trăm đã xem của một video trong lịch sử, dùng cho thanh tiến trình đỏ
- * dưới thumbnail giống YouTube. Trả về 0 khi chưa xem hoặc chưa rõ thời lượng.
+ * dưới thumbnail theo token PureTube. Trả về 0 khi chưa xem hoặc chưa rõ thời lượng.
  */
 fun watchProgressFraction(entity: VideoEntity): Float {
     if (entity.watchProgressSeconds <= 0L) return 0f
