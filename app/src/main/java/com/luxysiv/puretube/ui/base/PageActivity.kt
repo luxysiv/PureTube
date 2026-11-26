@@ -1011,6 +1011,9 @@ abstract class PageActivity : AppCompatActivity() {
                     // Trình phát overlay đang mở: Back dùng chung một cơ chế với
                     // nút chevron và thao tác kéo xuống (thu nhỏ về mini player).
                     if (playerOpen) {
+                        // Sheet đang mở (cài đặt/danh sách/bình luận...) được ưu
+                        // tiên đóng trước, rồi mới thoát fullscreen hoặc thu nhỏ.
+                        if (playerOverlay.dismissOpenSheets()) return
                         if (playerState.isFullscreen) {
                             playerViewModel.setFullscreen(false)
                         } else {

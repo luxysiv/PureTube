@@ -578,10 +578,15 @@ class PlayerNativeView @JvmOverloads constructor(
     /** Đóng mọi sheet trước khi vào PiP để không còn dialog treo trên màn hình. */
     fun dismissSheets(restoreLayout: Boolean = true) {
         cancelFullscreenDrag(restoreLayout = restoreLayout)
-        commentsDialog?.dismiss()
-        settingsDialog?.dismiss()
-        mixDialog?.dismiss()
-        descriptionDialog?.dismiss()
+        dismissOpenSheets()
+    }
+
+    /** Đóng mọi sheet đang hiện. @return true nếu có ít nhất một sheet bị đóng. */
+    fun dismissOpenSheets(): Boolean {
+        val openSheets = listOfNotNull(commentsDialog, descriptionDialog, settingsDialog, mixDialog)
+            .filter { it.isShowing }
+        openSheets.forEach { it.dismiss() }
+        return openSheets.isNotEmpty()
     }
 
     fun onResume() = playerHud.onResume()
@@ -1601,9 +1606,17 @@ class PlayerNativeView @JvmOverloads constructor(
             resources.displayMetrics.heightPixels
         }
 
-    /** Đỉnh sheet trong toạ độ của cửa sổ sheet (đã dịch ở bố cục 2 cột). */
+    /**
+     * Đỉnh sheet trong toạ độ của cửa sổ sheet (đã dịch ở bố cục 2 cột).
+     * Fullscreen/PiP video phủ toàn màn hình nên sheet mở từ đỉnh màn hình;
+     * chỉ chế độ nhúng 1 cột mới neo vào mép dưới khung video 16:9.
+     */
     private fun sheetTopOffsetPx(): Int =
-        if (twoColumn) 0 else topInset + embeddedVideoHeightPx()
+        if (!state.isFullscreen && !inPip && !twoColumn) {
+            topInset + embeddedVideoHeightPx()
+        } else {
+            0
+        }
 
     /** Tạo sheet có cấu hình cửa sổ trước lúc hiện để tránh giật vị trí ở chế độ 2 cột. */
     private fun createSheet(): BottomSheetDialog =
@@ -1651,9 +1664,10 @@ class PlayerNativeView @JvmOverloads constructor(
 
     /**
      * Mọi sheet trong player dùng chung một chiều cao: từ mép dưới khung video
-     * tới đáy màn hình (ở bố cục 2 cột là toàn bộ cột nội dung). Ở
-     * [STATE_EXPANDED] với `expandedOffset = mép dưới video`, kéo lên bị kẹp tại
-     * chính vị trí đó, còn kéo xuống quá ngưỡng thì ẩn hẳn.
+     * tới đáy màn hình (ở bố cục 2 cột là toàn bộ cột nội dung). Ở fullscreen/PiP
+     * video phủ màn hình nên sheet mở từ đỉnh màn hình. Ở [STATE_EXPANDED] với
+     * `expandedOffset = mép dưới video`, kéo lên bị kẹp tại chính vị trí đó, còn
+     * kéo xuống quá ngưỡng thì ẩn hẳn.
      */
     private fun configureSheet(sheet: BottomSheetDialog) {
         applySheetBehaviorMetrics(sheet)
@@ -1663,7 +1677,11 @@ class PlayerNativeView @JvmOverloads constructor(
         }
     }
 
-    private fun applySheetBehaviorMetrics(sheet: BottomSheetDialog) {
+    /** @param forceExpanded chỉ ép STATE_EXPANDED lúc mở; khi inset đổi thì giữ nguyên trạng thái của sheet. */
+    private fun applySheetBehaviorMetrics(
+        sheet: BottomSheetDialog,
+        forceExpanded: Boolean = true
+    ) {
         val anchor = sheetTopOffsetPx()
         sheet.behavior.apply {
             isHideable = true
@@ -1673,7 +1691,7 @@ class PlayerNativeView @JvmOverloads constructor(
             peekHeight = anchor.coerceAtMost(context.dp(120f))
                 .coerceAtLeast(context.dp(80f))
             expandedOffset = anchor
-            state = BottomSheetBehavior.STATE_EXPANDED
+            if (forceExpanded) state = BottomSheetBehavior.STATE_EXPANDED
         }
     }
 
@@ -1682,7 +1700,7 @@ class PlayerNativeView @JvmOverloads constructor(
             .filter { it.isShowing }
             .forEach { dialog ->
                 configureSheetWindow(dialog)
-                applySheetBehaviorMetrics(dialog)
+                applySheetBehaviorMetrics(dialog, forceExpanded = false)
             }
     }
 
