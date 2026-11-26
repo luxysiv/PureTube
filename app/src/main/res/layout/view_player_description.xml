@@ -12,7 +12,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:ellipsize="end"
-        android:lineSpacingExtra="3dp"
+        android:lineSpacingExtra="4dp"
         android:maxLines="3"
         android:textColor="@color/pure_on_surface"
         android:textSize="14sp" />

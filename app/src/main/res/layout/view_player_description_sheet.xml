@@ -289,7 +289,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
                 android:autoLink="web"
-                android:lineSpacingExtra="5dp"
+                android:lineSpacingExtra="4dp"
                 android:linksClickable="true"
                 android:textColor="@color/pure_on_surface"
                 android:textSize="14sp" />

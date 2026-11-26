@@ -24,9 +24,9 @@
             android:layout_margin="8dp"
             android:background="@drawable/bg_duration"
             android:paddingStart="8dp"
-            android:paddingTop="3dp"
+            android:paddingTop="4dp"
             android:paddingEnd="8dp"
-            android:paddingBottom="3dp"
+            android:paddingBottom="4dp"
             android:textColor="@color/pure_player_on_scrim"
             android:textSize="12sp"
             android:textStyle="bold" />

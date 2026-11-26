@@ -44,7 +44,7 @@
             android:background="@drawable/bg_chip"
             android:clickable="true"
             android:contentDescription="@string/playlist_save_short"
-            android:drawablePadding="6dp"
+            android:drawablePadding="8dp"
             android:focusable="true"
             android:fontFamily="@font/plus_jakarta_sans"
             android:gravity="center_vertical"
