@@ -4,6 +4,8 @@
 - **Phạm vi:** tầng dữ liệu (`YouTubeWebDataSource`, `InnerTubeVideoMapping`, `YouTubeDataRepository`), ViewModel/UI Trang chủ & Tìm kiếm, luồng phát playlist.
 - **Mục tiêu:** xác định hiện trạng, chỗ nghẽn và phương án để Trang chủ/Tìm kiếm lấy dữ liệu qua InnerTube và **hiển thị cả playlist** trong kết quả tìm kiếm.
 
+> **Tài liệu khảo sát lịch sử — KHÔNG phải nguồn thiết kế UI.** Các dòng "hiện trạng" ở mục 1 phản ảnh thời điểm 13/11/2026; playlist/card và phát playlist đã được triển khai ở các mục sau. UI hiện hành chỉ tuân theo [`UI_SYSTEM.md`](UI_SYSTEM.md).
+
 ---
 
 ## 1. Kết luận điều hành

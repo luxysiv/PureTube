@@ -10,11 +10,11 @@ PureTube lấy dữ liệu công khai từ YouTube qua InnerTube (giao thức we
 - Tìm kiếm video, gợi ý từ khóa thật từ YouTube, tìm bằng giọng nói; kết quả hiển thị dạng lưới thẻ như tab Thịnh hành và cuộn vô hạn bằng continuation token thật của InnerTube (video lẫn playlist, tự bỏ item trùng).
 - Trình phát DASH/HLS/MP4 với tự động chuyển nguồn khi một nguồn lỗi.
 - Chọn chất lượng (Tự động, 2160p, 1440p, 1080p, 720p, 480p, 360p...), tốc độ phát 0.5x–3x, bật/tắt phụ đề có sẵn của video.
-- Trình phát kiểu YouTube: nút play/pause lớn, tua 10 giây, video kế tiếp, thanh tiến trình đỏ kèm thời gian còn lại, khóa điều khiển khi xem toàn màn hình, tự ẩn HUD và chạm để hiện lại.
-- Tua 10 giây bằng double-tap trái/phải (kiểu YouTube), double-tap giữa để phát/tạm dừng; kéo ngang trên video hoặc kéo thanh tua để tìm vị trí; xem trực tiếp (live) có nhãn riêng.
+- Trình phát PureTube: nút play/pause lớn, tua 10 giây, video kế tiếp, thanh tiến trình màu điểm nhấn kèm thời gian còn lại, khóa điều khiển khi xem toàn màn hình, tự ẩn HUD và chạm để hiện lại.
+- Tua 10 giây bằng double-tap trái/phải, double-tap giữa để phát/tạm dừng; kéo ngang trên video hoặc kéo thanh tua để tìm vị trí; xem trực tiếp (live) có nhãn riêng.
 - Cử chỉ nâng cao khi xem toàn màn hình: vuốt dọc nửa trái để chỉnh độ sáng, nửa phải để chỉnh âm lượng, chạm giữ để khoá/mở khoá điều khiển và pinch-to-zoom khung hình.
-- Bảng cài đặt trong trình phát gồm chất lượng, tốc độ phát, phụ đề và hẹn giờ tắt; PiP có nút riêng trên trình phát.
-- Trang xem kiểu YouTube: mô tả đầy đủ lấy thật từ video, lượt xem/thích, avatar và số người đăng ký của kênh.
+- Bảng cài đặt trong trình phát gồm chất lượng, tốc độ phát, phụ đề và bỏ qua đoạn im lặng; hẹn giờ tắt nằm trong Cài đặt chung. PiP có nút riêng trên trình phát.
+- Trang xem: mô tả đầy đủ lấy thật từ video, lượt xem/thích, avatar và số người đăng ký của kênh.
 - "Video tiếp theo" dùng thumbnail rộng, thông tin kênh bên dưới và công tắc tự động phát thật; trên tablet chuyển thành danh sách gọn ở cột phải.
 - "Danh sách kết hợp" mở ngay trong trình phát bằng nút playlist trên HUD, không còn chiếm thẻ trên trang xem.
 - Bình luận thật từ YouTube (kể cả bình luận ghim, tác giả, lượt thích, phản hồi), mở rộng "Xem N câu trả lời" và tải thêm theo trang, có nút thử lại khi lỗi mạng.
@@ -30,7 +30,7 @@ PureTube lấy dữ liệu công khai từ YouTube qua InnerTube (giao thức we
 - Player dùng chung ở cấp tiến trình: thu nhỏ trình phát vẫn tiếp tục phát audio.
 - `MediaSessionService` + notification điều khiển (phát/tạm dừng, chuyển bài) trên lock screen và tai nghe Bluetooth.
 - Phát nền bật sẵn; tự chuyển PiP khi rời ứng dụng mặc định tắt (bật trong Cài đặt), hoặc bấm nút PiP trong trình phát. Khi bấm nút PiP, ứng dụng thu xuống nền và cửa sổ PiP nổi trên Home hoặc ứng dụng trước đó; mở rộng PiP rồi thoát sẽ quay lại đúng trang đang xem.
-- Toàn màn hình ngang, ẩn thanh hệ thống, thoát bằng nút Back hoặc nút thu nhỏ.
+- Toàn màn hình cho phép xoay tự do, ẩn thanh hệ thống, thoát bằng nút Back hoặc nút thu nhỏ; cài đặt/danh sách phát dùng panel riêng ở bên phải.
 - Hẹn giờ tắt (sleep timer) 15–60 phút.
 
 ### Đăng ký cục bộ
@@ -47,28 +47,18 @@ PureTube lấy dữ liệu công khai từ YouTube qua InnerTube (giao thức we
 - Mọi cài đặt (phát nền, tự phát tiếp, PiP, tốc độ, chất lượng, resume, SponsorBlock, nội dung trang xem) được lưu qua các phiên.
 - Xuất bản sao lưu JSON và khôi phục trên thiết bị khác qua bộ chọn tệp của hệ thống.
 
-## Giao diện kiểu YouTube
+## Giao diện
 
-- Toàn bộ giao diện dùng XML View native (AppCompat + Material Components) với RecyclerView và ViewBinding; không còn phụ thuộc Jetpack Compose.
-- Bộ icon dùng nét tròn đồng nhất theo phong cách [Hugeicons](https://hugeicons.com) (MIT), gồm icon trình phát, điều hướng và hành động.
-- Toàn bộ giao diện được thiết kế lại theo bố cục ứng dụng YouTube: thanh logo và hành động trên cùng, dải chip danh mục, feed thumbnail tràn viền, thẻ video kèm avatar kênh, mini player phẳng với vạch tiến độ đỏ.
-- Trang chủ tách thành hai tab **Thịnh hành** và **Dành cho bạn** ngay dưới thanh logo; mỗi tab giữ vị trí cuộn riêng.
-  - **Thịnh hành** gồm dải chip danh mục và feed thịnh hành. Cuộn gần cuối sẽ tự tải trang kế tiếp bằng continuation của YouTube; với chip **Tất cả**, các feed Âm nhạc/Trò chơi/Tin tức/Học tập cùng tiến một trang và được trộn lại. Đây là tab mặc định khi chưa có lịch sử xem.
-  - **Dành cho bạn** gồm **Xem tiếp**, **Danh sách kết hợp** và **Đề xuất cho bạn**. Khi cuộn gần cuối, các video gợi ý còn lại của mix được nối trước, sau đó mỗi mix tải thêm một trang mới và được trộn đều, nên feed tiếp tục vô hạn mà không lặp video. Đây là tab mặc định khi đã có lịch sử xem; nếu lịch sử bị xoá sạch, trang chủ tự quay về Thịnh hành.
-- Chip danh mục của tab Thịnh hành chỉ gồm những tab có feed công khai thật từ YouTube: **Tất cả · Âm nhạc · Trò chơi · Tin tức · Học tập**. Các danh mục không có feed công khai (Công nghệ, Lofi, Podcast) đã được bỏ thay vì giả lập bằng tìm kiếm; không còn danh sách video hard-code khi ngoại tuyến.
-- Bảng màu cố định giống YouTube — nền trắng/đen, chữ đen/trắng, điểm nhấn đỏ `#FF0000`, liên kết xanh (`#065FD4` ở nền sáng, `#3EA6FF` ở nền tối). Không dùng Material You động để giao diện luôn đồng nhất.
-- Tự theo chế độ Sáng/Tối của hệ thống, không có công tắc giao diện riêng.
-- Thanh điều hướng dưới gồm **Trang chủ · Đăng ký · Bạn**; tab Đăng ký hiển thị feed thật của các kênh người dùng đã đăng ký cục bộ.
-- Trang tìm kiếm toàn màn hình với ô tìm bo tròn, mic, gợi ý, lịch sử và bộ lọc sắp xếp. Kết quả dùng chung lưới thẻ video, chip và footer "Đang tải thêm…" với tab Thịnh hành; chạm cuối danh sách nối tiếp trang `youtubei/v1/search` bằng continuation token, có nút thử lại khi lỗi.
-- Trang "Bạn" có hồ sơ, chip bộ sưu tập (Lịch sử / Đã thích / Xem sau) và danh sách nhóm theo ngày; Cài đặt mở từ biểu tượng bánh răng.
-- Ba lớp kích thước cửa sổ:
-  - **Compact (< 600dp)**: thanh điều hướng dưới, mini player nằm ngay trên thanh điều hướng.
-  - **Medium (600–839dp)**: navigation rail bên trái, nội dung rộng hơn.
-  - **Expanded (>= 840dp)**: ngăn kéo điều hướng cố định bên trái, phù hợp tablet lớn và chế độ desktop.
-- Lưới video tự chọn 1–4 cột theo bề rộng; thẻ video, header và khoảng cách được tinh chỉnh cho từng lớp.
-- Trang xem video chuyển sang bố cục hai cột (trình phát + thông tin/đề xuất) trên tablet hoặc khi xoay ngang đủ rộng; điện thoại dọc giữ bố cục một cột.
-- Màn hình Cài đặt chia hai cột trên thiết bị Expanded và giữ một cột trên điện thoại.
-- Hỗ trợ đa nhiệm split-screen (`resizeableActivity`) và tự điều chỉnh khi bàn phím ảo mở.
+PureTube dùng ngôn ngữ thiết kế riêng **Cinema Porcelain / Obsidian**, không sao chép YouTube. Toàn bộ UI là XML View native (Material Components + RecyclerView), không dùng Jetpack Compose.
+
+Tài liệu thiết kế **bắt buộc**, bao gồm token màu/typography/spacing/motion, canonical layout, quy tắc mobile/tablet/foldable, shell điều hướng và checklist nghiệm thu: [`docs/UI_SYSTEM.md`](docs/UI_SYSTEM.md). Mọi agent/contributor phải đọc và tuân theo trước khi sửa UI (xem [`AGENTS.md`](AGENTS.md)).
+
+Tóm tắt nhanh:
+
+- Ba lớp cửa sổ: **Compact <600dp** (bottom nav), **Medium 600–839dp** (rail trái), **Expanded >=840dp** (drawer cố định). Lưới video 1–4 cột theo bề rộng; Library 2 cột từ 720dp; Settings 2 cột ở Expanded.
+- Trang xem chuyển sang hai cột (video trái, thông tin phải) từ 600dp; fullscreen dùng panel phải riêng cho cài đặt/playlist, không dùng chung sheet của HUD.
+- Tự theo Sáng/Tối hệ thống; mọi màu nằm trong token `pure_*`; touch target tối thiểu 48dp.
+- Hỗ trợ split-screen, xoay tự do và (theo quy tắc trong UI_SYSTEM) bố cục theo posture foldable.
 
 ## Yêu cầu
 
@@ -170,9 +160,9 @@ SettingsActivity ─────── SettingsViewModel
 
 ## Giới hạn đã biết
 
-- Chưa hỗ trợ Cast, tải video ngoại tuyến và trang kênh đầy đủ.
+- Chưa hỗ trợ Cast và tải video ngoại tuyến. Trang kênh hiện mở trong ứng dụng với video/danh sách phát công khai; một số phần nâng cao của YouTube chưa có.
 - Tab Đăng ký tải trang đầu qua InnerTube (khoảng 30 video mới nhất, có thời lượng) và cuộn thêm để nối các trang cũ hơn; RSS/Atom chỉ còn là dự phòng ~15 video và không phân trang. Vẫn chưa có thông báo video mới hay trang kênh đầy đủ. Danh sách kênh là cục bộ, không đồng bộ với tài khoản YouTube.
-- Playlist/queue đầy đủ chưa có.
+- Chưa đồng bộ danh sách phát/queue với tài khoản YouTube; dữ liệu chỉ lưu cục bộ trên thiết bị.
 - Việc trích xuất phụ thuộc vào giao thức InnerTube của YouTube; khi YouTube thay đổi, một số video có thể cần bản cập nhật ứng dụng.
 
 ## Giấy phép & ghi công
