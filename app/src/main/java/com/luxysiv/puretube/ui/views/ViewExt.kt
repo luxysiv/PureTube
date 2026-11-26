@@ -7,7 +7,7 @@ import android.graphics.Typeface
 import android.util.TypedValue
 import android.view.View
 import android.widget.TextView
-import androidx.activity.WindowMetricsCalculator
+import androidx.window.layout.WindowMetricsCalculator
 import androidx.core.content.ContextCompat
 import com.luxysiv.puretube.R
 import kotlin.math.roundToInt

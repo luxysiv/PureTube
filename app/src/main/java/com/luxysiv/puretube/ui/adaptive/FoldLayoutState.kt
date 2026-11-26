@@ -29,14 +29,16 @@ data class FoldLayoutState(
 
         fun from(feature: FoldingFeature?): FoldLayoutState {
             if (feature == null) return NONE
-            val isHorizontal = feature.orientation == FoldingFeature.ORIENTATION_HORIZONTAL
+            val isHorizontal =
+                feature.orientation == FoldingFeature.Orientation.HORIZONTAL
             return FoldLayoutState(
                 isSeparating = feature.isSeparating,
                 isBook = feature.isSeparating &&
-                    feature.orientation == FoldingFeature.ORIENTATION_VERTICAL,
+                    feature.orientation == FoldingFeature.Orientation.VERTICAL,
                 isTabletop = feature.isSeparating && isHorizontal &&
-                    feature.state == FoldingFeature.STATE_HALF_OPENED,
-                isFullOcclusion = feature.occlusionType == FoldingFeature.OCCLUSION_TYPE_FULL,
+                    feature.state == FoldingFeature.State.HALF_OPENED,
+                isFullOcclusion =
+                    feature.occlusionType == FoldingFeature.OcclusionType.FULL,
                 hingeBounds = if (feature.isSeparating) Rect(feature.bounds) else null
             )
         }

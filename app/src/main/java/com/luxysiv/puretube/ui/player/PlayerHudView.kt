@@ -1143,9 +1143,8 @@ class PlayerHudView @JvmOverloads constructor(
         } else 0L
         val targetAlpha = if (visible) 1f else 0f
         views.forEach { view ->
-            if (view.visibility == if (visible) View.VISIBLE else View.GONE &&
-                view.alpha == targetAlpha
-            ) {
+            val targetVisibility = if (visible) View.VISIBLE else View.GONE
+            if (view.visibility == targetVisibility && view.alpha == targetAlpha) {
                 return@forEach
             }
             view.animate().cancel()
