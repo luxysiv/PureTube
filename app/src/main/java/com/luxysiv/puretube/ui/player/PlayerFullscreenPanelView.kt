@@ -92,7 +92,7 @@ class PlayerFullscreenPanelView(context: Context) : FrameLayout(context) {
                 isVerticalScrollBarEnabled = false
                 isHorizontalScrollBarEnabled = false
             },
-            LinearLayout.LayoutParams(0, 0, 1f)
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
         )
         addView(panel, LayoutParams(context.dp(420f).toInt(), LayoutParams.MATCH_PARENT, Gravity.END))
         updateWidth()

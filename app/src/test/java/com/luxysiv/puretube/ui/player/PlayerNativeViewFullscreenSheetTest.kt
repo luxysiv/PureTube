@@ -4,6 +4,8 @@ import android.content.Context
 import android.view.ContextThemeWrapper
 import android.view.View
 import android.view.ViewGroup
+import android.widget.LinearLayout
+import android.widget.ScrollView
 import androidx.core.view.children
 import androidx.test.core.app.ApplicationProvider
 import com.luxysiv.puretube.R
@@ -64,6 +66,19 @@ class PlayerNativeViewFullscreenSheetTest {
             assertTrue(panel.isShowing)
             assertEquals(View.VISIBLE, panel.visibility)
             assertTrue(panel.content.childCount > 1)
+
+            // Nội dung nằm trong ScrollView dọc của panel: width=0 sẽ làm
+            // toàn bộ danh sách/cài đặt vô hình dù child vẫn được dựng.
+            val scrollView = panel.children
+                .filterIsInstance<LinearLayout>()
+                .first()
+                .children
+                .filterIsInstance<ScrollView>()
+                .single()
+            assertEquals(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                (scrollView.layoutParams as LinearLayout.LayoutParams).width
+            )
             assertNull(ShadowDialog.getLatestDialog())
 
             // Back/đóng panel phải trả lại HUD bình thường.
