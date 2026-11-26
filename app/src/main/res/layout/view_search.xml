@@ -11,8 +11,8 @@
         android:background="@color/pure_surface"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingStart="6dp"
-        android:paddingEnd="14dp">
+        android:paddingStart="8dp"
+        android:paddingEnd="16dp">
 
         <ImageButton
             android:id="@+id/search_back"
@@ -47,7 +47,7 @@
                 android:id="@+id/search_input"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
-                android:layout_marginStart="10dp"
+                android:layout_marginStart="12dp"
                 android:layout_weight="1"
                 android:background="@null"
                 android:hint="@string/search_hint"
@@ -60,7 +60,7 @@
                 android:paddingBottom="0dp"
                 android:textColor="@color/pure_on_surface"
                 android:textColorHint="@color/pure_on_surface_variant"
-                android:textSize="15sp" />
+                android:textSize="16sp" />
 
             <ImageButton
                 android:id="@+id/search_clear"
@@ -68,7 +68,7 @@
                 android:layout_height="48dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="@string/search_clear"
-                android:padding="14dp"
+                android:padding="16dp"
                 android:scaleType="centerInside"
                 android:src="@drawable/ic_close"
                 android:tint="@color/pure_on_surface_variant"
@@ -80,7 +80,7 @@
                 android:layout_height="48dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="@string/search_voice"
-                android:padding="13dp"
+                android:padding="12dp"
                 android:scaleType="centerInside"
                 android:src="@drawable/ic_mic"
                 android:tint="@color/pure_on_surface" />
@@ -92,24 +92,58 @@
         android:layout_height="1dp"
         android:background="@color/pure_outline_variant" />
 
-    <FrameLayout
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_weight="1">
+        android:layout_weight="1"
+        android:orientation="horizontal">
 
-        <androidx.recyclerview.widget.RecyclerView
-            android:id="@+id/search_list"
-            android:layout_width="match_parent"
+        <FrameLayout
+            android:layout_width="0dp"
             android:layout_height="match_parent"
-            android:clipToPadding="false"
-            android:paddingBottom="24dp" />
+            android:layout_weight="1">
 
-        <ProgressBar
-            android:id="@+id/search_loading"
-            android:layout_width="32dp"
-            android:layout_height="32dp"
-            android:layout_gravity="center"
-            android:indeterminateTint="@color/pure_primary"
-            android:visibility="gone" />
-    </FrameLayout>
+            <androidx.recyclerview.widget.RecyclerView
+                android:id="@+id/search_list"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:clipToPadding="false"
+                android:paddingBottom="24dp" />
+
+            <ProgressBar
+                android:id="@+id/search_loading"
+                android:layout_width="32dp"
+                android:layout_height="32dp"
+                android:layout_gravity="center"
+                android:indeterminateTint="@color/pure_primary"
+                android:visibility="gone" />
+        </FrameLayout>
+
+        <!-- Expanded: bộ lọc nằm trong pane phải thay vì hàng chip cuộn (§4.3). -->
+        <LinearLayout
+            android:id="@+id/search_filter_pane"
+            android:layout_width="240dp"
+            android:layout_height="match_parent"
+            android:background="@color/pure_surface"
+            android:orientation="vertical"
+            android:padding="16dp"
+            android:visibility="gone">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:fontFamily="@font/plus_jakarta_sans"
+                android:text="@string/search_filter_title"
+                android:textColor="@color/pure_on_surface"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:id="@+id/search_filter_chips"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:orientation="vertical" />
+        </LinearLayout>
+    </LinearLayout>
 </LinearLayout>

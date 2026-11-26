@@ -83,6 +83,7 @@ File: `app/src/main/res/values/themes.xml`
 |  | `pure_illustration_frame` | `#FFF1F3F9` |
 | Nội dung | `pure_on_background` / `pure_on_surface` | `#FF10131A` |
 |  | `pure_on_surface_variant` | `#FF565E70` |
+|  | `pure_outline` | `#FF788296` |
 |  | `pure_outline_variant` | `#FFDFE4EE` |
 | Navigation | `pure_nav_selected` | `#FF10131A` |
 |  | `pure_nav_unselected` | `#FF636B7D` |
@@ -115,6 +116,7 @@ File: `app/src/main/res/values/themes.xml`
 |  | `pure_illustration_frame` | `#FF1A1F2B` |
 | Nội dung | `pure_on_background` / `pure_on_surface` | `#FFF4F6FA` |
 |  | `pure_on_surface_variant` | `#FF99A2B4` |
+|  | `pure_outline` | `#FF6E788C` |
 |  | `pure_outline_variant` | `#FF242A38` |
 | Navigation | `pure_nav_selected` | `#FFF4F6FA` |
 |  | `pure_nav_unselected` | `#FF939CAF` |
@@ -134,9 +136,19 @@ File: `app/src/main/res/values/themes.xml`
 | `pure_player_on_scrim_secondary` | `#CCFFFFFF` | Phụ đề thông tin |
 | `pure_player_on_scrim_tertiary` | `#94FFFFFF` | Nhãn yếu |
 | `pure_player_scrim_control` | `#66000000` | Nền control |
-| `pure_player_scrim_solid` | `#F2090B10` | Nền panel fullscreen |
+| `pure_player_scrim_solid` | `#F2090B10` | Nền surface/video khi che khoá |
+| `pure_player_scrim_panel` | `#96000000` | Scrim sau panel fullscreen |
+| `pure_player_scrim_strong` | `#CC000000` | Gradient mạnh dưới HUD |
+| `pure_player_scrim_medium` | `#80000000` | Gradient vừa/phụ đề có bóng |
+| `pure_player_scrim_transparent` | `#00000000` | Nền trong suốt của control |
+| `pure_player_surface_soft` | `#80090B10` | Pill/nền mềm trên video |
+| `pure_player_video_scrim` | `#D9090B10` | Lớp tối video khi mở sheet |
+| `pure_player_ripple` | `#40FFFFFF` | Ripple control trên video |
+| `pure_player_ripple_faint` | `#26FFFFFF` | Ripple nhạt cho control phụ |
 | `pure_player_live_badge` | `#FFE62117` | Huy hiệu LIVE |
 | `pure_player_surface_pill` | `#EB0B0E14` | Pill trên video |
+
+Màu nội dung dữ liệu (dùng chung sáng/tối, **không** phải tín hiệu UI): `pure_avatar_1…8` cho nền avatar khi kênh chưa có ảnh; `pure_sponsor_sponsor`, `pure_sponsor_self_promo`, `pure_sponsor_interaction`, `pure_sponsor_intro`, `pure_sponsor_outro`, `pure_sponsor_preview`, `pure_sponsor_music`, `pure_sponsor_filler`, `pure_sponsor_highlight` cho marker SponsorBlock. Không được dùng các màu này cho nút, chip hay điều hướng.
 
 **Pairing bắt buộc:** `primary ⇄ on_primary`, `primary_container ⇄ on_primary_container`, `surface/surface_container_* ⇄ on_surface`, `on_surface_variant` chỉ cho thông tin phụ. Dùng `outline` cho ranh giới quan trọng (3:1), `outline_variant` cho divider trang trí. Không đặt `on_surface` lên `primary_container`.
 
@@ -190,7 +202,7 @@ Base unit: **4dp**. Scale được phép: `4 · 8 · 12 · 16 · 24 · 32dp`.
 | Card video/playlist/channel | Dùng `bg_video_card` / `bg_playlist_card` tương ứng, radius 12–16dp, stroke 1dp, elevation 0dp |
 | Hero/empty card | `bg_hero_card`, radius 20dp, stroke `pure_hero_stroke` |
 | Mini player | `MaterialCardView`, radius 20dp, stroke 1dp `pure_mini_player_stroke`, elevation 0dp |
-| Pill/chip | radius 100dp, chiều cao 32dp, padding ngang 12dp |
+| Pill/chip | radius 100dp, **touch target ≥48dp** (thanh chip/row có thể cao 48dp), padding ngang 12–16dp |
 | Dialog/sheet | radius 24dp |
 | Fullscreen panel | nền `bg_player_sheet`, elevation 12dp, scrim `#96000000` |
 | Player HUD control | elevation 0dp, nền gradient/pill có độ trong suốt |
@@ -264,7 +276,7 @@ player_window_root
 
 Thứ tự xử lý Back, không được đổi:
 
-1. Nếu player overlay đang mở: `dismissOpenSheets()` → thoát fullscreen → thu nhỏ player.
+1. Nếu player overlay đang mở: đóng lớp trên cùng (`dismissTopmostSheet()`) → thoát fullscreen → thu nhỏ player. `dismissOpenSheets()` chỉ dùng khi dọn toàn bộ (PiP/release/thoát fullscreen).
 2. Nếu đang ở Home: `finishAffinity()`.
 3. Các tab khác: quay lại `backParentTab` rồi `finish()`.
 
@@ -334,7 +346,7 @@ Tỷ lệ supporting pane: Medium `50/50` nếu nội dung phụ ngắn; Expande
 
 ### 4.6 Foldable — yêu cầu bắt buộc khi sửa UI liên quan
 
-**HIỆN TẠI:** app mới chỉ dùng width class; chưa đọc `FoldingFeature`.
+**HIỆN TẠI:** `PageActivity` thu thập `WindowInfoTracker.windowLayoutInfo()` và đẩy `FoldLayoutState` xuống các `FoldAwareView` (trong đó có `PlayerNativeView`). `currentWindowWidthDp()` vẫn là nguồn width class duy nhất; `FoldingFeature` chỉ bổ sung posture/hinge.
 
 **BẮT BUỘC khi implement/sửa phần nhạy fold:**
 

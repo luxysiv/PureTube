@@ -1,4 +1,5 @@
 package com.luxysiv.puretube.ui.views
+import com.luxysiv.puretube.ui.adaptive.LayoutMetricsAwareView
 
 import android.content.Context
 import android.graphics.Rect
@@ -18,7 +19,9 @@ import com.luxysiv.puretube.R
 import com.luxysiv.puretube.data.model.PlaylistItem
 import com.luxysiv.puretube.data.model.VideoItem
 import com.luxysiv.puretube.error.AppError
+import com.luxysiv.puretube.ui.adaptive.WindowWidthClass
 import com.luxysiv.puretube.ui.adaptive.videoGridColumnsForWidth
+import com.luxysiv.puretube.ui.adaptive.windowWidthClassForWidth
 import com.luxysiv.puretube.util.presentation
 
 /**
@@ -32,7 +35,7 @@ class PlaylistNativeView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
     defStyleAttr: Int = 0
-) : LinearLayout(context, attrs, defStyleAttr) {
+) : LinearLayout(context, attrs, defStyleAttr), LayoutMetricsAwareView {
 
     private val backButton: ImageButton
     private val headerCard: View
@@ -40,6 +43,7 @@ class PlaylistNativeView @JvmOverloads constructor(
     private val subtitleView: TextView
     private val list: RecyclerView
     private val loading: ProgressBar
+    private val skeleton: View
     private val moreProgress: ProgressBar
     private val errorBlock: View
     private val errorTitle: TextView
@@ -90,6 +94,7 @@ class PlaylistNativeView @JvmOverloads constructor(
         subtitleView = findViewById(R.id.playlist_detail_subtitle)
         list = findViewById(R.id.playlist_list)
         loading = findViewById(R.id.playlist_loading)
+        skeleton = findViewById(R.id.playlist_skeleton)
         moreProgress = findViewById(R.id.playlist_more_progress)
         errorBlock = findViewById(R.id.playlist_error)
         errorTitle = findViewById(R.id.playlist_error_title)
@@ -109,7 +114,7 @@ class PlaylistNativeView @JvmOverloads constructor(
                     val half = context.dp(8f)
                     outRect.set(half, half, half, half)
                 } else {
-                    val verticalHalf = context.dp(5f)
+                    val verticalHalf = context.dp(4f)
                     outRect.set(0, verticalHalf, 0, verticalHalf)
                 }
             }
@@ -132,11 +137,18 @@ class PlaylistNativeView @JvmOverloads constructor(
         updateSaveButton()
     }
 
-    fun updateLayoutMetrics() {
-        val widthDp = resources.configuration.screenWidthDp
-        val compact = widthDp < 600
+    override fun onWindowWidthChanged(widthDp: Int) = updateLayoutMetrics(widthDp)
+
+    fun updateLayoutMetrics(widthDp: Int = currentWindowWidthDp()) {
+        val widthClass = windowWidthClassForWidth(widthDp)
         val newColumns = videoGridColumnsForWidth(widthDp)
-        val edge = context.dp(if (compact) 16f else 24f)
+        val edge = context.dp(
+            when (widthClass) {
+                WindowWidthClass.Compact -> 16f
+                WindowWidthClass.Medium -> 24f
+                WindowWidthClass.Expanded -> 32f
+            }
+        )
 
         (headerCard.layoutParams as? MarginLayoutParams)?.let { lp ->
             if (lp.marginStart != edge || lp.marginEnd != edge) {
@@ -237,7 +249,9 @@ class PlaylistNativeView @JvmOverloads constructor(
     }
 
     private fun render() {
-        loading.visibility = if (isLoading) View.VISIBLE else View.GONE
+        // Loading đầu bằng skeleton (§5.7): không spinner chặn tương tác.
+        skeleton.visibility = if (isLoading) View.VISIBLE else View.GONE
+        loading.visibility = View.GONE
         moreProgress.visibility = if (isLoadingMore && !isLoading) View.VISIBLE else View.GONE
 
         val showError = error != null && videos.isEmpty() && !isLoading

@@ -2,7 +2,7 @@
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item>
         <shape android:shape="oval">
-            <solid android:color="#33FFFFFF" />
+            <solid android:color="@color/pure_player_scrim_control" />
             <size
                 android:width="18dp"
                 android:height="18dp" />

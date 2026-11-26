@@ -1,4 +1,5 @@
 package com.luxysiv.puretube.ui.views
+import com.luxysiv.puretube.ui.adaptive.LayoutMetricsAwareView
 
 import android.content.Context
 import android.graphics.Typeface
@@ -29,7 +30,9 @@ import com.luxysiv.puretube.data.model.PlaylistItem
 import com.luxysiv.puretube.data.model.SearchItem
 import com.luxysiv.puretube.data.model.VideoItem
 import com.luxysiv.puretube.error.AppError
+import com.luxysiv.puretube.ui.adaptive.WindowWidthClass
 import com.luxysiv.puretube.ui.adaptive.videoGridColumnsForWidth
+import com.luxysiv.puretube.ui.adaptive.windowWidthClassForWidth
 import com.luxysiv.puretube.util.presentation
 
 /**
@@ -45,7 +48,7 @@ class SearchNativeView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
     defStyleAttr: Int = 0
-) : LinearLayout(context, attrs, defStyleAttr) {
+) : LinearLayout(context, attrs, defStyleAttr), LayoutMetricsAwareView {
 
     private val backButton: ImageButton
     private val input: EditText
@@ -53,6 +56,8 @@ class SearchNativeView @JvmOverloads constructor(
     private val micButton: ImageButton
     private val loading: ProgressBar
     private val list: RecyclerView
+    private val filterPane: View
+    private val filterChips: LinearLayout
 
     private val adapter = SearchAdapter()
 
@@ -103,6 +108,8 @@ class SearchNativeView @JvmOverloads constructor(
         micButton = findViewById(R.id.search_mic)
         loading = findViewById(R.id.search_loading)
         list = findViewById(R.id.search_list)
+        filterPane = findViewById(R.id.search_filter_pane)
+        filterChips = findViewById(R.id.search_filter_chips)
 
         list.adapter = adapter
         // Cùng khoảng cách lưới với tab Thịnh hành.
@@ -152,11 +159,22 @@ class SearchNativeView @JvmOverloads constructor(
         clearButton.visibility = View.GONE
     }
 
-    fun updateLayoutMetrics() {
-        val widthDp = resources.configuration.screenWidthDp
-        val compact = widthDp < 600
-        val newColumns = videoGridColumnsForWidth(widthDp)
-        val newPadding = context.dp(if (compact) 16f else 24f)
+    override fun onWindowWidthChanged(widthDp: Int) = updateLayoutMetrics(widthDp)
+
+    fun updateLayoutMetrics(widthDp: Int = currentWindowWidthDp()) {
+        val widthClass = windowWidthClassForWidth(widthDp)
+        // Expanded dùng pane bộ lọc bên phải (§4.3); lưới tính trên phần còn lại.
+        val useFilterPane = widthClass == WindowWidthClass.Expanded
+        val paneWidthDp = if (useFilterPane) FILTER_PANE_WIDTH_DP else 0
+        filterPane.visibility = if (useFilterPane) View.VISIBLE else View.GONE
+        val newColumns = videoGridColumnsForWidth(widthDp - paneWidthDp)
+        val newPadding = context.dp(
+            when (widthClass) {
+                WindowWidthClass.Compact -> 16f
+                WindowWidthClass.Medium -> 24f
+                WindowWidthClass.Expanded -> 32f
+            }
+        )
 
         if (newColumns != columns || list.layoutManager == null) {
             columns = newColumns
@@ -329,6 +347,10 @@ class SearchNativeView @JvmOverloads constructor(
         }
 
         adapter.submit(rows, this)
+        // Pane Expanded thay hàng chip trong danh sách; dùng chung bộ chip.
+        if (filterPane.visibility == View.VISIBLE && isShowingResults) {
+            bindSortChips(filterChips, sortIndex)
+        }
         if (isShowingResults) list.post { maybeLoadMore() }
     }
 
@@ -393,7 +415,9 @@ class SearchNativeView @JvmOverloads constructor(
 
     private fun buildResultRows(): List<SearchRow> {
         val rows = ArrayList<SearchRow>()
-        rows += SearchRow.SortChips(sortIndex)
+        if (filterPane.visibility != View.VISIBLE) {
+            rows += SearchRow.SortChips(sortIndex)
+        }
 
         val error = searchError
         if (error != null && results.isEmpty()) {
@@ -637,6 +661,7 @@ class SearchNativeView @JvmOverloads constructor(
             if (row.actionLabel != null && actionCallback != null) {
                 action.visibility = View.VISIBLE
                 action.text = row.actionLabel
+                action.contentDescription = row.actionLabel
                 action.setOnClickListener { actionCallback() }
             } else {
                 action.visibility = View.GONE
@@ -653,6 +678,7 @@ class SearchNativeView @JvmOverloads constructor(
         fun bind(row: SearchRow.Suggestion) {
             icon.setImageResource(row.iconRes)
             text.text = highlightMatch(row.text, row.highlight)
+            root.contentDescription = context.getString(R.string.search_query_fallback, row.text)
             root.setOnClickListener { submitSearch(row.text) }
             if (row.trailingRemove != null) {
                 trailing.visibility = View.VISIBLE
@@ -663,41 +689,43 @@ class SearchNativeView @JvmOverloads constructor(
         }
     }
 
-    private inner class ChipsHolder(view: View) : RecyclerView.ViewHolder(view) {
-        private val container: LinearLayout = view.findViewById(R.id.search_sort_chips)
-
-        fun bind(selectedIndex: Int) {
-            container.removeAllViews()
-            val labels = listOf(
-                R.string.search_sort_relevance,
-                R.string.search_sort_newest,
-                R.string.search_sort_views
-            )
-            labels.forEachIndexed { index, labelRes ->
-                val chip = LayoutInflater.from(context)
-                    .inflate(R.layout.view_category_chip, container, false) as TextView
-                chip.text = context.getString(labelRes)
-                styleChip(chip, index == selectedIndex)
-                chip.setOnClickListener { selectSort(index) }
-                val params = chip.layoutParams as LinearLayout.LayoutParams
-                params.marginEnd = context.dp(8f)
-                chip.layoutParams = params
-                container.addView(chip)
-            }
-        }
-
-        private fun styleChip(chip: TextView, selected: Boolean) {
+    /** Chip sắp xếp dùng chung cho hàng trong danh sách và pane Expanded. */
+    private fun bindSortChips(container: LinearLayout, selectedIndex: Int) {
+        container.removeAllViews()
+        val labels = listOf(
+            R.string.search_sort_relevance,
+            R.string.search_sort_newest,
+            R.string.search_sort_views
+        )
+        labels.forEachIndexed { index, labelRes ->
+            val chip = LayoutInflater.from(context)
+                .inflate(R.layout.view_category_chip, container, false) as TextView
+            val label = context.getString(labelRes)
+            chip.text = label
+            chip.contentDescription = context.getString(R.string.a11y_sort_chip, label)
             chip.setBackgroundResource(
-                if (selected) R.drawable.bg_chip_selected else R.drawable.bg_chip
+                if (index == selectedIndex) R.drawable.bg_chip_selected else R.drawable.bg_chip
             )
             chip.setTextColor(
                 ContextCompat.getColor(
                     context,
-                    if (selected) R.color.pure_surface else R.color.pure_on_surface
+                    if (index == selectedIndex) R.color.pure_nav_selected
+                    else R.color.pure_on_surface_variant
                 )
             )
-            chip.applyBold(selected)
+            chip.applyBold(index == selectedIndex)
+            chip.setOnClickListener { selectSort(index) }
+            val params = chip.layoutParams as LinearLayout.LayoutParams
+            params.marginEnd = context.dp(8f)
+            chip.layoutParams = params
+            container.addView(chip)
         }
+    }
+
+    private inner class ChipsHolder(view: View) : RecyclerView.ViewHolder(view) {
+        private val container: LinearLayout = view.findViewById(R.id.search_sort_chips)
+
+        fun bind(selectedIndex: Int) = bindSortChips(container, selectedIndex)
     }
 
     private class VideoHolder(val card: VideoCardView) : RecyclerView.ViewHolder(card)
@@ -771,6 +799,7 @@ class SearchNativeView @JvmOverloads constructor(
     }
 
     private companion object {
+        const val FILTER_PANE_WIDTH_DP = 240
         const val TYPE_HEADER = 0
         const val TYPE_SUGGESTION = 1
         const val TYPE_CHIPS = 2

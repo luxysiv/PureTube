@@ -5,10 +5,12 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.util.AttributeSet
 import androidx.appcompat.widget.AppCompatSeekBar
+import androidx.core.content.ContextCompat
+import com.luxysiv.puretube.R
 import com.luxysiv.puretube.data.model.SponsorSegment
 
 /**
- * Thanh tua có vạch màu các đoạn SponsorBlock, giống thanh tiến trình YouTube.
+ * Thanh tua có vạch màu các đoạn SponsorBlock theo ngôn ngữ riêng của PureTube.
  *
  * Vạch được vẽ đè lên rãnh mặc định; màu lấy từ category của đoạn. Chỉ vẽ khi
  * biết tổng thời lượng để quy đổi giây sang tỉ lệ.
@@ -66,7 +68,8 @@ class PlayerSeekBar @JvmOverloads constructor(
             // Đoạn cực ngắn vẫn cần một chấm nhìn thấy được.
             val startX = left + trackWidth * start
             val endX = (left + trackWidth * end).coerceAtLeast(startX + density)
-            paint.color = (segment.categoryInfo?.colorArgb ?: 0xFFFFC107).toInt()
+            val colorRes = segment.categoryInfo?.colorRes ?: R.color.pure_sponsor_sponsor
+            paint.color = ContextCompat.getColor(context, colorRes)
             canvas.drawRoundRect(
                 startX,
                 centerY - half,

@@ -1,4 +1,5 @@
 package com.luxysiv.puretube.ui.views
+import com.luxysiv.puretube.ui.adaptive.LayoutMetricsAwareView
 
 import android.content.Context
 import android.util.AttributeSet
@@ -21,7 +22,9 @@ import com.luxysiv.puretube.data.model.VideoCategory
 import com.luxysiv.puretube.data.model.VideoItem
 import com.luxysiv.puretube.data.model.parseDurationSeconds
 import com.luxysiv.puretube.error.AppError
+import com.luxysiv.puretube.ui.adaptive.WindowWidthClass
 import com.luxysiv.puretube.ui.adaptive.videoGridColumnsForWidth
+import com.luxysiv.puretube.ui.adaptive.windowWidthClassForWidth
 import com.luxysiv.puretube.ui.components.watchProgressMap
 import com.luxysiv.puretube.ui.home.HomeTab
 import com.luxysiv.puretube.ui.home.HomeUiState
@@ -37,7 +40,7 @@ class HomeNativeView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
     defStyleAttr: Int = 0
-) : FrameLayout(context, attrs, defStyleAttr) {
+) : FrameLayout(context, attrs, defStyleAttr), LayoutMetricsAwareView {
 
     private val tabTrending: LinearLayout
     private val tabForYou: LinearLayout
@@ -384,11 +387,19 @@ class HomeNativeView @JvmOverloads constructor(
     // Bố cục thích ứng
     // ------------------------------------------------------------------
 
-    fun updateLayoutMetrics() {
-        val widthDp = resources.configuration.screenWidthDp
-        val compact = widthDp < 600
+    override fun onWindowWidthChanged(widthDp: Int) = updateLayoutMetrics(widthDp)
+
+    fun updateLayoutMetrics(widthDp: Int = currentWindowWidthDp()) {
+        val widthClass = windowWidthClassForWidth(widthDp)
+        val compact = widthClass == WindowWidthClass.Compact
         val newColumns = videoGridColumnsForWidth(widthDp)
-        val newPadding = context.dp(if (compact) 16f else 24f)
+        val newPadding = context.dp(
+            when (widthClass) {
+                WindowWidthClass.Compact -> 16f
+                WindowWidthClass.Medium -> 24f
+                WindowWidthClass.Expanded -> 32f
+            }
+        )
         val newContinueWidth = context.dp(if (compact) 236f else 300f)
         val newMixWidth = context.dp(if (compact) 264f else 320f)
 
@@ -399,6 +410,12 @@ class HomeNativeView @JvmOverloads constructor(
         mixCardWidth = newMixWidth
 
         categoryList.setPadding(newPadding, context.dp(8f), newPadding, context.dp(8f))
+        // Trên Expanded đủ chỗ cho cả năm chip: dùng toàn chiều ngang, không cuộn.
+        categoryList.layoutParams.width = if (widthClass == WindowWidthClass.Expanded) {
+            android.view.ViewGroup.LayoutParams.MATCH_PARENT
+        } else {
+            android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+        }
 
         if (metricsChanged || trendingAdapter == null) {
             trendingAdapter = homeAdapter(compact = compact)
@@ -455,11 +472,8 @@ class HomeNativeView @JvmOverloads constructor(
     }
 
     private fun styleTab(tab: LinearLayout, label: TextView, selected: Boolean) {
-        if (selected) {
-            tab.setBackgroundResource(R.drawable.bg_segmented_tab_selected)
-        } else {
-            tab.background = null
-        }
+        // Indicator 3dp nằm dưới tab, không dùng nền chọn màu đỏ (§5.1).
+        tab.setBackgroundResource(if (selected) R.drawable.bg_tab_indicator else 0)
         label.setTextColor(
             ContextCompat.getColor(
                 context,
@@ -488,13 +502,15 @@ class HomeNativeView @JvmOverloads constructor(
             val selected = category == selectedCategory
             val chip = holder.chip
             chip.text = category.displayName
+            chip.contentDescription =
+                context.getString(R.string.a11y_category_chip, category.displayName)
             chip.setBackgroundResource(
                 if (selected) R.drawable.bg_chip_selected else R.drawable.bg_chip
             )
             chip.setTextColor(
                 ContextCompat.getColor(
                     context,
-                    if (selected) R.color.pure_surface else R.color.pure_on_surface
+                    if (selected) R.color.pure_nav_selected else R.color.pure_on_surface
                 )
             )
             chip.applyBold(selected)

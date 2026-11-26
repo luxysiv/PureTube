@@ -36,7 +36,7 @@
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingStart="4dp"
-        android:paddingEnd="6dp">
+        android:paddingEnd="8dp">
 
         <ImageButton
             android:id="@+id/hud_close"
@@ -47,7 +47,7 @@
             android:padding="12dp"
             android:scaleType="centerInside"
             android:src="@drawable/ic_expand_more"
-            android:tint="@color/player_on_scrim" />
+            android:tint="@color/pure_player_on_scrim" />
 
         <LinearLayout
             android:layout_width="0dp"
@@ -64,12 +64,12 @@
                 android:ellipsize="end"
                 android:fontFamily="@font/plus_jakarta_sans"
                 android:maxLines="1"
-                android:shadowColor="#99000000"
+                android:shadowColor="@color/pure_player_scrim_panel"
                 android:shadowDx="0"
                 android:shadowDy="1"
                 android:shadowRadius="3"
-                android:textColor="@color/player_on_scrim"
-                android:textSize="15sp"
+                android:textColor="@color/pure_player_on_scrim"
+                android:textSize="16sp"
                 android:textStyle="bold"
                 tools:text="Tên video đang phát" />
 
@@ -79,25 +79,14 @@
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:shadowColor="#99000000"
+                android:shadowColor="@color/pure_player_scrim_panel"
                 android:shadowDx="0"
                 android:shadowDy="1"
                 android:shadowRadius="3"
-                android:textColor="@color/player_on_scrim_secondary"
+                android:textColor="@color/pure_player_on_scrim_secondary"
                 android:textSize="12sp"
                 tools:text="Tên kênh" />
         </LinearLayout>
-
-        <ImageButton
-            android:id="@+id/hud_autoplay"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:background="@drawable/bg_player_control_ripple"
-            android:contentDescription="@string/player_autoplay"
-            android:padding="12dp"
-            android:scaleType="centerInside"
-            android:src="@drawable/ic_autorenew"
-            android:tint="@color/player_on_scrim" />
 
         <ImageButton
             android:id="@+id/hud_pip"
@@ -108,7 +97,7 @@
             android:padding="12dp"
             android:scaleType="centerInside"
             android:src="@drawable/ic_picture_in_picture"
-            android:tint="@color/player_on_scrim" />
+            android:tint="@color/pure_player_on_scrim" />
     </LinearLayout>
 
     <LinearLayout
@@ -120,27 +109,15 @@
         android:orientation="horizontal">
 
         <ImageButton
-            android:id="@+id/hud_previous"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:layout_marginEnd="24dp"
-            android:background="@drawable/bg_player_control_ripple"
-            android:contentDescription="@string/player_previous"
-            android:padding="8dp"
-            android:scaleType="centerInside"
-            android:src="@drawable/ic_skip_previous"
-            android:tint="@color/player_on_scrim" />
-
-        <ImageButton
             android:id="@+id/hud_play_pause"
             android:layout_width="72dp"
             android:layout_height="72dp"
             android:background="@drawable/bg_player_center_button"
             android:contentDescription="@string/player_play_pause"
-            android:padding="18dp"
+            android:padding="16dp"
             android:scaleType="centerInside"
             android:src="@drawable/ic_play_arrow"
-            android:tint="@color/player_on_scrim" />
+            android:tint="@color/pure_player_on_scrim" />
 
         <ImageButton
             android:id="@+id/hud_next"
@@ -152,7 +129,7 @@
             android:padding="8dp"
             android:scaleType="centerInside"
             android:src="@drawable/ic_skip_next"
-            android:tint="@color/player_on_scrim" />
+            android:tint="@color/pure_player_on_scrim" />
     </LinearLayout>
 
     <ProgressBar
@@ -161,7 +138,7 @@
         android:layout_height="46dp"
         android:layout_gravity="center"
         android:indeterminate="true"
-        android:indeterminateTint="@color/player_on_scrim"
+        android:indeterminateTint="@color/pure_player_on_scrim"
         android:visibility="gone" />
 
     <LinearLayout
@@ -187,12 +164,12 @@
                 android:id="@+id/hud_time_current"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:shadowColor="#99000000"
+                android:shadowColor="@color/pure_player_scrim_panel"
                 android:shadowDx="0"
                 android:shadowDy="1"
                 android:shadowRadius="3"
                 android:text="@string/player_time_zero"
-                android:textColor="@color/player_on_scrim"
+                android:textColor="@color/pure_player_on_scrim"
                 android:textSize="12sp"
                 android:textStyle="bold" />
 
@@ -201,7 +178,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@string/player_time_zero_total"
-                android:textColor="@color/player_on_scrim_tertiary"
+                android:textColor="@color/pure_player_on_scrim_tertiary"
                 android:textSize="12sp" />
 
             <Space
@@ -214,13 +191,13 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:background="@drawable/bg_player_live_badge"
-                android:paddingStart="6dp"
+                android:paddingStart="8dp"
                 android:paddingTop="2dp"
-                android:paddingEnd="6dp"
+                android:paddingEnd="8dp"
                 android:paddingBottom="2dp"
                 android:text="@string/player_live"
-                android:textColor="@color/player_on_scrim"
-                android:textSize="10sp"
+                android:textColor="@color/pure_player_on_scrim"
+                android:textSize="12sp"
                 android:textStyle="bold"
                 android:visibility="gone" />
 
@@ -230,26 +207,26 @@
                 android:layout_height="wrap_content"
                 android:layout_marginStart="8dp"
                 android:text="@string/player_time_zero_remaining"
-                android:textColor="@color/player_on_scrim_tertiary"
+                android:textColor="@color/pure_player_on_scrim_tertiary"
                 android:textSize="12sp" />
         </LinearLayout>
 
         <FrameLayout
             android:id="@+id/hud_seek_container"
             android:layout_width="match_parent"
-            android:layout_height="34dp"
+            android:layout_height="48dp"
             android:clipChildren="false">
 
             <com.luxysiv.puretube.ui.player.PlayerSeekBar
                 android:id="@+id/hud_seek"
                 android:layout_width="match_parent"
-                android:layout_height="30dp"
+                android:layout_height="48dp"
                 android:layout_gravity="center_vertical"
                 android:layout_marginStart="12dp"
                 android:layout_marginEnd="12dp"
                 android:max="1000"
-                android:paddingStart="6dp"
-                android:paddingEnd="6dp"
+                android:paddingStart="8dp"
+                android:paddingEnd="8dp"
                 android:progress="0"
                 android:progressDrawable="@drawable/progress_player_seek"
                 android:splitTrack="false"
@@ -266,7 +243,7 @@
                 android:paddingTop="4dp"
                 android:paddingEnd="8dp"
                 android:paddingBottom="4dp"
-                android:textColor="@color/player_on_scrim"
+                android:textColor="@color/pure_player_on_scrim"
                 android:textSize="12sp"
                 android:textStyle="bold"
                 android:visibility="gone"
@@ -292,7 +269,7 @@
                 android:padding="12dp"
                 android:scaleType="centerInside"
                 android:src="@drawable/ic_playlist_play"
-                android:tint="@color/player_on_scrim"
+                android:tint="@color/pure_player_on_scrim"
                 android:visibility="gone" />
 
             <Space
@@ -309,7 +286,7 @@
                 android:padding="12dp"
                 android:scaleType="centerInside"
                 android:src="@drawable/ic_subtitles"
-                android:tint="@color/player_on_scrim"
+                android:tint="@color/pure_player_on_scrim"
                 android:visibility="gone" />
 
             <ImageButton
@@ -321,7 +298,7 @@
                 android:padding="12dp"
                 android:scaleType="centerInside"
                 android:src="@drawable/ic_settings"
-                android:tint="@color/player_on_scrim" />
+                android:tint="@color/pure_player_on_scrim" />
 
             <ImageButton
                 android:id="@+id/hud_fullscreen"
@@ -332,7 +309,7 @@
                 android:padding="12dp"
                 android:scaleType="centerInside"
                 android:src="@drawable/ic_fullscreen"
-                android:tint="@color/player_on_scrim" />
+                android:tint="@color/pure_player_on_scrim" />
         </LinearLayout>
     </LinearLayout>
 
@@ -343,6 +320,7 @@
         android:layout_gravity="bottom|end"
         android:layout_marginEnd="16dp"
         android:layout_marginBottom="104dp"
+        android:minHeight="48dp"
         android:background="@drawable/bg_player_sponsor"
         android:elevation="0dp"
         android:paddingStart="16dp"
@@ -350,8 +328,8 @@
         android:paddingEnd="16dp"
         android:paddingBottom="8dp"
         android:text="@string/player_skip_segment"
-        android:textColor="#FF000000"
-        android:textSize="13sp"
+        android:textColor="@color/pure_player_on_scrim"
+        android:textSize="14sp"
         android:textStyle="bold"
         android:visibility="gone"
         tools:ignore="UnusedAttribute" />
@@ -368,7 +346,7 @@
         android:padding="12dp"
         android:scaleType="centerInside"
         android:src="@drawable/ic_lock"
-        android:tint="@color/player_on_scrim"
+        android:tint="@color/pure_player_on_scrim"
         android:visibility="gone" />
 
     <ImageButton
@@ -377,20 +355,20 @@
         android:layout_height="48dp"
         android:layout_gravity="bottom|start"
         android:layout_marginStart="16dp"
-        android:layout_marginBottom="20dp"
+        android:layout_marginBottom="16dp"
         android:background="@drawable/bg_player_icon_button"
         android:contentDescription="@string/player_unlock_controls"
         android:padding="12dp"
         android:scaleType="centerInside"
         android:src="@drawable/ic_lock_open"
-        android:tint="@color/player_on_scrim"
+        android:tint="@color/pure_player_on_scrim"
         android:visibility="gone" />
 
     <FrameLayout
         android:id="@+id/hud_error"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="#B3000000"
+        android:background="@color/pure_player_scrim_panel"
         android:clickable="true"
         android:focusable="true"
         android:visibility="gone">
@@ -410,7 +388,7 @@
                 android:alpha="0.85"
                 android:contentDescription="@null"
                 android:src="@drawable/ic_cloud_off"
-                android:tint="@color/player_on_scrim" />
+                android:tint="@color/pure_player_on_scrim" />
 
             <TextView
                 android:id="@+id/hud_error_title"
@@ -420,7 +398,7 @@
                 android:fontFamily="@font/plus_jakarta_sans"
                 android:gravity="center"
                 android:text="@string/player_error_title"
-                android:textColor="@color/player_on_scrim"
+                android:textColor="@color/pure_player_on_scrim"
                 android:textSize="16sp"
                 android:textStyle="bold" />
 
@@ -428,10 +406,10 @@
                 android:id="@+id/hud_error_detail"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
+                android:layout_marginTop="8dp"
                 android:gravity="center"
                 android:maxLines="3"
-                android:textColor="@color/player_on_scrim_secondary"
+                android:textColor="@color/pure_player_on_scrim_secondary"
                 android:textSize="12sp"
                 android:visibility="gone" />
 
@@ -469,7 +447,7 @@
             android:minWidth="96dp"
             android:minHeight="96dp"
             android:orientation="vertical"
-            android:padding="14dp">
+            android:padding="16dp">
 
             <ImageView
                 android:id="@+id/hud_flash_icon"
@@ -478,7 +456,7 @@
                 android:contentDescription="@null"
                 android:scaleType="centerInside"
                 android:src="@drawable/ic_forward_10"
-                android:tint="@color/player_on_scrim" />
+                android:tint="@color/pure_player_on_scrim" />
 
             <TextView
                 android:id="@+id/hud_flash_text"
@@ -488,8 +466,8 @@
                 android:gravity="center"
                 android:maxLines="1"
                 android:minWidth="64dp"
-                android:textColor="@color/player_on_scrim"
-                android:textSize="13sp"
+                android:textColor="@color/pure_player_on_scrim"
+                android:textSize="14sp"
                 tools:text="10 giây" />
         </LinearLayout>
     </FrameLayout>

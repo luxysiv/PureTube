@@ -19,27 +19,27 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="bottom|end"
-            android:layout_margin="6dp"
+            android:layout_margin="8dp"
             android:background="@drawable/bg_duration"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingStart="6dp"
+            android:paddingStart="8dp"
             android:paddingTop="2dp"
-            android:paddingEnd="6dp"
+            android:paddingEnd="8dp"
             android:paddingBottom="2dp">
             <ImageView
                 android:layout_width="12dp"
                 android:layout_height="12dp"
                 android:contentDescription="@null"
                 android:src="@drawable/ic_playlist_play"
-                android:tint="@android:color/white" />
+                android:tint="@color/pure_player_on_scrim" />
             <TextView
                 android:id="@+id/playlist_badge_text"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="3dp"
-                android:textColor="@android:color/white"
-                android:textSize="11sp"
+                android:textColor="@color/pure_player_on_scrim"
+                android:textSize="12sp"
                 android:textStyle="bold" />
         </LinearLayout>
     </com.luxysiv.puretube.ui.views.AspectRatioFrameLayout>

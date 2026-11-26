@@ -53,9 +53,9 @@ class LibraryActivity : PageActivity() {
         }
         view.onToggleSavePlaylist = viewModel::toggleSavedPlaylist
         view.onClearHistory = { showClearHistoryDialog() }
-        view.onRemoveHistory = viewModel::removeFromHistory
+        view.onRemoveHistory = { videoId -> showRemoveHistoryDialog(videoId) }
         view.onOpenSettings = { PageNavigator.open(this, AppTab.SETTINGS) }
-        view.onSearchClick = { PageNavigator.open(this, AppTab.SEARCH) }
+        // Tìm kiếm trong Library là local (do LibraryNativeView xử lý), không mở tab Search.
         return view
     }
 
@@ -115,6 +115,18 @@ class LibraryActivity : PageActivity() {
             .setMessage(R.string.library_clear_dialog_message)
             .setPositiveButton(R.string.library_clear_dialog_confirm) { _, _ ->
                 viewModel.clearWatchHistory()
+            }
+            .setNegativeButton(R.string.library_clear_dialog_dismiss, null)
+            .show()
+    }
+
+    /** Xoá từng item cũng cần xác nhận (§5.5). */
+    private fun showRemoveHistoryDialog(videoId: String) {
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.library_remove_dialog_title)
+            .setMessage(R.string.library_remove_dialog_message)
+            .setPositiveButton(R.string.library_remove_dialog_confirm) { _, _ ->
+                viewModel.removeFromHistory(videoId)
             }
             .setNegativeButton(R.string.library_clear_dialog_dismiss, null)
             .show()

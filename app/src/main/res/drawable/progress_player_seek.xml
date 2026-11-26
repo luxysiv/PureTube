@@ -5,7 +5,7 @@
         android:gravity="center_vertical"
         android:height="3dp">
         <shape android:shape="rectangle">
-            <solid android:color="#4DFFFFFF" />
+            <solid android:color="@color/pure_player_ripple" />
             <corners android:radius="2dp" />
         </shape>
     </item>
@@ -15,7 +15,7 @@
         android:height="3dp">
         <clip>
             <shape android:shape="rectangle">
-                <solid android:color="#80FFFFFF" />
+                <solid android:color="@color/pure_player_scrim_medium" />
                 <corners android:radius="2dp" />
             </shape>
         </clip>

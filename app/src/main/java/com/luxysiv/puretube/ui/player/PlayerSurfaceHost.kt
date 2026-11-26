@@ -3,7 +3,7 @@
 package com.luxysiv.puretube.ui.player
 
 import android.content.Context
-import android.graphics.Color
+import androidx.core.content.ContextCompat
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import androidx.media3.common.Player
@@ -45,7 +45,7 @@ object PlayerSurfaceHost {
         created.apply {
             useController = false
             resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-            setBackgroundColor(Color.BLACK)
+            setBackgroundColor(ContextCompat.getColor(context, R.color.pure_player_scrim_solid))
             // Video là nội dung chính; gesture được xử lý ở HUD phía trên.
             isClickable = false
             isFocusable = false

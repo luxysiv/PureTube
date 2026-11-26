@@ -6,23 +6,23 @@
     android:viewportWidth="24"
     android:viewportHeight="24">
     <path
-        android:fillColor="#00000000"
+        android:fillColor="@android:color/transparent"
         android:pathData="M11.992 12H12.001"
-        android:strokeColor="#FF000000"
+        android:strokeColor="@color/pure_on_surface"
         android:strokeWidth="2.5"
         android:strokeLineCap="round"
         android:strokeLineJoin="round" />
     <path
-        android:fillColor="#00000000"
+        android:fillColor="@android:color/transparent"
         android:pathData="M11.9842 18H11.9932"
-        android:strokeColor="#FF000000"
+        android:strokeColor="@color/pure_on_surface"
         android:strokeWidth="2.5"
         android:strokeLineCap="round"
         android:strokeLineJoin="round" />
     <path
-        android:fillColor="#00000000"
+        android:fillColor="@android:color/transparent"
         android:pathData="M11.9998 6H12.0088"
-        android:strokeColor="#FF000000"
+        android:strokeColor="@color/pure_on_surface"
         android:strokeWidth="2.5"
         android:strokeLineCap="round"
         android:strokeLineJoin="round" />

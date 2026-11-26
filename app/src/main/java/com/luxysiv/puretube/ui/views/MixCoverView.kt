@@ -11,7 +11,7 @@ import com.luxysiv.puretube.R
 import com.luxysiv.puretube.data.model.VideoItem
 
 /**
- * Bìa mix 2x2 giống ảnh ghép playlist của YouTube.
+ * Bìa mix 2x2 theo ngôn ngữ ghép ảnh của PureTube.
  *
  * Giữ tỉ lệ 16:9 và tự tính chiều cao theo chiều rộng để dùng trực tiếp trong
  * thẻ "Danh sách kết hợp".
@@ -23,7 +23,7 @@ class MixCoverView @JvmOverloads constructor(
 ) : FrameLayout(context, attrs, defStyleAttr) {
 
     private val tiles = ArrayList<ImageView>(4)
-    private val emptyColor = ContextCompat.getColor(context, R.color.pure_surface_container_highest)
+    private val emptyColor = ContextCompat.getColor(context, R.color.pure_surface_container_high)
 
     /** URL đang hiển thị của từng ô, tránh nạp lại ảnh khi rebind cùng mix. */
     private val tileUrls = arrayOfNulls<String>(4)

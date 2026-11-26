@@ -1,5 +1,7 @@
 package com.luxysiv.puretube.data.model
 
+import com.luxysiv.puretube.R
+
 /**
  * Cách xử lý một loại đoạn SponsorBlock.
  *
@@ -18,24 +20,24 @@ enum class SponsorMode(val label: String) {
 /**
  * Các category chính thức của SponsorBlock.
  *
- * [colorArgb] dùng cho marker trên seek bar và danh sách đoạn. Màu được chọn
- * đủ tương phản trên nền tối của trình phát.
+ * [colorRes] dùng cho marker trên seek bar và danh sách đoạn. Đây là màu nội dung
+ * (phân loại đoạn), được khai báo trong `pure_sponsor_*` để DayNight dùng chung.
  */
 enum class SponsorCategory(
     val apiName: String,
     val label: String,
-    val colorArgb: Long,
+    val colorRes: Int,
     val defaultMode: SponsorMode
 ) {
-    SPONSOR("sponsor", "Tài trợ", 0xFFFFC107, SponsorMode.AUTO),
-    SELF_PROMO("selfpromo", "Tự quảng bá", 0xFFFFF176, SponsorMode.AUTO),
-    INTERACTION("interaction", "Kêu gọi tương tác", 0xFF00E5FF, SponsorMode.AUTO),
-    INTRO("intro", "Mở đầu", 0xFF2196F3, SponsorMode.AUTO),
-    OUTRO("outro", "Kết thúc", 0xFF673AB7, SponsorMode.AUTO),
-    PREVIEW("preview", "Xem trước", 0xFFFF9800, SponsorMode.AUTO),
-    MUSIC_OFFTOPIC("music_offtopic", "Ngoài phần nhạc", 0xFF4CAF50, SponsorMode.AUTO),
-    FILLER("filler", "Đoạn phụ", 0xFF9E9E9E, SponsorMode.DISABLED),
-    POI_HIGHLIGHT("poi_highlight", "Điểm nhấn", 0xFFE91E63, SponsorMode.HIGHLIGHT);
+    SPONSOR("sponsor", "Tài trợ", R.color.pure_sponsor_sponsor, SponsorMode.AUTO),
+    SELF_PROMO("selfpromo", "Tự quảng bá", R.color.pure_sponsor_self_promo, SponsorMode.AUTO),
+    INTERACTION("interaction", "Kêu gọi tương tác", R.color.pure_sponsor_interaction, SponsorMode.AUTO),
+    INTRO("intro", "Mở đầu", R.color.pure_sponsor_intro, SponsorMode.AUTO),
+    OUTRO("outro", "Kết thúc", R.color.pure_sponsor_outro, SponsorMode.AUTO),
+    PREVIEW("preview", "Xem trước", R.color.pure_sponsor_preview, SponsorMode.AUTO),
+    MUSIC_OFFTOPIC("music_offtopic", "Ngoài phần nhạc", R.color.pure_sponsor_music, SponsorMode.AUTO),
+    FILLER("filler", "Đoạn phụ", R.color.pure_sponsor_filler, SponsorMode.DISABLED),
+    POI_HIGHLIGHT("poi_highlight", "Điểm nhấn", R.color.pure_sponsor_highlight, SponsorMode.HIGHLIGHT);
 
     companion object {
         fun fromApiName(value: String): SponsorCategory? =

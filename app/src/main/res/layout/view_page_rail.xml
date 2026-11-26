@@ -43,8 +43,8 @@
         android:gravity="center"
         android:minHeight="60dp"
         android:orientation="vertical"
-        android:paddingTop="6dp"
-        android:paddingBottom="6dp">
+        android:paddingTop="8dp"
+        android:paddingBottom="8dp">
 
         <FrameLayout
             android:id="@+id/rail_nav_home_pill"
@@ -72,7 +72,7 @@
             android:maxLines="1"
             android:text="@string/nav_home"
             android:textColor="@color/pure_nav_unselected"
-            android:textSize="11sp" />
+            android:textSize="12sp" />
     </LinearLayout>
 
     <LinearLayout
@@ -86,8 +86,8 @@
         android:gravity="center"
         android:minHeight="60dp"
         android:orientation="vertical"
-        android:paddingTop="6dp"
-        android:paddingBottom="6dp">
+        android:paddingTop="8dp"
+        android:paddingBottom="8dp">
 
         <FrameLayout
             android:id="@+id/rail_nav_subscriptions_pill"
@@ -115,7 +115,7 @@
             android:maxLines="1"
             android:text="@string/nav_subscriptions"
             android:textColor="@color/pure_nav_unselected"
-            android:textSize="11sp" />
+            android:textSize="12sp" />
     </LinearLayout>
 
     <LinearLayout
@@ -129,8 +129,8 @@
         android:gravity="center"
         android:minHeight="60dp"
         android:orientation="vertical"
-        android:paddingTop="6dp"
-        android:paddingBottom="6dp">
+        android:paddingTop="8dp"
+        android:paddingBottom="8dp">
 
         <FrameLayout
             android:id="@+id/rail_nav_library_pill"
@@ -158,7 +158,7 @@
             android:maxLines="1"
             android:text="@string/nav_library"
             android:textColor="@color/pure_nav_unselected"
-            android:textSize="11sp" />
+            android:textSize="12sp" />
     </LinearLayout>
 
     <View
@@ -176,8 +176,8 @@
         android:gravity="center"
         android:minHeight="60dp"
         android:orientation="vertical"
-        android:paddingTop="6dp"
-        android:paddingBottom="6dp">
+        android:paddingTop="8dp"
+        android:paddingBottom="8dp">
 
         <FrameLayout
             android:id="@+id/rail_settings_pill"
@@ -205,6 +205,6 @@
             android:maxLines="1"
             android:text="@string/nav_settings"
             android:textColor="@color/pure_nav_unselected"
-            android:textSize="11sp" />
+            android:textSize="12sp" />
     </LinearLayout>
 </LinearLayout>

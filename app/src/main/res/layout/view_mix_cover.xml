@@ -30,5 +30,5 @@
         android:contentDescription="@null"
         android:padding="3dp"
         android:src="@drawable/ic_playlist_play"
-        android:tint="@android:color/white" />
+        android:tint="@color/pure_player_on_scrim" />
 </merge>

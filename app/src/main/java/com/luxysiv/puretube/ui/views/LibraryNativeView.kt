@@ -1,15 +1,18 @@
 package com.luxysiv.puretube.ui.views
+import com.luxysiv.puretube.ui.adaptive.LayoutMetricsAwareView
 
 import android.content.Context
 import android.util.AttributeSet
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.EditText
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
+import androidx.core.widget.addTextChangedListener
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -20,6 +23,9 @@ import com.luxysiv.puretube.data.database.SavedPlaylistEntity
 import com.luxysiv.puretube.data.database.VideoEntity
 import com.luxysiv.puretube.data.model.PlaylistItem
 import com.luxysiv.puretube.data.model.VideoItem
+import com.luxysiv.puretube.ui.adaptive.WindowWidthClass
+import com.luxysiv.puretube.ui.adaptive.libraryGridColumnsForWidth
+import com.luxysiv.puretube.ui.adaptive.windowWidthClassForWidth
 import com.luxysiv.puretube.ui.components.dayLabel
 import com.luxysiv.puretube.ui.components.watchProgressFraction
 
@@ -34,9 +40,11 @@ class LibraryNativeView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
     defStyleAttr: Int = 0
-) : LinearLayout(context, attrs, defStyleAttr) {
+) : LinearLayout(context, attrs, defStyleAttr), LayoutMetricsAwareView {
 
     private val clearHistoryButton: ImageButton
+    private val searchBar: View
+    private val searchInput: EditText
     private val list: RecyclerView
     private val adapter = LibraryAdapter()
 
@@ -48,6 +56,7 @@ class LibraryNativeView @JvmOverloads constructor(
     private var watchLater: List<VideoEntity> = emptyList()
     private var selectedTabIndex = 0
     private var columns = 1
+    private var localQuery = ""
 
     private var actions: VideoCardActions? = null
 
@@ -67,25 +76,45 @@ class LibraryNativeView @JvmOverloads constructor(
         LayoutInflater.from(context).inflate(R.layout.view_library, this, true)
 
         clearHistoryButton = findViewById(R.id.library_clear_history)
+        searchBar = findViewById(R.id.library_search_bar)
+        searchInput = findViewById(R.id.library_search_input)
         list = findViewById(R.id.library_list)
 
         list.adapter = adapter
         updateLayoutMetrics()
 
         clearHistoryButton.setOnClickListener { onClearHistory?.invoke() }
+        // §5.5: tìm kiếm ngay trong trang, không chuyển sang tab Search toàn cục.
         findViewById<ImageButton>(R.id.library_search).setOnClickListener {
-            onSearchClick?.invoke()
+            toggleSearchBar()
+        }
+        findViewById<ImageButton>(R.id.library_search_close).setOnClickListener {
+            searchInput.text?.clear()
+            hideSearchBar()
+        }
+        searchInput.addTextChangedListener { text ->
+            val next = text?.toString().orEmpty()
+            if (next == localQuery) return@addTextChangedListener
+            localQuery = next
+            render()
         }
         findViewById<ImageButton>(R.id.library_settings).setOnClickListener {
             onOpenSettings?.invoke()
         }
     }
 
-    fun updateLayoutMetrics() {
-        val widthDp = resources.configuration.screenWidthDp
-        val compact = widthDp < 600
-        val newColumns = if (widthDp >= 720) 2 else 1
-        val padding = context.dp(if (compact) 16f else 24f)
+    override fun onWindowWidthChanged(widthDp: Int) = updateLayoutMetrics(widthDp)
+
+    fun updateLayoutMetrics(widthDp: Int = currentWindowWidthDp()) {
+        val widthClass = windowWidthClassForWidth(widthDp)
+        val newColumns = libraryGridColumnsForWidth(widthDp)
+        val padding = context.dp(
+            when (widthClass) {
+                WindowWidthClass.Compact -> 16f
+                WindowWidthClass.Medium -> 24f
+                WindowWidthClass.Expanded -> 32f
+            }
+        )
 
         if (newColumns != columns || list.layoutManager == null) {
             columns = newColumns
@@ -99,7 +128,7 @@ class LibraryNativeView @JvmOverloads constructor(
         if (list.itemDecorationCount == 0) {
             list.addItemDecoration(SpacingItemDecoration(context.dp(12f)))
         }
-        val edge = padding - context.dp(6f)
+        val edge = padding - context.dp(8f)
         list.setPadding(edge, context.dp(8f), edge, context.dp(32f))
     }
 
@@ -131,6 +160,28 @@ class LibraryNativeView @JvmOverloads constructor(
 
     fun selectedTab(): Int = selectedTabIndex
 
+    private fun toggleSearchBar() {
+        if (searchBar.visibility == View.VISIBLE) {
+            hideSearchBar()
+        } else {
+            searchBar.visibility = View.VISIBLE
+            searchInput.requestFocus()
+        }
+    }
+
+    private fun hideSearchBar() {
+        searchBar.visibility = View.GONE
+        if (localQuery.isNotEmpty()) {
+            localQuery = ""
+            render()
+        }
+    }
+
+    private fun matchesQuery(title: String): Boolean {
+        val query = localQuery.trim()
+        return query.isEmpty() || title.contains(query, ignoreCase = true)
+    }
+
     private fun render() {
         actions = videoCardActions(
             onClick = { onVideoClick?.invoke(it) },
@@ -148,6 +199,13 @@ class LibraryNativeView @JvmOverloads constructor(
     }
 
     private fun buildRows(): List<LibraryRow> {
+        // Bộ lọc local chỉ ảnh hưởng danh sách, không làm mất dữ liệu gốc.
+        val shownFavorites = favorites.filter { matchesQuery(it.title) }
+        val shownHistory = history.filter { matchesQuery(it.title) }
+        val shownPlaylists = playlists.filter { matchesQuery(it.title) }
+        val shownSavedPlaylists = savedPlaylists.filter { matchesQuery(it.title) }
+        val shownWatchLater = watchLater.filter { matchesQuery(it.title) }
+
         val rows = ArrayList<LibraryRow>()
         rows += LibraryRow.Profile(
             historyCount = history.size + playlists.size,
@@ -157,19 +215,22 @@ class LibraryNativeView @JvmOverloads constructor(
         rows += LibraryRow.Chips(selectedTabIndex)
 
         if (selectedTabIndex == 0) {
-            buildHistoryRows(rows)
+            buildHistoryRows(rows, shownHistory, shownPlaylists)
             return rows
         }
 
         if (selectedTabIndex == 1) {
-            buildFavoriteRows(rows)
+            buildFavoriteRows(rows, shownFavorites)
         } else {
-            buildWatchLaterRows(rows)
+            buildWatchLaterRows(rows, shownSavedPlaylists, shownWatchLater)
         }
         return rows
     }
 
-    private fun buildFavoriteRows(rows: MutableList<LibraryRow>) {
+    private fun buildFavoriteRows(
+        rows: MutableList<LibraryRow>,
+        favorites: List<VideoEntity>
+    ) {
         if (favorites.isEmpty()) {
             rows += LibraryRow.Empty(1)
             return
@@ -185,7 +246,11 @@ class LibraryNativeView @JvmOverloads constructor(
      * video lẻ là bộ sưu tập khác. Khi chỉ có một loại, giữ danh sách gọn như
      * trước; khi có cả hai mới thêm tiêu đề phân mục.
      */
-    private fun buildWatchLaterRows(rows: MutableList<LibraryRow>) {
+    private fun buildWatchLaterRows(
+        rows: MutableList<LibraryRow>,
+        savedPlaylists: List<SavedPlaylistEntity>,
+        watchLater: List<VideoEntity>
+    ) {
         if (savedPlaylists.isEmpty() && watchLater.isEmpty()) {
             rows += LibraryRow.Empty(2)
             return
@@ -215,7 +280,11 @@ class LibraryNativeView @JvmOverloads constructor(
      * Người dùng mở tab Lịch sử là thấy ngay "vừa xem gì" — dù đó là một video
      * lẻ hay một playlist — thay vì phải đoán playlist nằm ở mục nào khác.
      */
-    private fun buildHistoryRows(rows: MutableList<LibraryRow>) {
+    private fun buildHistoryRows(
+        rows: MutableList<LibraryRow>,
+        history: List<VideoEntity>,
+        playlists: List<PlaylistHistoryEntity>
+    ) {
         if (history.isEmpty() && playlists.isEmpty()) {
             rows += LibraryRow.Empty(0)
             return
@@ -472,7 +541,7 @@ class LibraryNativeView @JvmOverloads constructor(
             chip.setTextColor(
                 ContextCompat.getColor(
                     context,
-                    if (selected) R.color.pure_surface else R.color.pure_on_surface
+                    if (selected) R.color.pure_nav_selected else R.color.pure_on_surface_variant
                 )
             )
             chip.applyBold(selected)

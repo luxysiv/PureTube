@@ -5,7 +5,6 @@ package com.luxysiv.puretube.ui.player
 import android.app.Activity
 import android.content.Context
 import android.content.res.ColorStateList
-import android.graphics.Color
 import android.graphics.Typeface
 import android.media.AudioManager
 import android.provider.Settings
@@ -78,11 +77,9 @@ class PlayerHudView @JvmOverloads constructor(
     private val closeButton: ImageButton
     private val titleView: TextView
     private val channelView: TextView
-    private val autoPlayButton: ImageButton
     private val pipButton: ImageButton
 
     private val centerControls: View
-    private val previousButton: ImageButton
     private val playPauseButton: ImageButton
     private val nextButton: ImageButton
     private val bufferingView: ProgressBar
@@ -207,7 +204,7 @@ class PlayerHudView @JvmOverloads constructor(
     private val flashRunnable = Runnable {
         flashPill.animate()
             .alpha(0f)
-            .setDuration(160)
+            .setDuration(motionDuration(160L))
             .withEndAction {
                 if (flashPill.alpha == 0f) flashOverlay.visibility = View.GONE
             }
@@ -238,7 +235,7 @@ class PlayerHudView @JvmOverloads constructor(
             isClickable = false
             isFocusable = false
             // Giữ nền đen khi surface tạm thời được mini player mượn.
-            setBackgroundColor(Color.BLACK)
+            setBackgroundColor(ContextCompat.getColor(context, R.color.pure_player_scrim_solid))
         }
         addView(
             surfaceContainer,
@@ -255,11 +252,9 @@ class PlayerHudView @JvmOverloads constructor(
         closeButton = findViewById(R.id.hud_close)
         titleView = findViewById(R.id.hud_title)
         channelView = findViewById(R.id.hud_channel)
-        autoPlayButton = findViewById(R.id.hud_autoplay)
         pipButton = findViewById(R.id.hud_pip)
 
         centerControls = findViewById(R.id.hud_center_controls)
-        previousButton = findViewById(R.id.hud_previous)
         playPauseButton = findViewById(R.id.hud_play_pause)
         nextButton = findViewById(R.id.hud_next)
         bufferingView = findViewById(R.id.hud_buffering)
@@ -303,7 +298,7 @@ class PlayerHudView @JvmOverloads constructor(
 
         playerView.apply {
             useController = false
-            setBackgroundColor(Color.BLACK)
+            setBackgroundColor(ContextCompat.getColor(context, R.color.pure_player_scrim_solid))
             @Suppress("DEPRECATION")
             subtitleView?.apply {
                 setApplyEmbeddedStyles(false)
@@ -335,12 +330,6 @@ class PlayerHudView @JvmOverloads constructor(
             showControls()
             onTogglePlayPause()
         }
-        previousButton.setOnClickListener {
-            // Luôn cho phép: coordinator tự tua về đầu video khi đang phát
-            // quá 3 giây, chỉ chuyển bài khi thực sự có video trước.
-            showControls()
-            onPrevious()
-        }
         nextButton.setOnClickListener {
             showControls()
             onNext()
@@ -348,10 +337,6 @@ class PlayerHudView @JvmOverloads constructor(
         pipButton.setOnClickListener {
             showControls()
             onEnterPiP()
-        }
-        autoPlayButton.setOnClickListener {
-            showControls()
-            onSetAutoPlayMode(autoPlayMode.next())
         }
         mixButton.setOnClickListener {
             showControls()
@@ -790,15 +775,10 @@ class PlayerHudView @JvmOverloads constructor(
             if (channelView.text.isNullOrBlank() || compact) View.GONE else View.VISIBLE
 
         updatePlayPauseButtons(state.isPlaying)
-        updateAutoPlayButton(autoPlayMode)
         updateFullscreenButton(state.isFullscreen)
 
-        // Luôn bật nút "Video trước": coordinator tự tua về đầu video hiện tại
-        // nếu đang phát quá 3 giây, kể cả khi không có video trước trong hàng đợi.
-        // Live không có timeline tua/previous nên ẩn các nút liên quan.
-        previousButton.alpha = 1f
-        previousButton.isEnabled = true
-        previousButton.visibility = if (isLive || compact) View.GONE else View.VISIBLE
+        // HUD chỉ giữ các control cho phép (§6.2): play/pause, next, seek, captions,
+        // playlist, settings, fullscreen/PiP, lock. Tua 10s là gesture, không có nút.
         nextButton.visibility = if (isLive || compact) View.GONE else View.VISIBLE
         mixButton.visibility = if (hasMix && !isLive) View.VISIBLE else View.GONE
 
@@ -808,7 +788,7 @@ class PlayerHudView @JvmOverloads constructor(
             ColorStateList.valueOf(
                 ContextCompat.getColor(
                     context,
-                    if (state.captionsEnabled) R.color.pure_primary else R.color.player_on_scrim
+                    if (state.captionsEnabled) R.color.pure_primary else R.color.pure_player_on_scrim
                 )
             )
         )
@@ -905,7 +885,7 @@ class PlayerHudView @JvmOverloads constructor(
      * Khung video nhúng chỉ cao `width * 9 / 16` — trên máy 360dp rộng thì chưa
      * tới 203dp. Ở chế độ gọn: thanh trên thấp hơn, nút play nhỏ hơn, bỏ nút
      * chuyển bài, thu nhỏ thanh tua và hàng nút. Cụm giữa luôn giữ đúng tâm
-     * video như YouTube.
+     * video theo nguyên tắc căn giữa của PureTube.
      */
     fun setCompactMode(compact: Boolean) {
         if (this.compact == compact) return
@@ -913,7 +893,6 @@ class PlayerHudView @JvmOverloads constructor(
         applyCompactMetrics()
         channelView.visibility =
             if (compact || channelView.text.isNullOrBlank()) View.GONE else View.VISIBLE
-        previousButton.visibility = if (isLive || compact) View.GONE else View.VISIBLE
         nextButton.visibility = if (isLive || compact) View.GONE else View.VISIBLE
         mixButton.visibility = if (hasMix && !isLive) View.VISIBLE else View.GONE
         remainingTimeView.visibility = if (compact || isLive) View.GONE else View.VISIBLE
@@ -928,11 +907,12 @@ class PlayerHudView @JvmOverloads constructor(
         setHeight(topBar, dp(if (compact) 40f else 56f))
         setHeight(topScrim, dp(if (compact) 76f else 136f))
         setHeight(bottomScrim, dp(if (compact) 132f else 204f))
-        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (compact) 13f else 15f)
+        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
 
-        val topIconSize = dp(if (compact) 36f else 44f)
-        val topIconPadding = dp(if (compact) 8f else 10f)
-        listOf(closeButton, autoPlayButton, pipButton).forEach { button ->
+        // Mọi control tương tác phải có touch target tối thiểu 48x48dp (§7).
+        val topIconSize = dp(48f)
+        val topIconPadding = dp(12f)
+        listOf(closeButton, pipButton).forEach { button ->
             setSize(button, topIconSize)
             button.setPadding(topIconPadding, topIconPadding, topIconPadding, topIconPadding)
         }
@@ -947,8 +927,8 @@ class PlayerHudView @JvmOverloads constructor(
         setHeight(buttonRow, dp(if (compact) 40f else 48f))
         seekPreview.translationY = -dp(if (compact) 24f else 28f).toFloat()
 
-        val actionSize = dp(if (compact) 36f else 42f)
-        val actionPadding = dp(if (compact) 8f else 9f)
+        val actionSize = dp(48f)
+        val actionPadding = dp(12f)
         listOf(
             mixButton,
             captionsButton,
@@ -1066,7 +1046,7 @@ class PlayerHudView @JvmOverloads constructor(
             seekBar.visibility = View.GONE
         } else {
             currentTimeView.visibility = View.VISIBLE
-            currentTimeView.setTextColor(Color.WHITE)
+            currentTimeView.setTextColor(ContextCompat.getColor(context, R.color.pure_player_on_scrim))
             totalTimeView.visibility = View.VISIBLE
             remainingTimeView.visibility = if (compact) View.GONE else View.VISIBLE
             liveBadge.visibility = View.GONE
@@ -1113,38 +1093,6 @@ class PlayerHudView @JvmOverloads constructor(
         playPauseButton.contentDescription = label
     }
 
-    private fun updateAutoPlayButton(mode: AutoPlayMode) {
-        autoPlayButton.setImageResource(
-            when (mode) {
-                AutoPlayMode.ONE -> R.drawable.ic_repeat_one
-                AutoPlayMode.ALL -> R.drawable.ic_repeat
-                AutoPlayMode.OFF, AutoPlayMode.NEXT -> R.drawable.ic_autorenew
-            }
-        )
-        autoPlayButton.alpha = if (mode == AutoPlayMode.OFF) 0.55f else 1f
-        ImageViewCompat.setImageTintList(
-            autoPlayButton,
-            ColorStateList.valueOf(
-                ContextCompat.getColor(
-                    context,
-                    if (mode == AutoPlayMode.OFF) {
-                        R.color.player_on_scrim
-                    } else {
-                        R.color.pure_primary
-                    }
-                )
-            )
-        )
-        autoPlayButton.contentDescription = getString(
-            when (mode) {
-                AutoPlayMode.OFF -> R.string.player_autoplay_off
-                AutoPlayMode.NEXT -> R.string.player_autoplay_next
-                AutoPlayMode.ALL -> R.string.player_autoplay_all
-                AutoPlayMode.ONE -> R.string.player_autoplay_one
-            }
-        )
-    }
-
     private fun updateFullscreenButton(fullscreen: Boolean) {
         fullscreenButton.setImageResource(
             if (fullscreen) R.drawable.ic_fullscreen_exit else R.drawable.ic_fullscreen
@@ -1179,14 +1127,54 @@ class PlayerHudView @JvmOverloads constructor(
         }
     }
 
-    private fun applyControlsVisibility() {
+    /** Tuân thủ cài đặt "giảm chuyển động" của hệ thống (§2.5). */
+    private fun motionDuration(baseMs: Long): Long {
+        val scale = Settings.Global.getFloat(
+            context.contentResolver,
+            Settings.Global.ANIMATOR_DURATION_SCALE,
+            1f
+        )
+        return if (scale <= 0f) 0L else (baseMs * scale).roundToInt().toLong()
+    }
+
+    private fun animateHudVisibility(views: List<View>, visible: Boolean, animate: Boolean) {
+        val duration = if (animate) {
+            motionDuration(if (visible) HUD_FADE_IN_MS else HUD_FADE_OUT_MS)
+        } else 0L
+        val targetAlpha = if (visible) 1f else 0f
+        views.forEach { view ->
+            if (view.visibility == if (visible) View.VISIBLE else View.GONE &&
+                view.alpha == targetAlpha
+            ) {
+                return@forEach
+            }
+            view.animate().cancel()
+            if (visible) {
+                view.alpha = if (duration == 0L) 1f else 0f
+                view.visibility = View.VISIBLE
+                view.animate().alpha(1f).setDuration(duration).start()
+            } else if (duration == 0L) {
+                view.alpha = 0f
+                view.visibility = View.GONE
+            } else {
+                view.animate().alpha(0f).setDuration(duration).withEndAction {
+                    if (!controlsVisible || isLocked || playbackFailed) {
+                        view.visibility = View.GONE
+                    } else {
+                        view.alpha = 1f
+                    }
+                }.start()
+            }
+        }
+    }
+
+    private fun applyControlsVisibility(animate: Boolean = true) {
         val visible = controlsVisible && !isLocked && !playbackFailed
-        val visibility = if (visible) View.VISIBLE else View.GONE
-        topScrim.visibility = visibility
-        bottomScrim.visibility = visibility
-        topBar.visibility = visibility
-        centerControls.visibility = visibility
-        bottomControls.visibility = visibility
+        animateHudVisibility(
+            listOf(topScrim, bottomScrim, topBar, centerControls, bottomControls),
+            visible,
+            animate
+        )
         lockButton.visibility =
             if (state?.isFullscreen == true && visible) View.VISIBLE else View.GONE
         unlockButton.visibility = if (isLocked) View.VISIBLE else View.GONE
@@ -1203,7 +1191,7 @@ class PlayerHudView @JvmOverloads constructor(
     /** Ẩn HUD để hiệu ứng thu nhỏ chỉ còn khung hình (nút chevron/vuốt xuống). */
     fun hideControlsForMinimize() {
         controlsVisible = false
-        applyControlsVisibility()
+        applyControlsVisibility(animate = false)
     }
 
     /** Hiện lại HUD khi cử chỉ thu nhỏ (kéo xuống hoặc vuốt Back) bị huỷ. */
@@ -1245,7 +1233,7 @@ class PlayerHudView @JvmOverloads constructor(
             .alpha(1f)
             .scaleX(1f)
             .scaleY(1f)
-            .setDuration(120)
+            .setDuration(motionDuration(120L))
             .start()
         postDelayed(flashRunnable, FLASH_TIMEOUT_MS)
     }
@@ -1394,11 +1382,11 @@ class PlayerHudView @JvmOverloads constructor(
     }
 
     private fun captionStyle() = CaptionStyleCompat(
-        Color.WHITE,
-        Color.TRANSPARENT,
-        Color.argb(0xB3, 0, 0, 0),
+        ContextCompat.getColor(context, R.color.pure_player_on_scrim),
+        android.graphics.Color.TRANSPARENT,
+        ContextCompat.getColor(context, R.color.pure_player_scrim_medium),
         CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW,
-        Color.BLACK,
+        ContextCompat.getColor(context, R.color.pure_player_scrim_solid),
         Typeface.create("sans-serif-medium", Typeface.NORMAL)
     )
 
@@ -1445,6 +1433,8 @@ class PlayerHudView @JvmOverloads constructor(
 
     private companion object {
         const val CONTROLS_TIMEOUT_MS = 3500L
+        const val HUD_FADE_IN_MS = 120L
+        const val HUD_FADE_OUT_MS = 160L
         const val FLASH_TIMEOUT_MS = 620L
         const val LEVEL_TIMEOUT_MS = 700L
 

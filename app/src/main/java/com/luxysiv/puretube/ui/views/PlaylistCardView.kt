@@ -15,7 +15,7 @@ import com.luxysiv.puretube.data.model.PlaylistItem
 /**
  * Thẻ playlist dạng hàng ngang (thumbnail bên trái) cho kết quả tìm kiếm.
  *
- * Badge số video nằm trên thumbnail giống YouTube. Playlist không có thời
+ * Badge số video nằm trên thumbnail theo token PureTube. Playlist không có thời
  * lượng/lượt xem nên phần chữ chỉ gồm tiêu đề, kênh và nhãn "Danh sách phát".
  */
 class PlaylistCardView @JvmOverloads constructor(
@@ -40,7 +40,7 @@ class PlaylistCardView @JvmOverloads constructor(
 
     init {
         orientation = HORIZONTAL
-        applyCardSurface(10f)
+        applyCardSurface(12f)
         LayoutInflater.from(context).inflate(R.layout.view_playlist_card, this, true)
 
         thumbnailContainer = findViewById(R.id.playlist_thumbnail_container)

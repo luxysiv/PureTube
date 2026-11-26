@@ -2,11 +2,12 @@ package com.luxysiv.puretube.ui.player
 
 import android.content.Context
 import android.content.res.ColorStateList
-import android.graphics.Color
+import android.provider.Settings
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
+import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -26,7 +27,7 @@ class PlayerFullscreenPanelView(context: Context) : FrameLayout(context) {
     var onDismiss: (() -> Unit)? = null
 
     private val scrim = View(context).apply {
-        setBackgroundColor(Color.argb(150, 0, 0, 0))
+        setBackgroundColor(ContextCompat.getColor(context, R.color.pure_player_scrim_panel))
         isClickable = true
         setOnClickListener { onDismiss?.invoke() }
     }
@@ -65,14 +66,16 @@ class PlayerFullscreenPanelView(context: Context) : FrameLayout(context) {
             titleView,
             LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         )
-        header.addView(ImageView(context).apply {
+        header.addView(ImageButton(context).apply {
             setImageResource(R.drawable.ic_close)
+            contentDescription = context.getString(R.string.player_close)
             ImageViewCompat.setImageTintList(
                 this,
                 ColorStateList.valueOf(ContextCompat.getColor(context, R.color.pure_on_surface_variant))
             )
-            setPadding(context.dp(10f).toInt(), context.dp(10f).toInt(), context.dp(10f).toInt(), context.dp(10f).toInt())
-            isClickable = true
+            background = ContextCompat.getDrawable(context, R.drawable.bg_player_panel_close)
+            layoutParams = LinearLayout.LayoutParams(context.dp(48f), context.dp(48f))
+            setPadding(context.dp(12f), context.dp(12f), context.dp(12f), context.dp(12f))
             setOnClickListener { onDismiss?.invoke() }
         })
         panel.addView(
@@ -100,6 +103,15 @@ class PlayerFullscreenPanelView(context: Context) : FrameLayout(context) {
 
     val isShowing: Boolean get() = visibility == View.VISIBLE
 
+    private fun motionDuration(baseMs: Long): Long {
+        val scale = Settings.Global.getFloat(
+            context.contentResolver,
+            Settings.Global.ANIMATOR_DURATION_SCALE,
+            1f
+        )
+        return if (scale <= 0f) 0L else (baseMs * scale).toLong()
+    }
+
     /** Tính lại chiều rộng khi xoay màn hình; landscape hẹp hơn để vẫn thấy video. */
     fun updateWidth() {
         val metrics = resources.displayMetrics
@@ -121,7 +133,7 @@ class PlayerFullscreenPanelView(context: Context) : FrameLayout(context) {
         alpha = 1f
         panel.animate().cancel()
         panel.translationX = collapsedTranslationX
-        panel.animate().translationX(0f).setDuration(180L).start()
+        panel.animate().translationX(0f).setDuration(motionDuration(180L)).start()
     }
 
     fun hide(immediate: Boolean = false) {
@@ -131,7 +143,7 @@ class PlayerFullscreenPanelView(context: Context) : FrameLayout(context) {
             visibility = View.GONE
             panel.translationX = collapsedTranslationX
         } else {
-            panel.animate().translationX(collapsedTranslationX).setDuration(160L)
+            panel.animate().translationX(collapsedTranslationX).setDuration(motionDuration(160L))
                 .withEndAction { visibility = View.GONE }.start()
         }
     }

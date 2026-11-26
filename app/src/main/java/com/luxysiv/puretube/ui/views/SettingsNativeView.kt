@@ -1,4 +1,5 @@
 package com.luxysiv.puretube.ui.views
+import com.luxysiv.puretube.ui.adaptive.LayoutMetricsAwareView
 
 import android.content.Context
 import android.util.AttributeSet
@@ -19,6 +20,7 @@ import com.luxysiv.puretube.data.model.SponsorCategory
 import com.luxysiv.puretube.data.model.SponsorMode
 import com.luxysiv.puretube.player.PurePlayerState
 import com.luxysiv.puretube.ui.adaptive.WindowWidthClass
+import com.luxysiv.puretube.ui.adaptive.settingsColumnsForWidth
 import com.luxysiv.puretube.ui.adaptive.windowWidthClassForWidth
 import com.luxysiv.puretube.util.Formatters
 
@@ -95,7 +97,7 @@ class SettingsNativeView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
     defStyleAttr: Int = 0
-) : LinearLayout(context, attrs, defStyleAttr) {
+) : LinearLayout(context, attrs, defStyleAttr), LayoutMetricsAwareView {
 
     private val list: RecyclerView
     private val adapter = SettingsAdapter()
@@ -155,10 +157,18 @@ class SettingsNativeView @JvmOverloads constructor(
         adapter.submit(buildRows(state))
     }
 
-    fun updateLayoutMetrics() {
-        val widthClass = windowWidthClassForWidth(resources.configuration.screenWidthDp)
-        val newColumns = if (widthClass == WindowWidthClass.Expanded) 2 else 1
-        val padding = context.dp(if (widthClass == WindowWidthClass.Compact) 16f else 24f)
+    override fun onWindowWidthChanged(widthDp: Int) = updateLayoutMetrics(widthDp)
+
+    fun updateLayoutMetrics(widthDp: Int = currentWindowWidthDp()) {
+        val widthClass = windowWidthClassForWidth(widthDp)
+        val newColumns = settingsColumnsForWidth(widthDp)
+        val padding = context.dp(
+            when (widthClass) {
+                WindowWidthClass.Compact -> 16f
+                WindowWidthClass.Medium -> 24f
+                WindowWidthClass.Expanded -> 32f
+            }
+        )
 
         if (newColumns != columns || list.layoutManager == null) {
             columns = newColumns
@@ -176,7 +186,7 @@ class SettingsNativeView @JvmOverloads constructor(
             padding - context.dp(4f),
             context.dp(4f),
             padding - context.dp(4f),
-            context.dp(40f)
+            context.dp(32f)
         )
         adapter.notifyDataSetChanged()
     }
@@ -583,6 +593,8 @@ class SettingsNativeView @JvmOverloads constructor(
             )
             title.text = row.title
             description.text = row.description
+            itemView.contentDescription = row.title
+            switch.contentDescription = row.title
             switch.setOnCheckedChangeListener(null)
             switch.isChecked = row.checked
             switch.setOnCheckedChangeListener { _, checked -> row.onToggle(checked) }
@@ -601,6 +613,7 @@ class SettingsNativeView @JvmOverloads constructor(
             title.text = row.title
             description.text = row.description
             value.text = row.valueText
+            itemView.contentDescription = row.title
             itemView.setOnClickListener { row.onClick() }
         }
     }

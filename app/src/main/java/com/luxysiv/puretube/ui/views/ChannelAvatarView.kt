@@ -8,6 +8,7 @@ import android.view.LayoutInflater
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.TextView
+import androidx.core.content.ContextCompat
 import coil.load
 import com.luxysiv.puretube.R
 
@@ -37,10 +38,16 @@ class ChannelAvatarView @JvmOverloads constructor(
     fun bind(name: String, avatarUrl: String) {
         val safeName = name.trim()
         val safeAvatarUrl = normalizeUrl(avatarUrl)
-        initial.text = safeName.firstOrNull()?.uppercase()?.takeUnless { it.isBlank() } ?: "Y"
+        initial.text = safeName.firstOrNull()?.uppercase()
+            ?: context.getString(R.string.channel_avatar_fallback)
         background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
-            setColor(avatarPalette[(safeName.hashCode() and Int.MAX_VALUE) % avatarPalette.size])
+            setColor(
+                ContextCompat.getColor(
+                    context,
+                    avatarPalette[(safeName.hashCode() and Int.MAX_VALUE) % avatarPalette.size]
+                )
+            )
         }
 
         if (safeAvatarUrl.isBlank()) {
@@ -90,21 +97,23 @@ class ChannelAvatarView @JvmOverloads constructor(
         }
     }
 
+    /** Chữ cái dự phòng luôn theo sp để tôn trọng font scale của hệ thống. */
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
-        initial.setTextSize(TypedValue.COMPLEX_UNIT_PX, h * 0.42f)
+        val maxSp = h / context.resources.displayMetrics.scaledDensity * 0.42f
+        initial.setTextSize(TypedValue.COMPLEX_UNIT_SP, maxSp.coerceAtLeast(12f))
     }
 
     private companion object {
         val avatarPalette = intArrayOf(
-            0xFFB3261E.toInt(),
-            0xFF1565C0.toInt(),
-            0xFF2E7D32.toInt(),
-            0xFF6A1B9A.toInt(),
-            0xFFEF6C00.toInt(),
-            0xFF00838F.toInt(),
-            0xFF4E342E.toInt(),
-            0xFF37474F.toInt()
+            R.color.pure_avatar_1,
+            R.color.pure_avatar_2,
+            R.color.pure_avatar_3,
+            R.color.pure_avatar_4,
+            R.color.pure_avatar_5,
+            R.color.pure_avatar_6,
+            R.color.pure_avatar_7,
+            R.color.pure_avatar_8
         )
     }
 }

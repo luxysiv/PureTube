@@ -12,7 +12,7 @@
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingStart="16dp"
-        android:paddingEnd="10dp">
+        android:paddingEnd="12dp">
 
         <TextView
             android:id="@+id/library_title"
@@ -23,7 +23,7 @@
             android:letterSpacing="-0.02"
             android:text="@string/library_title"
             android:textColor="@color/pure_on_surface"
-            android:textSize="22sp"
+            android:textSize="24sp"
             android:textStyle="bold" />
 
         <ImageButton
@@ -33,7 +33,7 @@
             android:background="@drawable/bg_circle_tonal_48"
             android:contentDescription="@string/library_clear_history"
             android:foreground="?attr/selectableItemBackgroundBorderless"
-            android:padding="13dp"
+            android:padding="12dp"
             android:scaleType="centerInside"
             android:src="@drawable/ic_delete_sweep"
             android:tint="@color/pure_on_surface"
@@ -47,7 +47,7 @@
             android:background="@drawable/bg_circle_tonal_48"
             android:contentDescription="@string/home_search"
             android:foreground="?attr/selectableItemBackgroundBorderless"
-            android:padding="13dp"
+            android:padding="12dp"
             android:scaleType="centerInside"
             android:src="@drawable/ic_search"
             android:tint="@color/pure_on_surface" />
@@ -60,7 +60,7 @@
             android:background="@drawable/bg_circle_tonal_48"
             android:contentDescription="@string/nav_settings"
             android:foreground="?attr/selectableItemBackgroundBorderless"
-            android:padding="13dp"
+            android:padding="12dp"
             android:scaleType="centerInside"
             android:src="@drawable/ic_settings"
             android:tint="@color/pure_on_surface" />
@@ -70,6 +70,47 @@
         android:layout_width="match_parent"
         android:layout_height="1dp"
         android:background="@color/pure_outline_variant" />
+
+    <!-- Tìm kiếm local (§5.5): hiện khi bấm nút tìm kiếm, lọc ngay trong trang. -->
+    <LinearLayout
+        android:id="@+id/library_search_bar"
+        android:layout_width="match_parent"
+        android:layout_height="56dp"
+        android:background="@color/pure_surface"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="16dp"
+        android:paddingEnd="8dp"
+        android:visibility="gone">
+
+        <EditText
+            android:id="@+id/library_search_input"
+            android:layout_width="0dp"
+            android:layout_height="48dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_search_field"
+            android:hint="@string/library_search_hint"
+            android:imeOptions="actionDone"
+            android:importantForAutofill="no"
+            android:inputType="text"
+            android:maxLines="1"
+            android:paddingStart="16dp"
+            android:paddingEnd="12dp"
+            android:textColor="@color/pure_on_surface"
+            android:textColorHint="@color/pure_on_surface_variant"
+            android:textSize="14sp" />
+
+        <ImageButton
+            android:id="@+id/library_search_close"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/player_close"
+            android:padding="12dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_close"
+            android:tint="@color/pure_on_surface" />
+    </LinearLayout>
 
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/library_list"

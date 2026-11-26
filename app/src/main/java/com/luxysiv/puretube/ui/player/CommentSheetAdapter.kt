@@ -188,13 +188,13 @@ internal fun bindCommentRow(
             append(context.getString(R.string.player_comment_pinned))
         }
     }
-    author.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (compact) 12f else 13f)
+    author.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (compact) 12f else 14f)
     verified.visibility = if (comment.isVerified) View.VISIBLE else View.GONE
     time.text = comment.publishedTime
     time.visibility = if (comment.publishedTime.isBlank()) View.GONE else View.VISIBLE
-    time.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (compact) 11f else 12f)
+    time.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
     text.text = comment.text
-    text.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (compact) 13f else 14f)
+    text.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
     ownerBadge.visibility = if (comment.isChannelOwner) View.VISIBLE else View.GONE
     hearted.visibility = if (comment.isHeartedByUploader) View.VISIBLE else View.GONE
     val likeLabel = comment.likeText.ifBlank {
@@ -202,7 +202,7 @@ internal fun bindCommentRow(
     }
     likes.text = likeLabel
     likes.visibility = if (likeLabel.isBlank()) View.GONE else View.VISIBLE
-    likes.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (compact) 11f else 12f)
+    likes.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
 
     val avatarSize = when {
         reply -> 24

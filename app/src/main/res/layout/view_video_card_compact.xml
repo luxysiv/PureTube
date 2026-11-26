@@ -19,14 +19,14 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="bottom|end"
-            android:layout_margin="6dp"
+            android:layout_margin="8dp"
             android:background="@drawable/bg_duration"
-            android:paddingStart="6dp"
+            android:paddingStart="8dp"
             android:paddingTop="2dp"
-            android:paddingEnd="6dp"
+            android:paddingEnd="8dp"
             android:paddingBottom="2dp"
-            android:textColor="@android:color/white"
-            android:textSize="11sp"
+            android:textColor="@color/pure_player_on_scrim"
+            android:textSize="12sp"
             android:textStyle="bold" />
         <ProgressBar
             android:id="@+id/card_progress"
@@ -59,7 +59,7 @@
             android:paddingBottom="2dp"
             android:text="@string/player_now_playing"
             android:textColor="@color/pure_on_primary_container"
-            android:textSize="10sp"
+            android:textSize="12sp"
             android:textStyle="bold"
             android:visibility="gone" />
 
@@ -88,7 +88,7 @@
                 android:layout_marginEnd="-10dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="@string/video_options"
-                android:padding="13dp"
+                android:padding="12dp"
                 android:scaleType="centerInside"
                 android:src="@drawable/ic_more_vert"
                 android:tint="@color/pure_on_surface_variant" />
@@ -125,7 +125,7 @@
             android:id="@+id/card_snippet_body"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
+            android:layout_marginTop="8dp"
             android:ellipsize="end"
             android:maxLines="2"
             android:textColor="@color/pure_on_surface_variant"

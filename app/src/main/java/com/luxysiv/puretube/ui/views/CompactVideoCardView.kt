@@ -18,7 +18,7 @@ import com.luxysiv.puretube.data.model.VideoItem
  * Playlist và danh sách liên quan trong trình phát. Kết quả Tìm kiếm dùng
  * [VideoCardView] dạng lưới như tab Thịnh hành.
  *
- * [showSnippet] bật dòng mô tả hai dòng như kết quả tìm kiếm của YouTube.
+ * [showSnippet] bật dòng mô tả hai dòng theo bố cục kết quả của PureTube.
  */
 class CompactVideoCardView @JvmOverloads constructor(
     context: Context,
@@ -52,7 +52,7 @@ class CompactVideoCardView @JvmOverloads constructor(
 
     init {
         orientation = HORIZONTAL
-        applyCardSurface(10f)
+        applyCardSurface(12f)
         LayoutInflater.from(context).inflate(R.layout.view_video_card_compact, this, true)
         thumbnailContainer = findViewById(R.id.card_thumbnail_container)
         thumbnail = findViewById(R.id.card_thumbnail)

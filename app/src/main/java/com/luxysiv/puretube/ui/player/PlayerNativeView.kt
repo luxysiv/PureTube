@@ -60,6 +60,8 @@ import com.luxysiv.puretube.player.PlaybackPosition
 import com.luxysiv.puretube.player.PurePlayerState
 import com.luxysiv.puretube.player.QueueUiState
 import com.luxysiv.puretube.player.RepeatMode
+import com.luxysiv.puretube.ui.adaptive.FoldAwareView
+import com.luxysiv.puretube.ui.adaptive.FoldLayoutState
 import com.luxysiv.puretube.ui.components.mixDisplayTitle
 import com.luxysiv.puretube.ui.views.ChannelAvatarView
 import com.luxysiv.puretube.ui.views.CompactVideoCardView
@@ -84,7 +86,7 @@ class PlayerNativeView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
     defStyleAttr: Int = 0
-) : CoordinatorLayout(context, attrs, defStyleAttr) {
+) : CoordinatorLayout(context, attrs, defStyleAttr), FoldAwareView {
 
     val playerHud: PlayerHudView
 
@@ -201,6 +203,7 @@ class PlayerNativeView @JvmOverloads constructor(
     private var fullscreen = false
     private var inPip = false
     private var twoColumn = false
+    private var foldState = FoldLayoutState.NONE
 
     /** Tiến độ hiệu ứng thu nhỏ 0..1 và bản ghi vị trí gốc của khung video. */
     private var minimizeProgress = 0f
@@ -593,6 +596,23 @@ class PlayerNativeView @JvmOverloads constructor(
     fun dismissSheets(restoreLayout: Boolean = true) {
         cancelFullscreenDrag(restoreLayout = restoreLayout)
         dismissOpenSheets()
+    }
+
+    /**
+     * Back chỉ đóng một lớp trên cùng: panel fullscreen trước, rồi đến sheet
+     * BottomSheetDialog gần nhất. Dùng [dismissOpenSheets] khi cần dọn tất cả
+     * (vào PiP, release, thoát fullscreen).
+     */
+    fun dismissTopmostSheet(): Boolean {
+        if (fullscreenPanel.isShowing) {
+            dismissFullscreenPanel()
+            return true
+        }
+        val topmost = listOfNotNull(commentsDialog, descriptionDialog, settingsDialog, mixDialog)
+            .lastOrNull { it.isShowing }
+            ?: return false
+        topmost.dismiss()
+        return true
     }
 
     /** Đóng mọi sheet đang hiện. @return true nếu có ít nhất một sheet bị đóng. */
@@ -1112,6 +1132,14 @@ class PlayerNativeView @JvmOverloads constructor(
     }
 
     private fun supportsTwoColumnLayout(widthPx: Int): Boolean {
+        if (foldState.isTabletop) return false
+        // Book posture có hinge dọc tách thành hai pane thật, kể cả khi mỗi pane
+        // hẹp hơn 600dp.
+        if (foldState.isBook && foldState.hingeStartX > 0 &&
+            foldState.hingeEndX in 1 until widthPx
+        ) {
+            return true
+        }
         val density = resources.displayMetrics.density.coerceAtLeast(1f)
         return widthPx / density >= 600f
     }
@@ -1164,11 +1192,27 @@ class PlayerNativeView @JvmOverloads constructor(
         }
     }
 
+    /**
+     * Book: video trái / chi tiết phải, cắt đúng mép hinge.
+     * Tabletop: video nửa trên / điều khiển nửa dưới, không dùng layout 2 cột.
+     */
+    override fun onFoldLayoutChanged(state: FoldLayoutState) {
+        if (foldState == state) return
+        foldState = state
+        updateLayoutMetrics()
+    }
+
     fun updateLayoutMetrics() {
+        val wasFullscreen = fullscreen
         fullscreen = state.isFullscreen
-        // Panel riêng chỉ tồn tại ở fullscreen; khi thoát phải đóng ngay để không
-        // đè lên sheet nội dung của chế độ nhúng.
-        if (!fullscreen && !inPip && fullscreenPanel.isShowing) dismissFullscreenPanel()
+        // §6.4: thoát fullscreen là dọn mọi lớp, không để sheet/panel treo lại.
+        if (wasFullscreen && !fullscreen) {
+            dismissOpenSheets()
+        } else if (!fullscreen && !inPip && fullscreenPanel.isShowing) {
+            // Panel riêng chỉ tồn tại ở fullscreen; khi thoát phải đóng ngay để
+            // không đè lên sheet nội dung của chế độ nhúng.
+            dismissFullscreenPanel()
+        }
         if (fullscreenPanel.isShowing) fullscreenPanel.updateWidth()
         // Fullscreen/PiP có thể đến từ HUD hoặc hệ thống giữa lúc đang kéo:
         // huỷ cử chỉ trước khi ghi lại LayoutParams cho trạng thái mới.
@@ -1212,27 +1256,43 @@ class PlayerNativeView @JvmOverloads constructor(
             lp.height = FrameLayout.LayoutParams.MATCH_PARENT
             detailsSheet.layoutParams = lp
         } else if (twoColumn) {
-            // Tablet/landscape: video bên trái, sheet thông tin + bình luận +
-            // liên quan cuộn độc lập bên phải thay vì đẩy xuống dưới video.
+            // Tablet/landscape hoặc book posture: video bên trái, sheet thông tin
+            // bên phải. Với foldable, cắt tại hinge và chừa 16dp mỗi bên (§4.6).
             val contentTop = topInset
-            val videoWidth = (screenWidth * 0.6f).toInt().coerceAtLeast(1)
+            val gap = context.dp(16f)
+            val isBook = foldState.isBook && foldState.hingeStartX > 0
+            val videoWidth = if (isBook) {
+                (foldState.hingeStartX - gap).coerceAtLeast(1)
+            } else {
+                (screenWidth * 0.6f).toInt().coerceAtLeast(1)
+            }
             val videoHeight = (videoWidth * 9 / 16)
                 .coerceAtMost((screenHeight - contentTop).coerceAtLeast(1))
             videoContainer.layoutParams = FrameLayout.LayoutParams(videoWidth, videoHeight)
                 .apply { topMargin = contentTop }
             detailsSheet.visibility = View.VISIBLE
             val lp = detailsSheet.layoutParams as FrameLayout.LayoutParams
-            lp.leftMargin = videoWidth
+            lp.leftMargin = if (isBook) {
+                (foldState.hingeEndX + gap).coerceAtMost(screenWidth - 1)
+            } else {
+                videoWidth
+            }
             lp.topMargin = contentTop
-            lp.width = (screenWidth - videoWidth).coerceAtLeast(1)
+            lp.width = (screenWidth - lp.leftMargin).coerceAtLeast(1)
             lp.height = FrameLayout.LayoutParams.MATCH_PARENT
             detailsSheet.layoutParams = lp
         } else {
-            // Điện thoại: sheet bắt đầu ngay dưới đáy video, bo góc hai bên,
-            // không để lại khoảng trống giữa khung hình và nội dung.
+            // Điện thoại: sheet bắt đầu ngay dưới đáy video. Tabletop (hinge ngang)
+            // dùng nửa trên cho video, nửa dưới cho điều khiển/bình luận.
             val contentTop = topInset
-            val videoHeight = (screenWidth * 9 / 16)
-                .coerceAtMost((screenHeight - contentTop).coerceAtLeast(1))
+            val gap = context.dp(16f)
+            val availableHeight = (screenHeight - contentTop - foldState.hingeHeightPx - gap)
+                .coerceAtLeast(1)
+            val videoHeight = if (foldState.isTabletop) {
+                (availableHeight / 2).coerceAtLeast(1)
+            } else {
+                (screenWidth * 9 / 16).coerceAtMost((screenHeight - contentTop).coerceAtLeast(1))
+            }
             videoContainer.layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 videoHeight
@@ -1240,7 +1300,11 @@ class PlayerNativeView @JvmOverloads constructor(
             detailsSheet.visibility = View.VISIBLE
             val lp = detailsSheet.layoutParams as FrameLayout.LayoutParams
             lp.leftMargin = 0
-            lp.topMargin = contentTop + videoHeight
+            lp.topMargin = if (foldState.isTabletop) {
+                contentTop + videoHeight + foldState.hingeHeightPx + gap
+            } else {
+                contentTop + videoHeight
+            }
             lp.width = FrameLayout.LayoutParams.MATCH_PARENT
             lp.height = FrameLayout.LayoutParams.MATCH_PARENT
             detailsSheet.layoutParams = lp
@@ -2352,7 +2416,7 @@ class PlayerNativeView @JvmOverloads constructor(
         }
         skipRow.addView(TextView(context).apply {
             text = getString(R.string.player_skip_silence)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
             setTextColor(ContextCompat.getColor(context, R.color.pure_on_surface))
         }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         val skipSwitch = SwitchCompat(context).apply {
@@ -2526,17 +2590,18 @@ class PlayerNativeView @JvmOverloads constructor(
             setPadding(context.dp(4f), context.dp(4f), context.dp(4f), context.dp(4f))
             minimumHeight = context.dp(52f)
             isClickable = true
+            contentDescription = title
             setOnClickListener { onClick() }
         }
         row.addView(TextView(context).apply {
             text = title
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
             setTextColor(ContextCompat.getColor(context, R.color.pure_on_surface))
         }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         if (!value.isNullOrBlank()) {
             row.addView(TextView(context).apply {
                 text = value
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
                 setTextColor(ContextCompat.getColor(context, R.color.pure_on_surface_variant))
             })
         }
@@ -2563,7 +2628,10 @@ class PlayerNativeView @JvmOverloads constructor(
                     ContextCompat.getColor(context, R.color.pure_on_surface_variant)
                 )
             )
-            setPadding(context.dp(10f), context.dp(10f), context.dp(10f), context.dp(10f))
+            minimumWidth = context.dp(48f)
+            minimumHeight = context.dp(48f)
+            setPadding(context.dp(12f), context.dp(12f), context.dp(12f), context.dp(12f))
+            contentDescription = context.getString(R.string.player_close)
             isClickable = true
             setOnClickListener { onClick?.invoke() }
         }

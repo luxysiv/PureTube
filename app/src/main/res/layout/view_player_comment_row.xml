@@ -33,7 +33,7 @@
                 android:fontFamily="@font/plus_jakarta_sans"
                 android:maxLines="1"
                 android:textColor="@color/pure_on_surface"
-                android:textSize="13sp"
+                android:textSize="14sp"
                 android:textStyle="bold" />
 
             <ImageView
@@ -50,16 +50,16 @@
                 android:id="@+id/comment_owner_badge"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="6dp"
+                android:layout_marginStart="8dp"
                 android:background="@drawable/bg_badge_tonal"
                 android:fontFamily="@font/plus_jakarta_sans"
-                android:paddingStart="7dp"
+                android:paddingStart="8dp"
                 android:paddingTop="2dp"
-                android:paddingEnd="7dp"
+                android:paddingEnd="8dp"
                 android:paddingBottom="2dp"
                 android:text="@string/player_comment_author_badge"
                 android:textColor="@color/pure_on_primary_container"
-                android:textSize="10sp"
+                android:textSize="12sp"
                 android:textStyle="bold"
                 android:visibility="gone" />
 
@@ -67,7 +67,7 @@
                 android:id="@+id/comment_hearted"
                 android:layout_width="14dp"
                 android:layout_height="14dp"
-                android:layout_marginStart="6dp"
+                android:layout_marginStart="8dp"
                 android:contentDescription="@string/player_comment_hearted"
                 android:src="@drawable/ic_favorite"
                 android:tint="@color/pure_primary"
@@ -96,7 +96,7 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
+            android:layout_marginTop="8dp"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
@@ -111,7 +111,7 @@
                 android:id="@+id/comment_likes"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="6dp"
+                android:layout_marginStart="8dp"
                 android:textColor="@color/pure_on_surface_variant"
                 android:textSize="12sp" />
 

@@ -10,6 +10,17 @@
     <string name="brand_name">PureTube</string>
     <string name="brand_footer">PureTube • trình phát video</string>
 
+    <!-- Nhãn TalkBack cho control không có text hoặc text chỉ là mô tả ngắn. -->
+    <string name="a11y_category">Danh mục</string>
+    <string name="a11y_category_chip">Danh mục: %1$s</string>
+    <string name="a11y_channel">Kênh</string>
+    <string name="a11y_channel_chip">Kênh: %1$s</string>
+    <string name="a11y_home_trending_tab">Tab Thịnh hành</string>
+    <string name="a11y_home_for_you_tab">Tab Dành cho bạn</string>
+    <string name="a11y_load_more">Tải thêm video</string>
+    <string name="a11y_retry_load_more">Thử lại tải thêm video</string>
+    <string name="channel_avatar_fallback">?</string>
+
     <!-- Mini player -->
     <string name="mini_player_expand">Mở trình phát</string>
     <string name="mini_player_play">Phát</string>
@@ -100,6 +111,8 @@
     <string name="search_sort_relevance">Liên quan</string>
     <string name="search_sort_newest">Mới nhất</string>
     <string name="search_sort_views">Lượt xem</string>
+    <string name="search_filter_title">Bộ lọc</string>
+    <string name="a11y_sort_chip">Sắp xếp: %1$s</string>
     <string name="search_no_results">Không tìm thấy kết quả cho \"%1$s\"</string>
     <string name="search_no_results_hint">Hãy thử từ khóa khác hoặc kiểm tra chính tả.</string>
     <string name="search_error_title">Không thể tìm kiếm</string>
@@ -146,6 +159,10 @@
     <string name="library_clear_dialog_message">Lịch sử video, lịch sử danh sách phát và tiến độ xem sẽ bị xóa. Video trong Yêu thích / Xem sau vẫn được giữ.</string>
     <string name="library_clear_dialog_confirm">Xóa hết</string>
     <string name="library_clear_dialog_dismiss">Hủy</string>
+    <string name="library_search_hint">Tìm trong thư viện</string>
+    <string name="library_remove_dialog_title">Xóa video này khỏi lịch sử?</string>
+    <string name="library_remove_dialog_message">Video sẽ biến mất khỏi lịch sử xem. Bạn có thể mở lại video từ nguồn gốc.</string>
+    <string name="library_remove_dialog_confirm">Xóa</string>
 
     <!-- Đăng ký (lưu cục bộ trên thiết bị) -->
     <string name="subscriptions_title">Đăng ký</string>
@@ -159,6 +176,7 @@
     <string name="subscriptions_manage">Quản lý kênh đăng ký</string>
     <string name="subscriptions_manage_title">Kênh đã đăng ký</string>
     <string name="subscriptions_unsubscribe">Hủy đăng ký</string>
+    <string name="subscriptions_unsubscribe_channel">Hủy đăng ký kênh %1$s</string>
     <string name="subscriptions_added">Đã đăng ký kênh</string>
     <string name="subscriptions_removed">Đã hủy đăng ký kênh</string>
     <string name="subscriptions_action_failed">Không thể cập nhật đăng ký</string>

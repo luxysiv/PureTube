@@ -132,6 +132,8 @@ dependencies {
   // Spring/Fling animation cho hiệu ứng thu nhỏ: nối tiếp vận tốc vuốt tay
   // thay vì tự viết ValueAnimator với đường cong cố định.
   implementation(libs.androidx.dynamicanimation)
+  // Foldable: WindowInfoTracker/FoldingFeature cho bố cục book/tabletop (§4.6).
+  implementation(libs.androidx.window)
   testImplementation(libs.androidx.core)
   testImplementation(libs.junit)
   testImplementation(libs.robolectric)
