@@ -166,9 +166,7 @@ class PlayerNativeView @JvmOverloads constructor(
     var minimizeTargetProvider: (() -> Rect?)? = null
 
     var onSetPlaybackSpeed: (Float) -> Unit = {}
-    var onSetPlaybackPitch: (Float) -> Unit = {}
     var onToggleSkipSilence: () -> Unit = {}
-    var onResetPlaybackParameters: () -> Unit = {}
     var onSetQuality: (Int?) -> Unit = {}
     var onToggleCaptions: () -> Unit = {}
     var onSelectCaptionLanguage: (String) -> Unit = {}
@@ -2237,7 +2235,6 @@ class PlayerNativeView @JvmOverloads constructor(
     private fun computeSettingsSignature(): String = listOf(
         state.selectedQuality,
         state.playbackSpeed,
-        state.playbackPitch,
         state.captionsEnabled,
         state.isSkipSilenceEnabled,
         playerHud.currentVideoHeight?.toString().orEmpty(),
@@ -2279,9 +2276,6 @@ class PlayerNativeView @JvmOverloads constructor(
         container.addView(settingRow(getString(R.string.player_speed), "${Formatters.speed(state.playbackSpeed)}x") {
             showSpeedDialog()
         })
-        container.addView(settingRow(getString(R.string.player_pitch), "${Formatters.speed(state.playbackPitch)}x") {
-            showPitchDialog()
-        })
         container.addView(settingRow(getString(R.string.player_captions), captionValue()) {
             showCaptionDialog()
         })
@@ -2303,13 +2297,6 @@ class PlayerNativeView @JvmOverloads constructor(
         }
         skipRow.addView(skipSwitch)
         container.addView(skipRow)
-
-        container.addView(settingRow(
-            getString(R.string.player_reset_params),
-            null
-        ) {
-            onResetPlaybackParameters()
-        })
     }
 
     private fun captionValue(): String {
@@ -2375,16 +2362,6 @@ class PlayerNativeView @JvmOverloads constructor(
             values = speeds,
             selected = state.playbackSpeed,
             onSelect = onSetPlaybackSpeed
-        )
-    }
-
-    private fun showPitchDialog() {
-        val pitches = listOf(0.85f, 0.9f, 0.95f, 1.0f, 1.05f, 1.1f, 1.15f)
-        showFloatChoiceDialog(
-            title = getString(R.string.player_pitch),
-            values = pitches,
-            selected = state.playbackPitch,
-            onSelect = onSetPlaybackPitch
         )
     }
 

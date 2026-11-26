@@ -326,9 +326,7 @@ abstract class PageActivity : AppCompatActivity() {
         playerOverlay.onRetryReplies = playerViewModel::retryReplies
 
         playerOverlay.onSetPlaybackSpeed = playerViewModel::setPlaybackSpeed
-        playerOverlay.onSetPlaybackPitch = playerViewModel::setPlaybackPitch
         playerOverlay.onToggleSkipSilence = playerViewModel::toggleSkipSilence
-        playerOverlay.onResetPlaybackParameters = playerViewModel::resetPlaybackParameters
         playerOverlay.onSetQuality = playerViewModel::setQuality
         playerOverlay.onToggleCaptions = playerViewModel::toggleCaptions
         playerOverlay.onSelectCaptionLanguage = playerViewModel::setCaptionLanguage
