@@ -360,6 +360,8 @@ class PlayerNativeView @JvmOverloads constructor(
         val relatedProgress: List<Float>
     )
 
+    private enum class FullscreenPanelMode { SETTINGS, PLAYLIST }
+
     private var commentsDialog: BottomSheetDialog? = null
     private var commentsAdapter: CommentSheetAdapter? = null
     private var settingsDialog: BottomSheetDialog? = null
@@ -373,6 +375,11 @@ class PlayerNativeView @JvmOverloads constructor(
     private var commentsSheetSortRow: LinearLayout? = null
     private var commentsSheetTopChip: TextView? = null
     private var commentsSheetNewestChip: TextView? = null
+
+    /** Bảng cài đặt/danh sách phát riêng của fullscreen, không dùng sheet của HUD. */
+    private val fullscreenPanel = PlayerFullscreenPanelView(context)
+    private var fullscreenPanelMode: FullscreenPanelMode? = null
+    private var fullscreenPanelVideoId: String? = null
 
     init {
         LayoutInflater.from(context).inflate(R.layout.activity_player, this, true)
@@ -396,6 +403,13 @@ class PlayerNativeView @JvmOverloads constructor(
                 FrameLayout.LayoutParams.MATCH_PARENT
             )
         )
+
+        fullscreenPanel.layoutParams = FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT,
+            FrameLayout.LayoutParams.MATCH_PARENT
+        )
+        fullscreenPanel.onDismiss = { dismissFullscreenPanel() }
+        activityRoot.addView(fullscreenPanel)
 
         val info = LayoutInflater.from(context)
             .inflate(R.layout.view_player_info, detailsContainer, false)
@@ -583,10 +597,35 @@ class PlayerNativeView @JvmOverloads constructor(
 
     /** Đóng mọi sheet đang hiện. @return true nếu có ít nhất một sheet bị đóng. */
     fun dismissOpenSheets(): Boolean {
+        val panelWasOpen = fullscreenPanel.isShowing
+        if (panelWasOpen) dismissFullscreenPanel()
         val openSheets = listOfNotNull(commentsDialog, descriptionDialog, settingsDialog, mixDialog)
             .filter { it.isShowing }
         openSheets.forEach { it.dismiss() }
-        return openSheets.isNotEmpty()
+        return panelWasOpen || openSheets.isNotEmpty()
+    }
+
+    private fun dismissFullscreenPanel() {
+        if (!fullscreenPanel.isShowing) return
+        val wasSettings = fullscreenPanelMode == FullscreenPanelMode.SETTINGS
+        fullscreenPanel.hide(immediate = true)
+        fullscreenPanelMode = null
+        fullscreenPanelVideoId = null
+        if (wasSettings) playerHud.setSettingsOpen(false)
+    }
+
+    /** Mở panel riêng của fullscreen; pane nhúng vẫn dùng BottomSheetDialog cũ. */
+    private fun showFullscreenPanel(
+        mode: FullscreenPanelMode,
+        title: String,
+        buildContent: (LinearLayout) -> Unit
+    ) {
+        fullscreenPanelMode = mode
+        fullscreenPanelVideoId = state.currentVideo?.id
+        fullscreenPanel.content.removeAllViews()
+        buildContent(fullscreenPanel.content)
+        fullscreenPanel.show(title)
+        playerHud.setSettingsOpen(mode == FullscreenPanelMode.SETTINGS)
     }
 
     fun onResume() = playerHud.onResume()
@@ -1127,6 +1166,10 @@ class PlayerNativeView @JvmOverloads constructor(
 
     fun updateLayoutMetrics() {
         fullscreen = state.isFullscreen
+        // Panel riêng chỉ tồn tại ở fullscreen; khi thoát phải đóng ngay để không
+        // đè lên sheet nội dung của chế độ nhúng.
+        if (!fullscreen && !inPip && fullscreenPanel.isShowing) dismissFullscreenPanel()
+        if (fullscreenPanel.isShowing) fullscreenPanel.updateWidth()
         // Fullscreen/PiP có thể đến từ HUD hoặc hệ thống giữa lúc đang kéo:
         // huỷ cử chỉ trước khi ghi lại LayoutParams cho trạng thái mới.
         if ((fullscreen || inPip) && (fullscreenDragActive || fullscreenTransitionActive)) {
@@ -2085,7 +2128,14 @@ class PlayerNativeView @JvmOverloads constructor(
      * mới tới mix của YouTube.
      */
     private fun showMixSheet() {
+        if (fullscreenPanel.isShowing && fullscreenPanelMode == FullscreenPanelMode.PLAYLIST) return
         val sheetContent = queueSheetContent() ?: return
+        if (state.isFullscreen) {
+            showFullscreenPanel(FullscreenPanelMode.PLAYLIST, sheetContent.title) { container ->
+                buildQueueSheetContent(container, sheetContent) { dismissFullscreenPanel() }
+            }
+            return
+        }
         mixDialog?.dismiss()
         val sheet = createSheet()
         val scroll = ScrollView(context)
@@ -2106,7 +2156,7 @@ class PlayerNativeView @JvmOverloads constructor(
         mixDialog = sheet
         mixSheetContainer = container
         mixSheetVideoId = state.currentVideo?.id
-        buildQueueSheetContent(container, sheetContent, sheet)
+        buildQueueSheetContent(container, sheetContent) { sheet.dismiss() }
         sheet.show()
     }
 
@@ -2141,7 +2191,7 @@ class PlayerNativeView @JvmOverloads constructor(
     private fun buildQueueSheetContent(
         container: LinearLayout,
         content: QueueSheetContent,
-        sheet: BottomSheetDialog
+        dismiss: () -> Unit
     ) {
         container.removeAllViews()
         val video = state.currentVideo
@@ -2172,7 +2222,7 @@ class PlayerNativeView @JvmOverloads constructor(
         header.addView(titles, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply {
             marginStart = context.dp(12f)
         })
-        header.addView(closeButton { sheet.dismiss() })
+        header.addView(closeButton { dismiss() })
         container.addView(header)
         container.addView(divider(), matchWrap(top = 8))
 
@@ -2186,7 +2236,7 @@ class PlayerNativeView @JvmOverloads constructor(
                 isCurrent = listVideo.id == video?.id,
                 actions = videoCardActions(
                     onClick = {
-                        sheet.dismiss()
+                        dismiss()
                         onSelectVideo(it)
                     },
                     onToggleFavorite = onToggleFavorite,
@@ -2203,13 +2253,20 @@ class PlayerNativeView @JvmOverloads constructor(
 
     /** Video đang phát đổi khi sheet danh sách mở: dựng lại để đúng nhãn "Đang phát". */
     private fun refreshMixSheet() {
+        val videoId = state.currentVideo?.id
+        if (fullscreenPanel.isShowing && fullscreenPanelMode == FullscreenPanelMode.PLAYLIST) {
+            if (videoId == fullscreenPanelVideoId) return
+            val content = queueSheetContent() ?: return
+            fullscreenPanelVideoId = videoId
+            buildQueueSheetContent(fullscreenPanel.content, content) { dismissFullscreenPanel() }
+            return
+        }
         val container = mixSheetContainer ?: return
         if (mixDialog?.isShowing != true) return
-        val videoId = state.currentVideo?.id
         if (videoId == mixSheetVideoId) return
         mixSheetVideoId = videoId
         val content = queueSheetContent() ?: return
-        buildQueueSheetContent(container, content, mixDialog ?: return)
+        buildQueueSheetContent(container, content) { mixDialog?.dismiss() }
     }
 
     // ------------------------------------------------------------------
@@ -2218,6 +2275,14 @@ class PlayerNativeView @JvmOverloads constructor(
 
     private fun showPlayerSettings() {
         if (settingsDialog?.isShowing == true) return
+        if (fullscreenPanel.isShowing && fullscreenPanelMode == FullscreenPanelMode.SETTINGS) return
+        if (state.isFullscreen) {
+            showFullscreenPanel(FullscreenPanelMode.SETTINGS, getString(R.string.player_settings)) { container ->
+                buildSettingsContent(container) { dismissFullscreenPanel() }
+            }
+            settingsSignature = computeSettingsSignature()
+            return
+        }
         playerHud.setSettingsOpen(true)
         val sheet = createSheet()
         val scroll = ScrollView(context)
@@ -2242,28 +2307,9 @@ class PlayerNativeView @JvmOverloads constructor(
         sheet.show()
     }
 
-    private fun refreshSettingsSheet() {
-        if (settingsDialog?.isShowing != true) return
-        val signature = computeSettingsSignature()
-        if (signature == settingsSignature) return
-        settingsSignature = signature
-        rebuildSettingsSheet()
-    }
-
-    private fun computeSettingsSignature(): String = listOf(
-        state.selectedQuality,
-        state.playbackSpeed,
-        state.captionsEnabled,
-        state.isSkipSilenceEnabled,
-        playerHud.currentVideoHeight?.toString().orEmpty(),
-        playerHud.currentCaptionLanguage,
-        playerHud.captionOptions.joinToString { it.languageTag }
-    ).joinToString("|")
-
-    private fun rebuildSettingsSheet() {
-        val container = settingsSheetContainer ?: return
+    /** Dựng nội dung cài đặt vào container của sheet nhúng hoặc panel fullscreen. */
+    private fun buildSettingsContent(container: LinearLayout, dismiss: () -> Unit) {
         container.removeAllViews()
-
         val header = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -2274,7 +2320,7 @@ class PlayerNativeView @JvmOverloads constructor(
             setTypeface(typeface, android.graphics.Typeface.BOLD)
             setTextColor(ContextCompat.getColor(context, R.color.pure_on_surface))
         }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        header.addView(closeButton { settingsDialog?.dismiss() })
+        header.addView(closeButton { dismiss() })
         container.addView(header)
 
         val autoLabel = getString(R.string.player_auto)
@@ -2315,6 +2361,35 @@ class PlayerNativeView @JvmOverloads constructor(
         }
         skipRow.addView(skipSwitch)
         container.addView(skipRow)
+    }
+
+    private fun refreshSettingsSheet() {
+        val signature = computeSettingsSignature()
+        if (fullscreenPanel.isShowing && fullscreenPanelMode == FullscreenPanelMode.SETTINGS) {
+            if (signature == settingsSignature) return
+            settingsSignature = signature
+            buildSettingsContent(fullscreenPanel.content) { dismissFullscreenPanel() }
+            return
+        }
+        if (settingsDialog?.isShowing != true) return
+        if (signature == settingsSignature) return
+        settingsSignature = signature
+        rebuildSettingsSheet()
+    }
+
+    private fun computeSettingsSignature(): String = listOf(
+        state.selectedQuality,
+        state.playbackSpeed,
+        state.captionsEnabled,
+        state.isSkipSilenceEnabled,
+        playerHud.currentVideoHeight?.toString().orEmpty(),
+        playerHud.currentCaptionLanguage,
+        playerHud.captionOptions.joinToString { it.languageTag }
+    ).joinToString("|")
+
+    private fun rebuildSettingsSheet() {
+        val container = settingsSheetContainer ?: return
+        buildSettingsContent(container) { settingsDialog?.dismiss() }
     }
 
     private fun captionValue(): String {
