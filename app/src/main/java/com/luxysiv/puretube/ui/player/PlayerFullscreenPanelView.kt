@@ -81,7 +81,13 @@ class PlayerFullscreenPanelView(context: Context) : FrameLayout(context) {
         )
         panel.addView(
             ScrollView(context).apply {
-                addView(content, ScrollView.LayoutParams(ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.WRAP_CONTENT))
+                addView(
+                    content,
+                    FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT,
+                        FrameLayout.LayoutParams.WRAP_CONTENT
+                    )
+                )
                 isFillViewport = true
                 isVerticalScrollBarEnabled = false
                 isHorizontalScrollBarEnabled = false
