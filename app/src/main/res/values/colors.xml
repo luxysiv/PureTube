@@ -1,23 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Cinema Porcelain Studio (Material 3 Expressive Sáng). -->
-    <color name="pure_primary">#FFE62117</color>
+    <!-- PureTube Refresh: sáng, ấm, sạch (Material 3 Expressive). -->
+    <color name="pure_primary">#FFE53935</color>
     <color name="pure_on_primary">#FFFFFFFF</color>
-    <color name="pure_primary_container">#FFFDE5E4</color>
-    <color name="pure_on_primary_container">#FFA3120B</color>
+    <color name="pure_primary_container">#FFFFEDEA</color>
+    <color name="pure_on_primary_container">#FF8F1A17</color>
 
-    <color name="pure_background">#FFF5F6FA</color>
+    <color name="pure_background">#FFFBF8F6</color>
     <color name="pure_surface">#FFFFFFFF</color>
-    <color name="pure_surface_variant">#FFECEFF6</color>
-    <color name="pure_surface_container_low">#FFEDF0F7</color>
-    <color name="pure_surface_container">#FFE3E7F0</color>
-    <color name="pure_surface_container_high">#FFD6DCE9</color>
-    <color name="pure_tertiary">#FF155EEF</color>
+    <color name="pure_surface_variant">#FFF3EFEE</color>
+    <color name="pure_surface_container_low">#FFF7F3F2</color>
+    <color name="pure_surface_container">#FFF1ECEB</color>
+    <color name="pure_surface_container_high">#FFEAE4E3</color>
+    <color name="pure_tertiary">#FF2E7D6B</color>
 
-    <color name="pure_hero_surface">#FFFFF7F6</color>
-    <color name="pure_hero_stroke">#FFF6D4D2</color>
-    <color name="pure_card_stroke">#FFE4E8F2</color>
-    <color name="pure_illustration_frame">#FFF1F3F9</color>
+    <color name="pure_hero_surface">#FFFFF6F4</color>
+    <color name="pure_hero_stroke">#FFF3DAD7</color>
+    <color name="pure_card_stroke">#FFEAE3E2</color>
+    <color name="pure_illustration_frame">#FFF6F1F0</color>
 
     <!-- Bảng màu nền avatar khi kênh chưa có ảnh; màu là nội dung, không phải tín hiệu UI. -->
     <color name="pure_avatar_1">#FFB3261E</color>
@@ -29,22 +29,22 @@
     <color name="pure_avatar_7">#FF4E342E</color>
     <color name="pure_avatar_8">#FF37474F</color>
 
-    <color name="pure_on_background">#FF10131A</color>
-    <color name="pure_on_surface">#FF10131A</color>
-    <color name="pure_on_surface_variant">#FF565E70</color>
-    <color name="pure_outline">#FF788296</color>
-    <color name="pure_outline_variant">#FFDFE4EE</color>
+    <color name="pure_on_background">#FF1F1A1A</color>
+    <color name="pure_on_surface">#FF1F1A1A</color>
+    <color name="pure_on_surface_variant">#FF6A5F5E</color>
+    <color name="pure_outline">#FF8A7E7D</color>
+    <color name="pure_outline_variant">#FFE7DFDE</color>
 
-    <color name="pure_nav_selected">#FF10131A</color>
-    <color name="pure_nav_unselected">#FF636B7D</color>
-    <color name="pure_nav_selected_bg">#FFE5E9F3</color>
-    <color name="pure_nav_pill_bg">#FFFCE2E0</color>
-    <color name="pure_nav_pill_icon">#FFD61910</color>
+    <color name="pure_nav_selected">#FF1F1A1A</color>
+    <color name="pure_nav_unselected">#FF7A6F6E</color>
+    <color name="pure_nav_selected_bg">#FFF1EAE9</color>
+    <color name="pure_nav_pill_bg">#FFFFE3E1</color>
+    <color name="pure_nav_pill_icon">#FFD83A36</color>
 
     <color name="pure_mini_player_surface">#FFFFFFFF</color>
-    <color name="pure_mini_player_stroke">#FFD9DFEC</color>
-    <color name="pure_progress_track">#1F10131A</color>
-    <color name="pure_progress_fill">#FFE62117</color>
+    <color name="pure_mini_player_stroke">#FFE8E0DF</color>
+    <color name="pure_progress_track">#1F1F1A1A</color>
+    <color name="pure_progress_fill">#FFE53935</color>
 
     <!-- Bảng màu riêng cho lớp điều khiển video: luôn nằm trên nền video tối. -->
     <color name="pure_player_on_scrim">#FFFFFFFF</color>
@@ -60,7 +60,7 @@
     <color name="pure_player_video_scrim">#D9090B10</color>
     <color name="pure_player_ripple">#40FFFFFF</color>
     <color name="pure_player_ripple_faint">#26FFFFFF</color>
-    <color name="pure_player_live_badge">#FFE62117</color>
+    <color name="pure_player_live_badge">#FFE53935</color>
     <color name="pure_player_surface_pill">#EB0B0E14</color>
 
     <!-- Màu phân loại đoạn SponsorBlock: nội dung dữ liệu, dùng chung sáng/tối. -->

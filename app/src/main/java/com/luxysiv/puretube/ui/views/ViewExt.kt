@@ -1,5 +1,6 @@
 package com.luxysiv.puretube.ui.views
 
+import android.animation.AnimatorInflater
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -35,7 +36,7 @@ internal fun TextView.applyBold(bold: Boolean) {
     setTypeface(typeface, if (bold) Typeface.BOLD else Typeface.NORMAL)
 }
 
-/** Áp dụng nền thẻ bo góc 16dp, viền mảnh, ripple và padding chuẩn (§2.4). */
+/** Áp dụng nền thẻ bo góc, viền mảnh, ripple và cảm giác nhấn mượt. */
 internal fun View.applyCardSurface(paddingDp: Float = 12f) {
     setBackgroundResource(R.drawable.bg_video_card)
     clipToOutline = true
@@ -47,4 +48,10 @@ internal fun View.applyCardSurface(paddingDp: Float = 12f) {
     }
     val pad = context.dp(paddingDp)
     setPadding(pad, pad, pad, pad)
+    // Hiệu ứng nhấn nhẹ, giúp thẻ cảm giác "sống" hơn mà không rối mắt.
+    if (stateListAnimator == null) {
+        runCatching {
+            stateListAnimator = AnimatorInflater.loadStateListAnimator(context, R.animator.press_scale)
+        }
+    }
 }

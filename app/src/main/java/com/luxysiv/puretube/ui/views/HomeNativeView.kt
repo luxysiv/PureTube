@@ -472,7 +472,7 @@ class HomeNativeView @JvmOverloads constructor(
     }
 
     private fun styleTab(tab: LinearLayout, label: TextView, selected: Boolean) {
-        // Indicator 3dp nằm dưới tab, không dùng nền chọn màu đỏ (§5.1).
+        // Tab dạng pill nổi nhẹ: trạng thái chọn rõ ràng, thân thiện hơn.
         tab.setBackgroundResource(if (selected) R.drawable.bg_tab_indicator else 0)
         label.setTextColor(
             ContextCompat.getColor(
@@ -510,7 +510,7 @@ class HomeNativeView @JvmOverloads constructor(
             chip.setTextColor(
                 ContextCompat.getColor(
                     context,
-                    if (selected) R.color.pure_nav_selected else R.color.pure_on_surface
+                    if (selected) R.color.pure_on_primary_container else R.color.pure_on_surface
                 )
             )
             chip.applyBold(selected)
