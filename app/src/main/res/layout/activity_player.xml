@@ -33,11 +33,12 @@
                 clickable/focusable để nhận ACTION_MOVE của cú vuốt. Ở fullscreen,
                 vuốt lên trên vùng video/HUD để quay lại chế độ thường.
             -->
+            <!-- Thành phần 2: sheet thông tin/nội dung (dưới player) -->
             <FrameLayout
                 android:id="@+id/player_details_sheet"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
-                android:background="@drawable/bg_player_details_sheet">
+                android:background="@drawable/bg_player_sheet">
 
                 <LinearLayout
                     android:layout_width="match_parent"
