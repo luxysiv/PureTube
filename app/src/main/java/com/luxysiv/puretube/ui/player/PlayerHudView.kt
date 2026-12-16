@@ -2,11 +2,9 @@
 
 package com.luxysiv.puretube.ui.player
 
-import android.app.Activity
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Typeface
-import android.media.AudioManager
 import android.provider.Settings
 import android.util.AttributeSet
 import android.util.TypedValue
@@ -117,6 +115,12 @@ class PlayerHudView @JvmOverloads constructor(
     var onForward10: () -> Unit = {}
     var onRewind10: () -> Unit = {}
     var onToggleFullscreen: () -> Unit = {}
+    /**
+     * Cho phép view cha (PlayerNativeView) xử lý trước các sự kiện chạm. Trả về
+     * `true` khi đã tiêu thụ sự kiện — dùng cho cử chỉ vuốt lên thoát fullscreen
+     * trên chính vùng HUD/video.
+     */
+    var onInterceptTouch: ((MotionEvent) -> Boolean)? = null
     var onSkipSponsor: () -> Unit = {}
     var onUnskipSponsor: () -> Unit = {}
     var onClose: () -> Unit = {}
@@ -213,18 +217,7 @@ class PlayerHudView @JvmOverloads constructor(
 
     private val gestureDetector: GestureDetector
     private val scaleDetector: ScaleGestureDetector
-    private val audioManager: AudioManager? =
-        context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
     private var zoomBase = 1f
-
-    /**
-     * Mức âm lượng dạng thực trong lúc vuốt. Cần tích luỹ vì mỗi sự kiện chỉ
-     * dịch vài phần trăm, nếu làm tròn ngay sẽ gần như không đổi được âm lượng.
-     */
-    private var volumeLevel: Float? = null
-
-    /** Nửa màn hình đã chọn khi bắt đầu vuốt dọc: phải = âm lượng, trái = sáng. */
-    private var levelAdjustsVolume = false
 
     init {
         // HUD được inflate trước; surface dùng chung được host chèn xuống dưới
@@ -407,10 +400,6 @@ class PlayerHudView @JvmOverloads constructor(
             object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
                 override fun onScaleBegin(detector: ScaleGestureDetector): Boolean {
                     if (isLocked || playbackFailed) return false
-                    // Huỷ thao tác tua đang dở để pinch không kích hoạt seek.
-                    dragMode = DragMode.NONE
-                    isSeeking = false
-                    hideSeekPreview()
                     zoomBase = playerView.videoSurfaceView?.scaleX ?: 1f
                     return true
                 }
@@ -437,11 +426,7 @@ class PlayerHudView @JvmOverloads constructor(
         gestureDetector = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
             override fun onDown(e: MotionEvent): Boolean {
                 dragMode = DragMode.NONE
-                dragTotalX = 0f
                 dragTotalY = 0f
-                dragStartSeconds = position.currentSeconds
-                dragFraction = position.progressFraction
-                volumeLevel = null
                 minimizeFling = false
                 minimizeVelocityY = 0f
                 return true
@@ -521,66 +506,23 @@ class PlayerHudView @JvmOverloads constructor(
                 distanceY: Float
             ): Boolean {
                 if (isLocked || playbackFailed) return false
-                // Đang pinch-to-zoom thì không tua/chỉnh âm lượng bằng ngón thứ nhất.
+                // Đang pinch-to-zoom thì không nhận vuốt thu nhỏ bằng ngón thứ nhất.
                 if (scaleDetector.isInProgress) return false
-                dragTotalX += distanceX
                 dragTotalY += distanceY
-                if (dragMode == DragMode.NONE) {
-                    // Live không có timeline để tua nên chỉ nhận cử chỉ dọc.
-                    if (!isLive && abs(dragTotalX) > touchSlop &&
-                        abs(dragTotalX) > abs(dragTotalY)
-                    ) {
-                        dragMode = DragMode.SEEK
-                    } else if (abs(dragTotalY) > touchSlop) {
-                        // Fullscreen: vuốt dọc trái = độ sáng, phải = âm lượng
-                        // (tham khảo Just Player). Trình phát nhúng chỉ nhận
-                        // vuốt xuống để thu nhỏ; vuốt lên không làm gì.
-                        dragMode = if (state?.isFullscreen == true) {
-                            // Chốt nửa màn hình ngay khi bắt đầu để vuốt không
-                            // nhảy qua lại giữa độ sáng và âm lượng.
-                            levelAdjustsVolume = e2.x >= width / 2f
-                            DragMode.LEVEL
-                        } else if (dragTotalY < 0f) {
-                            // Bắt đầu thu nhỏ. PlayerNativeView tự ẩn HUD trong
-                            // beginMinimizeDrag(), nên mọi lối vào dùng chung
-                            // đúng một lần ẩn và một phép biến đổi.
-                            if (onMinimizeBegin != null) {
-                                onMinimizeBegin?.invoke()
-                            }
-                            DragMode.SWIPE_DOWN
-                        } else {
-                            DragMode.NONE
-                        }
+                // Chỉ giữ lại cử chỉ vuốt xuống để thu nhỏ ở khung nhúng;
+                // vuốt ngang tua và vuốt dọc sáng/âm lượng đã bị gỡ.
+                if (dragMode == DragMode.NONE && abs(dragTotalY) > touchSlop &&
+                    state?.isFullscreen != true && dragTotalY < 0f
+                ) {
+                    // Bắt đầu thu nhỏ. PlayerNativeView tự ẩn HUD trong
+                    // beginMinimizeDrag(), nên mọi lối vào dùng chung
+                    // đúng một lần ẩn và một phép biến đổi.
+                    if (onMinimizeBegin != null) {
+                        onMinimizeBegin?.invoke()
                     }
+                    dragMode = DragMode.SWIPE_DOWN
                 }
                 when (dragMode) {
-                    DragMode.SEEK -> {
-                        val duration = position.durationSeconds
-                        if (duration > 0f && !isLive) {
-                            val deltaSeconds = -dragTotalX / width.coerceAtLeast(1) * duration
-                            val seconds = (dragStartSeconds + deltaSeconds)
-                                .coerceIn(0f, duration)
-                            dragFraction = seconds / duration
-                            isSeeking = true
-                            seekFraction = dragFraction
-                            seekBar.progress = (dragFraction * seekBar.max).roundToInt()
-                            updateSeekTimeLabels(seconds)
-                            showSeekPreview(dragFraction, seconds)
-                            showControls()
-                        }
-                    }
-
-                    DragMode.LEVEL -> {
-                        val delta = distanceY / height.coerceAtLeast(1)
-                        if (delta != 0f) {
-                            if (levelAdjustsVolume) {
-                                adjustVolume(delta)
-                            } else {
-                                adjustBrightness(delta)
-                            }
-                        }
-                    }
-
                     DragMode.SWIPE_DOWN -> {
                         // Tính theo toạ độ thô (toạ độ cửa sổ) chứ không dùng
                         // delta cục bộ: cả trang đang scale/translate nên delta
@@ -627,6 +569,7 @@ class PlayerHudView @JvmOverloads constructor(
         // thể đang được mini player mượn, listener ở đây sẽ nuốt chạm của mini
         // player nếu gắn trực tiếp lên view.
         setOnTouchListener { _, event ->
+            if (onInterceptTouch?.invoke(event) == true) return@setOnTouchListener true
             scaleDetector.onTouchEvent(event)
             gestureDetector.onTouchEvent(event)
             when (event.actionMasked) {
@@ -647,10 +590,7 @@ class PlayerHudView @JvmOverloads constructor(
     }
 
     private var dragMode = DragMode.NONE
-    private var dragTotalX = 0f
     private var dragTotalY = 0f
-    private var dragStartSeconds = 0f
-    private var dragFraction = 0f
     private var minimizeFling = false
     /** Vận tốc dọc lúc thả tay (px/s, dương = đi xuống). */
     private var minimizeVelocityY = 0f
@@ -673,7 +613,7 @@ class PlayerHudView @JvmOverloads constructor(
     /** Vận tốc vuốt xuống tối thiểu (px/s) để thu nhỏ ngay cả khi quãng ngắn. */
     private val minimizeFlingVelocityPx: Int get() = context.dp(900f)
 
-    private enum class DragMode { NONE, SEEK, LEVEL, SWIPE_DOWN }
+    private enum class DragMode { NONE, SWIPE_DOWN }
 
     // ------------------------------------------------------------------
     // Vòng đời player
@@ -706,6 +646,23 @@ class PlayerHudView @JvmOverloads constructor(
     fun onResume() {
         if (player == null) return
         attachSurface()
+    }
+
+    /**
+     * Huỷ các gesture đang theo dõi khi view cha đã tiêu thụ cú vuốt (thoát
+     * fullscreen). Không làm vậy thì long-press/tap có thể kích hoạt giữa lúc
+     * khung hình đang đi về chế độ nhúng.
+     */
+    fun cancelGestureDetection(event: MotionEvent) {
+        val cancel = MotionEvent.obtain(event).apply { action = MotionEvent.ACTION_CANCEL }
+        gestureDetector.onTouchEvent(cancel)
+        scaleDetector.onTouchEvent(cancel)
+        cancel.recycle()
+        dragMode = DragMode.NONE
+        dragTotalY = 0f
+        minimizeFling = false
+        minimizeVelocityY = 0f
+        minimizeDragPx = 0f
     }
 
     /** Gọi ở onDestroy khi Activity kết thúc để nhả surface cho mini player. */
@@ -1238,8 +1195,8 @@ class PlayerHudView @JvmOverloads constructor(
     }
 
     /**
-     * Chỉ báo mức sáng/âm lượng/zoom. Khác [showFlash] ở chỗ không chạy lại
-     * animation mỗi lần vuốt (tránh nhấp nháy khi cập nhật liên tục).
+     * Chỉ báo mức zoom hoặc trạng thái khoá điều khiển. Khác [showFlash] ở chỗ
+     * không chạy lại animation mỗi lần cập nhật liên tục.
      */
     private fun showLevelIndicator(iconRes: Int, text: String) {
         flashPill.animate().cancel()
@@ -1255,50 +1212,6 @@ class PlayerHudView @JvmOverloads constructor(
         flashPill.scaleY = 1f
         flashOverlay.visibility = View.VISIBLE
         postDelayed(flashRunnable, LEVEL_TIMEOUT_MS)
-    }
-
-    /** Vuốt dọc nửa trái: đổi độ sáng cửa sổ (không cần quyền hệ thống). */
-    private fun adjustBrightness(delta: Float) {
-        val activity = context as? Activity ?: return
-        val attributes = activity.window.attributes
-        val current = if (attributes.screenBrightness >= 0f) {
-            attributes.screenBrightness
-        } else {
-            systemBrightness()
-        }
-        val next = (current + delta).coerceIn(0.02f, 1f)
-        attributes.screenBrightness = next
-        activity.window.attributes = attributes
-        showLevelIndicator(
-            R.drawable.ic_brightness_medium,
-            "${(next * 100f).roundToInt()}%"
-        )
-    }
-
-    private fun systemBrightness(): Float {
-        val value = Settings.System.getInt(
-            context.contentResolver,
-            Settings.System.SCREEN_BRIGHTNESS,
-            128
-        )
-        return (value / 255f).coerceIn(0.02f, 1f)
-    }
-
-    /** Vuốt dọc nửa phải: đổi âm lượng luồng media. */
-    private fun adjustVolume(delta: Float) {
-        val manager = audioManager ?: return
-        val max = manager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
-        if (max <= 0) return
-        val current = volumeLevel
-            ?: manager.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat()
-        val next = (current + delta * max).coerceIn(0f, max.toFloat())
-        volumeLevel = next
-        val applied = next.roundToInt().coerceIn(0, max)
-        manager.setStreamVolume(AudioManager.STREAM_MUSIC, applied, 0)
-        showLevelIndicator(
-            if (applied == 0) R.drawable.ic_volume_off else R.drawable.ic_volume_up,
-            "${applied * 100 / max}%"
-        )
     }
 
     private fun applyZoom(scale: Float) {
@@ -1390,42 +1303,29 @@ class PlayerHudView @JvmOverloads constructor(
     )
 
     private fun finishDrag(cancelled: Boolean = false) {
-        when (dragMode) {
-            DragMode.SEEK -> {
-                if (!isLive && position.durationSeconds > 0f) {
-                    onSeekTo(dragFraction * position.durationSeconds)
-                }
+        if (dragMode == DragMode.SWIPE_DOWN) {
+            // Khung hình đi 1:1 với ngón tay nên chỉ cần kéo quá 40%
+            // đường tới mini player là chốt thu nhỏ; vuốt nhanh thì dùng
+            // vận tốc để chốt sớm hơn.
+            val distance = minimizeDistanceForDrag()
+            val commit = !cancelled &&
+                (minimizeFling || minimizeDragPx >= distance * MINIMIZE_COMMIT_FRACTION)
+            val settle = onMinimizeEnd
+            if (settle != null) {
+                // Đổi px/s sang tiến trình/s để spring dùng đúng đơn vị.
+                val velocity = (minimizeVelocityY / distance.coerceAtLeast(1f))
+                    .coerceIn(-20f, 20f)
+                settle(commit, velocity)
+            } else if (commit && state?.isFullscreen != true) {
+                // Dự phòng khi HUD dùng độc lập (không có hiệu ứng).
+                onClose()
             }
-
-            DragMode.SWIPE_DOWN -> {
-                // Khung hình đi 1:1 với ngón tay nên chỉ cần kéo quá 40%
-                // đường tới mini player là chốt thu nhỏ; vuốt nhanh thì dùng
-                // vận tốc để chốt sớm hơn.
-                val distance = minimizeDistanceForDrag()
-                val commit = !cancelled &&
-                    (minimizeFling || minimizeDragPx >= distance * MINIMIZE_COMMIT_FRACTION)
-                val settle = onMinimizeEnd
-                if (settle != null) {
-                    // Đổi px/s sang tiến trình/s để spring dùng đúng đơn vị.
-                    val velocity = (minimizeVelocityY / distance.coerceAtLeast(1f))
-                        .coerceIn(-20f, 20f)
-                    settle(commit, velocity)
-                } else if (commit && state?.isFullscreen != true) {
-                    // Dự phòng khi HUD dùng độc lập (không có hiệu ứng).
-                    onClose()
-                }
-                if (!commit) showControls()
-            }
-
-            DragMode.LEVEL, DragMode.NONE -> Unit
+            if (!commit) showControls()
         }
         dragMode = DragMode.NONE
-        isSeeking = false
-        volumeLevel = null
         minimizeFling = false
         minimizeVelocityY = 0f
         minimizeDragPx = 0f
-        hideSeekPreview()
         updatePosition(position)
         scheduleAutoHide()
     }

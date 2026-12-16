@@ -134,6 +134,8 @@ class PlayerNativeView @JvmOverloads constructor(
     var onToggleFullscreen: () -> Unit = {}
     /** Vuốt xuống tay cầm của sheet chính: luôn vào fullscreen (không toggle). */
     var onEnterFullscreen: () -> Unit = {}
+    /** Vuốt lên trên vùng video/HUD khi đã fullscreen: về chế độ nhúng. */
+    var onExitFullscreen: () -> Unit = {}
     var onSkipSponsor: () -> Unit = {}
     var onUnskipSponsor: () -> Unit = {}
     var onClose: () -> Unit = {}
@@ -220,6 +222,8 @@ class PlayerNativeView @JvmOverloads constructor(
     private var fullscreenDragActive = false
     private var fullscreenTransitionActive = false
     private var fullscreenSettledToFullscreen = false
+    /** Đánh dấu cú vuốt lên đã chốt xong để renderPlayer() không dựng lại hiệu ứng. */
+    private var fullscreenSettledToEmbedded = false
     private var transitionTwoColumn = false
     private var transitionEmbeddedTop = 0
     private var transitionEmbeddedWidth = 0
@@ -231,6 +235,11 @@ class PlayerNativeView @JvmOverloads constructor(
     private var fullscreenDragStartRawY = 0f
     private var fullscreenDragStartRawX = 0f
     private var fullscreenDragVelocity: VelocityTracker? = null
+    // Cú vuốt lên thoát fullscreen dùng chung máy chuyển cảnh ở trên nhưng
+    // có điểm bắt đầu và tracker vận tốc riêng.
+    private var exitDragStartRawY = 0f
+    private var exitDragStartRawX = 0f
+    private var exitDragVelocity: VelocityTracker? = null
     // ACTION_MOVE có thể tới nhiều lần trong một frame. Gom các cập nhật lại
     // bằng postOnAnimation và sửa trực tiếp LayoutParams hiện có thay vì cấp
     // phát đối tượng mới: đây là nguồn chính gây giật lúc kéo fullscreen.
@@ -479,10 +488,12 @@ class PlayerNativeView @JvmOverloads constructor(
         commentsCard.setOnClickListener { showCommentsSheet() }
         commentsViewAll.setOnClickListener { showCommentsSheet() }
 
-        // Tay cầm của sheet chính và tiêu đề "Video liên quan": vuốt xuống vào fullscreen.
-        detailsHeader.setOnClickListener { enterFullscreenFromSwipe() }
+        // Tay cầm của sheet chính và tiêu đề "Video liên quan": chỉ vuốt xuống
+        // mới vào fullscreen; chạm vào tay cầm không làm gì cả.
         attachSwipeDownToFullscreen(detailsHeader)
         attachSwipeDownToFullscreen(relatedHeader)
+        // Fullscreen: vuốt lên trên vùng video/HUD để về chế độ thường.
+        playerHud.onInterceptTouch = { event -> handleExitFullscreenTouch(event) }
 
         playerHud.onTogglePlayPause = { onTogglePlayPause() }
         playerHud.onSeekTo = { onSeekTo(it) }
@@ -1352,11 +1363,18 @@ class PlayerNativeView @JvmOverloads constructor(
                 fullscreenTransitionActive = false
                 fullscreenDragProgress = 1f
                 windowInsets?.let { applyWindowInsets(it) } ?: updateLayoutMetrics()
+            } else if (fullscreenSettledToEmbedded && !targetFullscreen) {
+                fullscreenSettledToEmbedded = false
+                fullscreenTransitionActive = false
+                fullscreenDragProgress = 0f
+                windowInsets?.let { applyWindowInsets(it) } ?: updateLayoutMetrics()
             } else if (shouldAnimateFullscreenTransition()) {
                 fullscreenSettledToFullscreen = false
+                fullscreenSettledToEmbedded = false
                 startFullscreenTransition(toFullscreen = targetFullscreen)
             } else {
                 fullscreenSettledToFullscreen = false
+                fullscreenSettledToEmbedded = false
                 cancelFullscreenDrag(restoreLayout = false)
                 fullscreenDragProgress = if (targetFullscreen) 1f else 0f
                 windowInsets?.let { applyWindowInsets(it) } ?: updateLayoutMetrics()
@@ -2739,8 +2757,11 @@ class PlayerNativeView @JvmOverloads constructor(
      * VelocityTracker chỉ đọc x/y cục bộ của MotionEvent. Dịch bản sao về toạ
      * độ thô để vận tốc fling không bị méo khi tay cầm đi theo ngón tay.
      */
-    private fun addRawMovement(event: MotionEvent) {
-        val tracker = fullscreenDragVelocity ?: return
+    private fun addRawMovement(
+        event: MotionEvent,
+        tracker: VelocityTracker? = fullscreenDragVelocity
+    ) {
+        if (tracker == null) return
         val copy = MotionEvent.obtain(event)
         copy.offsetLocation(event.rawX - event.x, event.rawY - event.y)
         tracker.addMovement(copy)
@@ -2756,12 +2777,15 @@ class PlayerNativeView @JvmOverloads constructor(
         fullscreenDragSpring = null
         fullscreenDragVelocity?.recycle()
         fullscreenDragVelocity = null
+        exitDragVelocity?.recycle()
+        exitDragVelocity = null
         removeCallbacks(fullscreenDragUpdateRunnable)
         fullscreenDragUpdatePosted = false
         val wasActive = fullscreenDragActive || fullscreenTransitionActive
         fullscreenDragActive = false
         fullscreenTransitionActive = false
         fullscreenSettledToFullscreen = false
+        fullscreenSettledToEmbedded = false
         fullscreenDragProgress = if (state.isFullscreen) 1f else 0f
         fullscreenDragPendingProgress = 0f
         detailsSheet.translationX = 0f
@@ -2816,9 +2840,13 @@ class PlayerNativeView @JvmOverloads constructor(
         fullscreenDragSpring = null
         fullscreenDragVelocity?.recycle()
         fullscreenDragVelocity = null
+        exitDragVelocity?.recycle()
+        exitDragVelocity = null
         removeCallbacks(fullscreenDragUpdateRunnable)
         fullscreenDragUpdatePosted = false
         fullscreenDragActive = false
+        fullscreenSettledToFullscreen = false
+        fullscreenSettledToEmbedded = false
 
         val startProgress = if (fullscreenTransitionActive) {
             fullscreenDragProgress.coerceIn(0f, 1f)
@@ -3012,18 +3040,20 @@ class PlayerNativeView @JvmOverloads constructor(
         applyFullscreenTransitionProgress(target)
         fullscreenDragActive = false
         if (commit && !inPip) {
-            // Khung hình đã tràn màn hình; đánh dấu để renderPlayer() không phát
-            // lại hiệu ứng vào fullscreen từ đầu khi state đổi ngay sau đó.
-            fullscreenSettledToFullscreen = true
-            fullscreenDragProgress = 1f
-            detailsSheet.visibility = View.GONE
+            val toFullscreen = target >= 1f
+            // Khung hình đã ở vị trí đích; đánh dấu để renderPlayer() không dựng
+            // lại chuyển cảnh khi state đổi ngay sau đó.
+            fullscreenSettledToFullscreen = toFullscreen
+            fullscreenSettledToEmbedded = !toFullscreen
+            fullscreenDragProgress = target
+            detailsSheet.visibility = if (toFullscreen) View.GONE else View.VISIBLE
             detailsSheet.alpha = 1f
             detailsSheet.translationX = 0f
             detailsSheet.translationY = 0f
-            onEnterFullscreen()
+            if (toFullscreen) onEnterFullscreen() else onExitFullscreen()
         } else {
-            // Đang PiP thì không được đổi state fullscreen: chỉ khôi phục bố cục.
-            fullscreenDragProgress = 0f
+            // Bị huỷ hoặc đang PiP: chỉ khôi phục bố cục, không đổi state.
+            fullscreenDragProgress = if (state.isFullscreen) 1f else 0f
             detailsSheet.alpha = 1f
             detailsSheet.translationX = 0f
             detailsSheet.translationY = 0f
@@ -3031,8 +3061,95 @@ class PlayerNativeView @JvmOverloads constructor(
         }
     }
 
-    private fun enterFullscreenFromSwipe() {
-        if (!state.isFullscreen) onEnterFullscreen()
+    private fun finishExitFullscreenDrag(velocityY: Float) {
+        val commit = fullscreenDragProgress <= 1f - FULLSCREEN_DRAG_COMMIT_FRACTION ||
+            velocityY <= -context.dp(FULLSCREEN_DRAG_FLING_DP)
+        animateFullscreenDragTo(if (commit) 0f else 1f, velocityY, commit)
+    }
+
+    /**
+     * Fullscreen: vuốt lên trên vùng video/HUD để thu khung hình về chế độ nhúng.
+     * Dùng chung [fullscreenDragProgress] và spring với cú vuốt xuống ở tay cầm
+     * nhưng chạy ngược từ 1 về 0.
+     */
+    private fun handleExitFullscreenTouch(event: MotionEvent): Boolean {
+        if (!state.isFullscreen || inPip || fullscreenTransitionActive) return false
+        val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                exitDragStartRawX = event.rawX
+                exitDragStartRawY = event.rawY
+                exitDragVelocity?.recycle()
+                exitDragVelocity = VelocityTracker.obtain()
+                addRawMovement(event, exitDragVelocity)
+                false
+            }
+
+            MotionEvent.ACTION_MOVE -> {
+                if (exitDragVelocity == null) {
+                    exitDragVelocity = VelocityTracker.obtain()
+                }
+                addRawMovement(event, exitDragVelocity)
+                val dy = event.rawY - exitDragStartRawY
+                val dx = abs(event.rawX - exitDragStartRawX)
+                if (!fullscreenDragActive && dy < -touchSlop &&
+                    -dy > dx * FULLSCREEN_SWIPE_AXIS_RATIO
+                ) {
+                    fullscreenDragSpring?.cancel()
+                    captureFullscreenTransitionBounds()
+                    fullscreenDragProgress = 1f
+                    fullscreenDragPendingProgress = 1f
+                    fullscreenDragActive = true
+                    playerHud.cancelGestureDetection(event)
+                }
+                if (fullscreenDragActive) {
+                    val embeddedBottom = transitionEmbeddedTop + transitionEmbeddedHeight
+                    val distance =
+                        (transitionFullHeight - embeddedBottom).coerceAtLeast(1)
+                    fullscreenDragPendingProgress = (1f + dy / distance).coerceIn(0f, 1f)
+                    if (!fullscreenDragUpdatePosted) {
+                        fullscreenDragUpdatePosted = true
+                        postOnAnimation(fullscreenDragUpdateRunnable)
+                    }
+                    true
+                } else {
+                    false
+                }
+            }
+
+            MotionEvent.ACTION_UP -> {
+                addRawMovement(event, exitDragVelocity)
+                val tracker = exitDragVelocity
+                tracker?.computeCurrentVelocity(1000)
+                val velocityY = tracker?.yVelocity ?: 0f
+                tracker?.recycle()
+                exitDragVelocity = null
+                if (fullscreenDragActive) {
+                    removeCallbacks(fullscreenDragUpdateRunnable)
+                    fullscreenDragUpdatePosted = false
+                    setFullscreenDragProgress(fullscreenDragPendingProgress)
+                    finishExitFullscreenDrag(velocityY)
+                    true
+                } else {
+                    false
+                }
+            }
+
+            MotionEvent.ACTION_CANCEL -> {
+                exitDragVelocity?.recycle()
+                exitDragVelocity = null
+                removeCallbacks(fullscreenDragUpdateRunnable)
+                fullscreenDragUpdatePosted = false
+                if (fullscreenDragActive) {
+                    animateFullscreenDragTo(1f, 0f, commit = false)
+                    true
+                } else {
+                    false
+                }
+            }
+
+            else -> false
+        }
     }
 
     private fun matchWrap(top: Int): LinearLayout.LayoutParams =

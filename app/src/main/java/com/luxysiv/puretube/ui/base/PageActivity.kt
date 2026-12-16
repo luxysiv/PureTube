@@ -306,8 +306,10 @@ abstract class PageActivity : AppCompatActivity() {
         playerOverlay.onForward10 = playerViewModel::forward10Seconds
         playerOverlay.onRewind10 = playerViewModel::rewind10Seconds
         playerOverlay.onToggleFullscreen = playerViewModel::toggleFullscreen
-        // Vuốt xuống tay cầm sheet chính chỉ có một hướng: vào fullscreen.
+        // Vuốt xuống tay cầm sheet chính chỉ vào fullscreen; vuốt lên trên
+        // vùng video/HUD khi đã fullscreen thì về chế độ thường.
         playerOverlay.onEnterFullscreen = { playerViewModel.setFullscreen(true) }
+        playerOverlay.onExitFullscreen = { playerViewModel.setFullscreen(false) }
         playerOverlay.onSkipSponsor = playerViewModel::skipCurrentSponsorSegment
         playerOverlay.onUnskipSponsor = playerViewModel::unskipCurrentSponsorSegment
         playerOverlay.onEnterPiP = { enterPiPMode() }
