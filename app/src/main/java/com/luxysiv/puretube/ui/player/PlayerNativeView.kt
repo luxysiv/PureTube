@@ -3075,7 +3075,7 @@ class PlayerNativeView @JvmOverloads constructor(
     private fun handleExitFullscreenTouch(event: MotionEvent): Boolean {
         if (!state.isFullscreen || inPip || fullscreenTransitionActive) return false
         val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
-        when (event.actionMasked) {
+        return when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 exitDragStartRawX = event.rawX
                 exitDragStartRawY = event.rawY
