@@ -29,8 +29,9 @@
                 Sheet duy nhất của trang xem: nằm sát đáy video, bo góc hai bên.
                 Tay cầm được giữ cố định ở đầu sheet; phải vuốt xuống trên tay
                 cầm (hoặc tiêu đề "Video liên quan") mới vào toàn màn hình —
-                chạm vào tay cầm không có tác dụng. Ở fullscreen, vuốt lên trên
-                vùng video/HUD để quay lại chế độ thường.
+                chạm vào tay cầm không có tác dụng. Tay cầm vẫn phải giữ
+                clickable/focusable để nhận ACTION_MOVE của cú vuốt. Ở fullscreen,
+                vuốt lên trên vùng video/HUD để quay lại chế độ thường.
             -->
             <FrameLayout
                 android:id="@+id/player_details_sheet"
@@ -47,9 +48,9 @@
                         android:id="@+id/player_details_header"
                         android:layout_width="match_parent"
                         android:layout_height="48dp"
-                        android:clickable="false"
+                        android:clickable="true"
                         android:contentDescription="@string/player_swipe_down_fullscreen"
-                        android:focusable="false">
+                        android:focusable="true">
 
                         <View
                             android:layout_width="36dp"
