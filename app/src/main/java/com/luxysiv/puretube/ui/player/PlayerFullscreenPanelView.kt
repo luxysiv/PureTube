@@ -175,6 +175,11 @@ class PlayerFullscreenPanelView(context: Context) : FrameLayout(context) {
         queueStripContentHeight = contentHeightPx.coerceAtLeast(1)
     }
 
+    /** Chiều cao của hàng thumbnail, được tính cùng lúc dựng grid. */
+    fun setQueueStripContentHeight(contentHeightPx: Int) {
+        queueStripContentHeight = contentHeightPx.coerceAtLeast(1)
+    }
+
     private fun measuredHeaderHeight(panelWidth: Int): Int {
         if (header.visibility != View.VISIBLE) return 0
         if (header.height > 0) return header.height
