@@ -861,8 +861,9 @@ class PlayerHudView @JvmOverloads constructor(
         applyCompactMetrics()
         channelView.visibility =
             if (compact || channelView.text.isNullOrBlank()) View.GONE else View.VISIBLE
-        previousButton.visibility = if (isLive || compact || !hasPrevious) View.GONE else View.VISIBLE
-        nextButton.visibility = if (isLive || compact) View.GONE else View.VISIBLE
+        val showTransport = !isLive && !compact
+        previousButton.visibility = if (showTransport) View.VISIBLE else View.GONE
+        nextButton.visibility = if (showTransport) View.VISIBLE else View.GONE
         mixButton.visibility = if (hasMix && !isLive) View.VISIBLE else View.GONE
         remainingTimeView.visibility = if (compact || isLive) View.GONE else View.VISIBLE
         applyControlsVisibility()
