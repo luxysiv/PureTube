@@ -722,7 +722,8 @@ class PlayerHudView @JvmOverloads constructor(
         autoPlayMode: AutoPlayMode,
         hasMix: Boolean,
         isLive: Boolean,
-        failure: PlaybackFailure?
+        failure: PlaybackFailure?,
+        hasPrevious: Boolean = false
     ) {
         val previousPlaying = this.state?.isPlaying
         val previousVideoId = this.state?.currentVideo?.id

@@ -1353,7 +1353,8 @@ class PlayerNativeView @JvmOverloads constructor(
             autoPlayMode = autoPlayMode,
             hasMix = hasQueueList,
             isLive = plan?.isLive == true,
-            failure = playbackFailure
+            failure = playbackFailure,
+            hasPrevious = queue.hasPrevious
         )
         playerHud.renderPosition(position)
         if (fullscreen != state.isFullscreen) {
