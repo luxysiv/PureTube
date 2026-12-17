@@ -2,6 +2,7 @@ package com.luxysiv.puretube.ui.player
 
 import android.content.Context
 import android.content.res.ColorStateList
+import android.content.res.Configuration
 import android.provider.Settings
 import android.util.TypedValue
 import android.view.Gravity
@@ -17,7 +18,12 @@ import com.luxysiv.puretube.R
 import com.luxysiv.puretube.ui.views.dp
 
 /**
- * Bảng điều khiển nổi cho trình phát toàn màn hình: panel bên phải, nền mờ phía sau.
+ * Bảng điều khiển nổi cho trình phát toàn màn hình.
+ *
+ * - Landscape: panel bo góc nổi bên phải, có scrim mờ phía sau.
+ * - Portrait: panel nằm sát đáy màn hình, nền trong suốt để lộ khung hình,
+ *   nội dung cuộn ngang; scrim chỉ còn dùng để bắt thao tác chạm bên ngoài.
+ *
  * Đây là View thường nằm trong cửa sổ player, KHÔNG phải BottomSheetDialog.
  */
 class PlayerFullscreenPanelView(context: Context) : FrameLayout(context) {
@@ -47,6 +53,19 @@ class PlayerFullscreenPanelView(context: Context) : FrameLayout(context) {
         visibility = View.GONE
     }
 
+    private val divider = View(context).apply {
+        setBackgroundColor(ContextCompat.getColor(context, R.color.pure_outline_variant))
+    }
+
+    private val closeButton = ImageButton(context).apply {
+        setImageResource(R.drawable.ic_close)
+        contentDescription = context.getString(R.string.player_close)
+        background = ContextCompat.getDrawable(context, R.drawable.bg_player_panel_close)
+        layoutParams = LinearLayout.LayoutParams(context.dp(48f), context.dp(48f))
+        setPadding(context.dp(12f), context.dp(12f), context.dp(12f), context.dp(12f))
+        setOnClickListener { onDismiss?.invoke() }
+    }
+
     private val panel = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         setBackgroundResource(R.drawable.bg_player_fullscreen_panel)
@@ -72,7 +91,11 @@ class PlayerFullscreenPanelView(context: Context) : FrameLayout(context) {
         setPadding(context.dp(20f).toInt(), 0, context.dp(20f).toInt(), context.dp(12f).toInt())
     }
 
-    private var collapsedTranslationX = 0f
+    private var collapsedX = 0f
+    private var collapsedY = 0f
+
+    private val isPortrait: Boolean
+        get() = resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
 
     init {
         visibility = View.GONE
@@ -95,26 +118,16 @@ class PlayerFullscreenPanelView(context: Context) : FrameLayout(context) {
             titleColumn,
             LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         )
-        header.addView(ImageButton(context).apply {
-            setImageResource(R.drawable.ic_close)
-            contentDescription = context.getString(R.string.player_close)
-            ImageViewCompat.setImageTintList(
-                this,
-                ColorStateList.valueOf(ContextCompat.getColor(context, R.color.pure_on_surface_variant))
-            )
-            background = ContextCompat.getDrawable(context, R.drawable.bg_player_panel_close)
-            layoutParams = LinearLayout.LayoutParams(context.dp(48f), context.dp(48f))
-            setPadding(context.dp(12f), context.dp(12f), context.dp(12f), context.dp(12f))
-            setOnClickListener { onDismiss?.invoke() }
-        })
+        header.addView(
+            closeButton,
+            LinearLayout.LayoutParams(context.dp(48f), context.dp(48f))
+        )
         panel.addView(
             header,
             LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
         )
         panel.addView(
-            View(context).apply {
-                setBackgroundColor(ContextCompat.getColor(context, R.color.pure_outline_variant))
-            },
+            divider,
             LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, context.dp(1f).toInt()).apply {
                 marginStart = context.dp(20f).toInt()
                 marginEnd = context.dp(20f).toInt()
@@ -155,18 +168,27 @@ class PlayerFullscreenPanelView(context: Context) : FrameLayout(context) {
 
     private fun computedPanelWidth(): Int {
         val metrics = resources.displayMetrics
+        if (isPortrait) return metrics.widthPixels.coerceAtLeast(1)
         val margin = context.dp(12f).toInt()
-        val isLandscape = metrics.widthPixels > metrics.heightPixels
-        val fraction = if (isLandscape) 0.42f else 0.90f
-        val maxWidth = if (isLandscape) context.dp(420f).toInt() else context.dp(520f).toInt()
+        val fraction = 0.42f
+        val maxWidth = context.dp(420f).toInt()
         return minOf(maxWidth, (metrics.widthPixels * fraction).toInt())
             .coerceAtLeast(context.dp(300f).toInt())
             .coerceAtMost((metrics.widthPixels - margin * 2).coerceAtLeast(1))
     }
 
     private fun computedPanelHeight(): Int {
+        val metrics = resources.displayMetrics
+        if (isPortrait) {
+            // Chỉ chiếm phần đáy để video vẫn lộ ra phía trên: đủ cho 2 hàng
+            // thumbnail nhưng không phủ kín màn hình dọc.
+            val desired = (metrics.heightPixels * 0.46f).toInt()
+            val min = context.dp(200f)
+            val max = (metrics.heightPixels - context.dp(12f).toInt()).coerceAtLeast(min)
+            return desired.coerceIn(min, max)
+        }
         val margin = context.dp(12f).toInt()
-        return (resources.displayMetrics.heightPixels - margin * 2).coerceAtLeast(1)
+        return (metrics.heightPixels - margin * 2).coerceAtLeast(1)
     }
 
     /** Bề rộng vùng nội dung sau khi trừ padding hai bên của panel. */
@@ -194,21 +216,71 @@ class PlayerFullscreenPanelView(context: Context) : FrameLayout(context) {
             .coerceAtLeast(1)
     }
 
-    /** Tính lại kích thước khi xoay màn hình; panel nổi cách mép để vẫn thấy video. */
+    /** Tính lại kích thước khi xoay màn hình: dọc thì dính đáy, ngang thì nổi bên phải. */
     fun updateWidth() {
         val margin = context.dp(12f).toInt()
         val width = computedPanelWidth()
         val height = computedPanelHeight()
+        val portrait = isPortrait
         (panel.layoutParams as LayoutParams).apply {
             this.width = width
             this.height = height
-            gravity = Gravity.END or Gravity.CENTER_VERTICAL
-            marginEnd = margin
-            topMargin = margin
-            bottomMargin = margin
+            gravity = if (portrait) {
+                Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            } else {
+                Gravity.END or Gravity.CENTER_VERTICAL
+            }
+            marginStart = 0
+            marginEnd = if (portrait) 0 else margin
+            topMargin = if (portrait) 0 else margin
+            bottomMargin = if (portrait) 0 else margin
             panel.layoutParams = this
         }
-        collapsedTranslationX = (width + margin).toFloat()
+
+        // Nền trong suốt ở màn hình dọc; chỉ có scrim vô hình để bắt tap bên ngoài.
+        panel.background = if (portrait) {
+            null
+        } else {
+            ContextCompat.getDrawable(context, R.drawable.bg_player_fullscreen_panel)
+        }
+        panel.elevation = if (portrait) 0f else context.dp(16f).toFloat()
+        panel.clipToOutline = !portrait
+        scrim.alpha = if (portrait) 0f else 0.72f
+
+        val foreground = ContextCompat.getColor(
+            context,
+            if (portrait) R.color.pure_player_on_scrim else R.color.pure_on_surface
+        )
+        titleView.setTextColor(foreground)
+        subtitleView.setTextColor(
+            ContextCompat.getColor(
+                context,
+                if (portrait) R.color.pure_player_on_scrim else R.color.pure_on_surface_variant
+            )
+        )
+        val shadowColor = ContextCompat.getColor(context, R.color.pure_player_scrim_panel)
+        val shadowRadius = if (portrait) 3f else 0f
+        titleView.setShadowLayer(shadowRadius, 0f, 1f, shadowColor)
+        subtitleView.setShadowLayer(shadowRadius, 0f, 1f, shadowColor)
+        ImageViewCompat.setImageTintList(
+            closeButton,
+            ColorStateList.valueOf(
+                ContextCompat.getColor(
+                    context,
+                    if (portrait) R.color.pure_player_on_scrim else R.color.pure_on_surface_variant
+                )
+            )
+        )
+        divider.setBackgroundColor(
+            ContextCompat.getColor(
+                context,
+                if (portrait) R.color.pure_player_on_scrim else R.color.pure_outline_variant
+            )
+        )
+        divider.alpha = if (portrait) 0.3f else 1f
+
+        collapsedX = if (portrait) 0f else (width + margin).toFloat()
+        collapsedY = if (portrait) height.toFloat() else 0f
     }
 
     fun setHeader(title: String, subtitle: String? = null) {
@@ -225,10 +297,13 @@ class PlayerFullscreenPanelView(context: Context) : FrameLayout(context) {
         alpha = 1f
         scrim.alpha = 0f
         scrim.animate().cancel()
-        scrim.animate().alpha(0.72f).setDuration(motionDuration(180L)).start()
+        scrim.animate().alpha(if (isPortrait) 0f else 0.72f)
+            .setDuration(motionDuration(180L)).start()
         panel.animate().cancel()
-        panel.translationX = collapsedTranslationX
-        panel.animate().translationX(0f).setDuration(motionDuration(220L)).start()
+        panel.translationX = collapsedX
+        panel.translationY = collapsedY
+        panel.animate().translationX(0f).translationY(0f)
+            .setDuration(motionDuration(220L)).start()
     }
 
     fun hide(immediate: Boolean = false) {
@@ -237,11 +312,13 @@ class PlayerFullscreenPanelView(context: Context) : FrameLayout(context) {
         scrim.animate().cancel()
         if (immediate) {
             visibility = View.GONE
-            panel.translationX = collapsedTranslationX
+            panel.translationX = collapsedX
+            panel.translationY = collapsedY
             scrim.alpha = 0f
         } else {
             scrim.animate().alpha(0f).setDuration(motionDuration(160L)).start()
-            panel.animate().translationX(collapsedTranslationX).setDuration(motionDuration(180L))
+            panel.animate().translationX(collapsedX).translationY(collapsedY)
+                .setDuration(motionDuration(180L))
                 .withEndAction {
                     visibility = View.GONE
                     scrim.alpha = 0f

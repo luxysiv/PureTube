@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.content.res.ColorStateList
+import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Outline
 import android.graphics.Rect
@@ -374,6 +375,10 @@ class PlayerNativeView @JvmOverloads constructor(
     )
 
     private enum class FullscreenPanelMode { SETTINGS, PLAYLIST }
+
+    /** Màn hình dọc (điện thoại) dùng lưới ngang dính đáy thay vì danh sách dọc. */
+    private val isPortraitScreen: Boolean
+        get() = resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
 
     private var commentsDialog: BottomSheetDialog? = null
     private var commentsAdapter: CommentSheetAdapter? = null
@@ -2244,7 +2249,8 @@ class PlayerNativeView @JvmOverloads constructor(
         val sheet = createSheet()
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundResource(R.drawable.bg_player_sheet)
+            // Màn hình dọc: để nền trong suốt, lưới thumbnail nổi ngay đáy video.
+            if (!isPortraitScreen) setBackgroundResource(R.drawable.bg_player_sheet)
         }
         addSheetHandle(root)
         val scroll = ScrollView(context).apply {
@@ -2316,9 +2322,27 @@ class PlayerNativeView @JvmOverloads constructor(
         container.removeAllViews()
         val video = state.currentVideo
 
-        if (inFullscreenPanel) {
+        // Màn hình dọc (kể cả embedded) cũng dùng lưới cuộn ngang; chỉ để
+        // danh sách dọc cho bản landscape ngoài panel fullscreen.
+        if (inFullscreenPanel || isPortraitScreen) {
+            val (availableWidth, availableHeight) = if (inFullscreenPanel) {
+                fullscreenPanel.contentWidthPx() to fullscreenPanel.contentHeightPx()
+            } else {
+                val metrics = resources.displayMetrics
+                val width = (metrics.widthPixels - context.dp(32f)).coerceAtLeast(1)
+                val height = (metrics.heightPixels * 0.34f).toInt()
+                    .coerceAtLeast(context.dp(160f))
+                width to height
+            }
             container.addView(
-                buildFullscreenQueueGrid(content, video) { dismiss() },
+                buildHorizontalQueueGrid(
+                    queueContent = content,
+                    currentVideo = video,
+                    availableWidthPx = availableWidth,
+                    availableHeightPx = availableHeight,
+                    lightText = isPortraitScreen,
+                    dismiss = { dismiss() }
+                ),
                 LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
@@ -2387,23 +2411,24 @@ class PlayerNativeView @JvmOverloads constructor(
     }
 
     /**
-     * Lưới thumbnail cho playlist ở panel fullscreen: các cột xếp dọc và cuộn
-     * ngang, mỗi cột tối đa vài thẻ để tận dụng chiều cao màn hình. Số cột hiển
-     * thị khoảng 2.15 để luôn lộ một phần cột kế tiếp, gợi ý vuốt ngang.
+     * Lưới thumbnail cho danh sách phát: các cột xếp dọc và cuộn ngang, mỗi cột
+     * tối đa vài thẻ để tận dụng chiều cao khả dụng. Số cột hiển thị khoảng 2.15
+     * để luôn lộ một phần cột kế tiếp, gợi ý vuốt ngang.
      */
-    private fun buildFullscreenQueueGrid(
+    private fun buildHorizontalQueueGrid(
         queueContent: QueueSheetContent,
         currentVideo: VideoItem?,
+        availableWidthPx: Int,
+        availableHeightPx: Int,
+        lightText: Boolean,
         dismiss: () -> Unit
     ): View {
         val gap = context.dp(10f)
-        val contentWidth = fullscreenPanel.contentWidthPx()
-        val contentHeight = fullscreenPanel.contentHeightPx()
-        val cardWidth = ((contentWidth - gap) / 2.15f).toInt()
+        val cardWidth = ((availableWidthPx - gap) / 2.15f).toInt()
             .coerceAtLeast(context.dp(112f))
         val thumbnailHeight = (cardWidth * 9f / 16f).toInt()
         val cardHeight = thumbnailHeight + context.dp(4f) + context.dp(34f)
-        val rows = ((contentHeight + gap) / (cardHeight + gap))
+        val rows = ((availableHeightPx + gap) / (cardHeight + gap))
             .toInt()
             .coerceIn(1, 4)
 
@@ -2422,6 +2447,7 @@ class PlayerNativeView @JvmOverloads constructor(
                     isWatchLater = watchLaterIds.contains(listVideo.id),
                     progressFraction = watchProgress[listVideo.id] ?: 0f,
                     isCurrent = listVideo.id == currentVideo?.id,
+                    lightText = lightText,
                     actions = videoCardActions(
                         onClick = {
                             dismiss()

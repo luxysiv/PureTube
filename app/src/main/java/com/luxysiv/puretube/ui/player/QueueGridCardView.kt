@@ -67,6 +67,7 @@ class QueueGridCardView @JvmOverloads constructor(
         isWatchLater: Boolean = false,
         progressFraction: Float = 0f,
         isCurrent: Boolean = false,
+        lightText: Boolean = false,
         actions: VideoCardActions
     ) {
         this.video = video
@@ -77,9 +78,15 @@ class QueueGridCardView @JvmOverloads constructor(
         titleView.setTextColor(
             ContextCompat.getColor(
                 context,
-                if (isCurrent) R.color.pure_primary else R.color.pure_on_surface
+                when {
+                    isCurrent -> R.color.pure_primary
+                    lightText -> R.color.pure_player_on_scrim
+                    else -> R.color.pure_on_surface
+                }
             )
         )
+        val shadowColor = ContextCompat.getColor(context, R.color.pure_player_scrim_panel)
+        titleView.setShadowLayer(if (lightText) 3f else 0f, 0f, 1f, shadowColor)
         nowPlayingView.visibility = if (isCurrent) View.VISIBLE else View.GONE
 
         val duration = video.duration

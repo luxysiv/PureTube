@@ -1,9 +1,11 @@
 package com.luxysiv.puretube.ui.player
 
 import android.content.Context
+import android.content.res.Configuration
 import android.view.ContextThemeWrapper
 import android.view.View
 import android.view.ViewGroup
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import androidx.core.view.children
@@ -66,6 +68,15 @@ class PlayerNativeViewFullscreenSheetTest {
             assertTrue(panel.isShowing)
             assertEquals(View.VISIBLE, panel.visibility)
             assertTrue(panel.content.childCount > 0)
+            if (buttonId == R.id.hud_mix) {
+                assertTrue(
+                    panel.content.children.filterIsInstance<HorizontalScrollView>().isNotEmpty()
+                )
+            }
+            if (context.resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT) {
+                // Màn hình dọc: panel dính đáy và trong suốt để lộ khung hình.
+                assertNull(panel.children.filterIsInstance<LinearLayout>().first().background)
+            }
 
             // Nội dung nằm trong ScrollView dọc của panel: width=0 sẽ làm
             // toàn bộ danh sách/cài đặt vô hình dù child vẫn được dựng.
