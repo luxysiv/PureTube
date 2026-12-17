@@ -79,6 +79,7 @@ class PlayerHudView @JvmOverloads constructor(
 
     private val centerControls: View
     private val playPauseButton: ImageButton
+    private val previousButton: ImageButton
     private val nextButton: ImageButton
     private val bufferingView: ProgressBar
 
@@ -249,6 +250,7 @@ class PlayerHudView @JvmOverloads constructor(
 
         centerControls = findViewById(R.id.hud_center_controls)
         playPauseButton = findViewById(R.id.hud_play_pause)
+        previousButton = findViewById(R.id.hud_previous)
         nextButton = findViewById(R.id.hud_next)
         bufferingView = findViewById(R.id.hud_buffering)
 
@@ -322,6 +324,10 @@ class PlayerHudView @JvmOverloads constructor(
         playPauseButton.setOnClickListener {
             showControls()
             onTogglePlayPause()
+        }
+        previousButton.setOnClickListener {
+            showControls()
+            onPrevious()
         }
         nextButton.setOnClickListener {
             showControls()
@@ -734,8 +740,9 @@ class PlayerHudView @JvmOverloads constructor(
         updatePlayPauseButtons(state.isPlaying)
         updateFullscreenButton(state.isFullscreen)
 
-        // HUD chỉ giữ các control cho phép (§6.2): play/pause, next, seek, captions,
-        // playlist, settings, fullscreen/PiP, lock. Tua 10s là gesture, không có nút.
+        // HUD chỉ giữ các control cho phép (§6.2): play/pause, prev/next, seek,
+        // captions, playlist, settings, fullscreen/PiP, lock. Tua 10s là gesture.
+        previousButton.visibility = if (isLive || compact || !state.hasPrevious) View.GONE else View.VISIBLE
         nextButton.visibility = if (isLive || compact) View.GONE else View.VISIBLE
         mixButton.visibility = if (hasMix && !isLive) View.VISIBLE else View.GONE
 
