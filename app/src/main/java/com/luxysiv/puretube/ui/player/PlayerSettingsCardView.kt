@@ -8,6 +8,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.View.MeasureSpec
 import android.view.ViewConfiguration
+import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -63,7 +64,9 @@ class PlayerSettingsCardView(context: Context) : FrameLayout(context) {
         setBackgroundResource(R.drawable.bg_player_settings_card)
         elevation = context.dp(16f).toFloat()
         isClickable = true
-        clipToOutline = true
+        // clipToOutline khi thẻ đang scale khiến outline bo góc được tính lại
+        // mỗi frame — bỏ đi để chuyển động mượt hơn.
+        clipToOutline = false
         pivotX = (context.dp(200f) / 2f).toFloat()
     }
 
@@ -76,6 +79,8 @@ class PlayerSettingsCardView(context: Context) : FrameLayout(context) {
 
     /** Tay nắm bo tròn, không có mũi tên: kéo xuống là ẩn, chạm nhẹ cũng ẩn. */
     private val dragHandle = object : LinearLayout(context) {
+        // Dùng rawY (tọa độ màn hình), KHÔNG dùng event.y: event.y được tính lại
+        // theo ma trận của view, nên khi card dịch xuống nó cũng đổi -> giật.
         private var startY = 0f
         private var dragging = false
         private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
@@ -94,24 +99,22 @@ class PlayerSettingsCardView(context: Context) : FrameLayout(context) {
         override fun onTouchEvent(event: MotionEvent): Boolean {
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
-                    startY = event.y
+                    startY = event.rawY
                     dragging = false
                     parent?.requestDisallowInterceptTouchEvent(true)
                     return true
                 }
 
                 MotionEvent.ACTION_MOVE -> {
-                    if (!dragging && abs(event.y - startY) > touchSlop) dragging = true
+                    if (!dragging && abs(event.rawY - startY) > touchSlop) dragging = true
                     if (dragging) {
-                        val dy = (event.y - startY).coerceAtLeast(0f)
-                        card.translationY = dy
-                        scrim.alpha = (BaseScrimAlpha * (1f - dy / dismissDistance())).coerceIn(0f, BaseScrimAlpha)
+                        card.translationY = (event.rawY - startY).coerceAtLeast(0f)
                     }
                     return true
                 }
 
                 MotionEvent.ACTION_UP -> {
-                    val dy = (event.y - startY).coerceAtLeast(0f)
+                    val dy = (event.rawY - startY).coerceAtLeast(0f)
                     if (dragging && dy >= dismissDistance()) {
                         requestDismiss()
                     } else {
@@ -257,14 +260,20 @@ class PlayerSettingsCardView(context: Context) : FrameLayout(context) {
             if (notify) onDismiss?.invoke()
         } else {
             dismissing = true
-            scrim.animate().alpha(0f).setDuration(motionDuration(160L)).start()
-            // Co về đúng cạnh dưới của thẻ rồi biến mất (pivotY = chiều cao thẻ).
+            scrim.animate().alpha(0f)
+                .setDuration(motionDuration(200L))
+                .setInterpolator(DecelerateInterpolator())
+                .start()
+            // Co dần về chính cạnh dưới của thẻ (pivotY = chiều cao thẻ), đồng
+            // thời trượt lại vị trí cũ để cạnh dưới không bị nhảy khi bỏ tay.
             card.pivotY = card.height.toFloat()
             card.animate()
-                .scaleX(0.72f)
+                .translationY(0f)
+                .scaleX(0.86f)
                 .scaleY(0f)
                 .alpha(0f)
-                .setDuration(motionDuration(220L))
+                .setDuration(motionDuration(280L))
+                .setInterpolator(DecelerateInterpolator())
                 .withEndAction {
                     finishHide()
                     if (notify) onDismiss?.invoke()

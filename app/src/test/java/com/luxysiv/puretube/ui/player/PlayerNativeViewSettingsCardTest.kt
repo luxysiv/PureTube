@@ -81,9 +81,16 @@ class PlayerNativeViewSettingsCardTest {
         // Kéo tay nắm xuống đủ xa thì thẻ tự ẩn.
         val handle = card.findViewById<View>(R.id.player_settings_drag_handle)
         assertNotNull(handle)
-        handle.onTouchEvent(MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, 8f, 8f, 0))
-        handle.onTouchEvent(MotionEvent.obtain(0, 16, MotionEvent.ACTION_MOVE, 8f, 420f, 0))
-        handle.onTouchEvent(MotionEvent.obtain(0, 32, MotionEvent.ACTION_UP, 8f, 420f, 0))
+        // setLocation đặt cả local lẫn raw coords; kéo dùng rawY để không giật.
+        handle.onTouchEvent(
+            MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, 0f, 0f, 0).apply { setLocation(8f, 8f) }
+        )
+        handle.onTouchEvent(
+            MotionEvent.obtain(0, 16, MotionEvent.ACTION_MOVE, 0f, 0f, 0).apply { setLocation(8f, 420f) }
+        )
+        handle.onTouchEvent(
+            MotionEvent.obtain(0, 32, MotionEvent.ACTION_UP, 0f, 0f, 0).apply { setLocation(8f, 420f) }
+        )
         ShadowLooper.idleMainLooper()
         assertFalse(card.isShowing)
     }
