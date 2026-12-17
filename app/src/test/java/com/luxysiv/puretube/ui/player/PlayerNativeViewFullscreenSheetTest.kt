@@ -70,7 +70,7 @@ class PlayerNativeViewFullscreenSheetTest {
             assertTrue(panel.content.childCount > 0)
             if (buttonId == R.id.hud_mix) {
                 assertTrue(
-                    panel.content.children.filterIsInstance<HorizontalScrollView>().isNotEmpty()
+                    panel.content.children.filterIsInstance<HorizontalScrollView>().any()
                 )
             }
             if (context.resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT) {
