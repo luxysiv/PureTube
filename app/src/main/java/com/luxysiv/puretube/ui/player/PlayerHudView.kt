@@ -745,7 +745,7 @@ class PlayerHudView @JvmOverloads constructor(
 
         // HUD chỉ giữ các control cho phép (§6.2): play/pause, prev/next, seek,
         // captions, playlist, settings, fullscreen/PiP, lock. Tua 10s là gesture.
-        val showTransport = !isLive && !compact
+        val showTransport = !isLive
         previousButton.visibility = if (showTransport) View.VISIBLE else View.GONE
         nextButton.visibility = if (showTransport) View.VISIBLE else View.GONE
         mixButton.visibility = if (hasMix && !isLive) View.VISIBLE else View.GONE
@@ -861,7 +861,7 @@ class PlayerHudView @JvmOverloads constructor(
         applyCompactMetrics()
         channelView.visibility =
             if (compact || channelView.text.isNullOrBlank()) View.GONE else View.VISIBLE
-        val showTransport = !isLive && !compact
+        val showTransport = !isLive
         previousButton.visibility = if (showTransport) View.VISIBLE else View.GONE
         nextButton.visibility = if (showTransport) View.VISIBLE else View.GONE
         mixButton.visibility = if (hasMix && !isLive) View.VISIBLE else View.GONE
