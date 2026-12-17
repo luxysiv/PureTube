@@ -212,7 +212,6 @@ class LibraryNativeView @JvmOverloads constructor(
             favoriteCount = favorites.size,
             watchLaterCount = watchLater.size + savedPlaylists.size
         )
-        rows += LibraryRow.Chips(selectedTabIndex)
 
         if (selectedTabIndex == 0) {
             buildHistoryRows(rows, shownHistory, shownPlaylists)
