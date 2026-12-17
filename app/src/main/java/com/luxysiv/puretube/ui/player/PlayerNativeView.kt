@@ -2737,6 +2737,24 @@ class PlayerNativeView @JvmOverloads constructor(
         return row
     }
 
+    private fun closeButton(onClick: (() -> Unit)? = null): View {
+        return ImageView(context).apply {
+            setImageResource(R.drawable.ic_close)
+            ImageViewCompat.setImageTintList(
+                this,
+                ColorStateList.valueOf(
+                    ContextCompat.getColor(context, R.color.pure_on_surface_variant)
+                )
+            )
+            minimumWidth = context.dp(48f)
+            minimumHeight = context.dp(48f)
+            setPadding(context.dp(12f), context.dp(12f), context.dp(12f), context.dp(12f))
+            contentDescription = context.getString(R.string.player_close)
+            isClickable = true
+            setOnClickListener { onClick?.invoke() }
+        }
+    }
+
     private fun divider(): View {
         return View(context).apply {
             setBackgroundColor(ContextCompat.getColor(context, R.color.pure_outline_variant))
