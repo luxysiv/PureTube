@@ -26,6 +26,14 @@ import org.robolectric.shadows.ShadowLooper
 @RunWith(RobolectricTestRunner::class)
 class PlayerNativeViewSettingsCardTest {
 
+    /** Robolectric không cập nhật rawX/rawY qua setLocation, nên truyền thẳng. */
+    private fun dragEvent(action: Int, y: Float, eventTime: Long = 0L): MotionEvent =
+        MotionEvent.obtain(
+            0L, eventTime, action,
+            8f, y, 1f, 1f, 0, 1f, 1f, 0, 0, 0, 0,
+            8f, y
+        )
+
     private fun assertFloatingSettingsCard() {
         ShadowDialog.reset()
         val baseContext = ApplicationProvider.getApplicationContext<Context>()
@@ -81,30 +89,17 @@ class PlayerNativeViewSettingsCardTest {
         // Kéo một đoạn ngắn: thẻ co theo chiều dọc, chân cố định (không dịch).
         val handle = card.findViewById<View>(R.id.player_settings_drag_handle)
         assertNotNull(handle)
-        handle.onTouchEvent(
-            MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, 0f, 0f, 0).apply { setLocation(8f, 8f) }
-        )
-        handle.onTouchEvent(
-            MotionEvent.obtain(0, 16, MotionEvent.ACTION_MOVE, 0f, 0f, 0).apply { setLocation(8f, 68f) }
-        )
+        handle.onTouchEvent(dragEvent(MotionEvent.ACTION_DOWN, 8f))
+        handle.onTouchEvent(dragEvent(MotionEvent.ACTION_MOVE, 68f, 16L))
         assertTrue(card.scaleY < 1f)
         assertEquals(0f, card.translationY, 0f)
-        handle.onTouchEvent(
-            MotionEvent.obtain(0, 32, MotionEvent.ACTION_UP, 0f, 0f, 0).apply { setLocation(8f, 68f) }
-        )
+        handle.onTouchEvent(dragEvent(MotionEvent.ACTION_UP, 68f, 32L))
         ShadowLooper.idleMainLooper()
 
         // Kéo đủ xa thì thẻ tự ẩn.
-        // setLocation đặt cả local lẫn raw coords; kéo dùng rawY để không giật.
-        handle.onTouchEvent(
-            MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, 0f, 0f, 0).apply { setLocation(8f, 8f) }
-        )
-        handle.onTouchEvent(
-            MotionEvent.obtain(0, 16, MotionEvent.ACTION_MOVE, 0f, 0f, 0).apply { setLocation(8f, 420f) }
-        )
-        handle.onTouchEvent(
-            MotionEvent.obtain(0, 32, MotionEvent.ACTION_UP, 0f, 0f, 0).apply { setLocation(8f, 420f) }
-        )
+        handle.onTouchEvent(dragEvent(MotionEvent.ACTION_DOWN, 8f))
+        handle.onTouchEvent(dragEvent(MotionEvent.ACTION_MOVE, 420f, 16L))
+        handle.onTouchEvent(dragEvent(MotionEvent.ACTION_UP, 420f, 32L))
         ShadowLooper.idleMainLooper()
         assertFalse(card.isShowing)
     }
