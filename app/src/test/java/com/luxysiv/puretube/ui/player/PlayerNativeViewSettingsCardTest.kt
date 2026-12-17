@@ -26,13 +26,11 @@ import org.robolectric.shadows.ShadowLooper
 @RunWith(RobolectricTestRunner::class)
 class PlayerNativeViewSettingsCardTest {
 
-    /** Robolectric không cập nhật rawX/rawY qua setLocation, nên truyền thẳng. */
+    /** offsetLocation dời cả local lẫn raw coords (setLocation chỉ dời local). */
     private fun dragEvent(action: Int, y: Float, eventTime: Long = 0L): MotionEvent =
-        MotionEvent.obtain(
-            0L, eventTime, action,
-            8f, y, 1f, 1f, 0, 1f, 1f, 0, 0, 0, 0,
-            8f, y
-        )
+        MotionEvent.obtain(0L, eventTime, action, 0f, 0f, 0).apply {
+            offsetLocation(8f, y)
+        }
 
     private fun assertFloatingSettingsCard() {
         ShadowDialog.reset()
