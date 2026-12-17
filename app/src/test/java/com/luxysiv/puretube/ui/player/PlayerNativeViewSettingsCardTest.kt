@@ -52,6 +52,8 @@ class PlayerNativeViewSettingsCardTest {
         assertNotNull(card)
         assertTrue(card.isShowing)
         assertNull(ShadowDialog.getLatestDialog())
+        // Để animation hiện thẻ chạy xong, tránh frame của nó ghi đè scaleY khi kéo.
+        ShadowLooper.idleMainLooper()
         // Chế độ nhúng: HUD và tiêu đề video vẫn hiện, không bị sheet chiếm chỗ.
         assertEquals(View.VISIBLE, playerView.findViewById<View>(R.id.hud_close).visibility)
         assertEquals(View.VISIBLE, playerView.findViewById<View>(R.id.hud_bottom_controls).visibility)
