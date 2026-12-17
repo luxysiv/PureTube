@@ -649,13 +649,14 @@ class PlayerNativeView @JvmOverloads constructor(
     private fun showFullscreenPanel(
         mode: FullscreenPanelMode,
         title: String,
+        subtitle: String? = null,
         buildContent: (LinearLayout) -> Unit
     ) {
         fullscreenPanelMode = mode
         fullscreenPanelVideoId = state.currentVideo?.id
         fullscreenPanel.content.removeAllViews()
         buildContent(fullscreenPanel.content)
-        fullscreenPanel.show(title, showHeader = false)
+        fullscreenPanel.show(title, subtitle = subtitle, showHeader = true)
         playerHud.setSettingsOpen(mode == FullscreenPanelMode.SETTINGS)
     }
 
@@ -2228,8 +2229,12 @@ class PlayerNativeView @JvmOverloads constructor(
         if (fullscreenPanel.isShowing && fullscreenPanelMode == FullscreenPanelMode.PLAYLIST) return
         val sheetContent = queueSheetContent() ?: return
         if (state.isFullscreen) {
-            showFullscreenPanel(FullscreenPanelMode.PLAYLIST, sheetContent.title) { container ->
-                buildQueueSheetContent(container, sheetContent) { dismissFullscreenPanel() }
+            showFullscreenPanel(
+                mode = FullscreenPanelMode.PLAYLIST,
+                title = sheetContent.title,
+                subtitle = sheetContent.countText
+            ) { container ->
+                buildQueueSheetContent(container, sheetContent, inFullscreenPanel = true) { dismissFullscreenPanel() }
             }
             return
         }
@@ -2268,7 +2273,7 @@ class PlayerNativeView @JvmOverloads constructor(
         mixDialog = sheet
         mixSheetContainer = container
         mixSheetVideoId = state.currentVideo?.id
-        buildQueueSheetContent(container, sheetContent) { sheet.dismiss() }
+        buildQueueSheetContent(container, sheetContent, inFullscreenPanel = false) { sheet.dismiss() }
         sheet.show()
     }
 
@@ -2303,6 +2308,7 @@ class PlayerNativeView @JvmOverloads constructor(
     private fun buildQueueSheetContent(
         container: LinearLayout,
         content: QueueSheetContent,
+        inFullscreenPanel: Boolean = false,
         dismiss: () -> Unit
     ) {
         container.removeAllViews()
@@ -2315,28 +2321,32 @@ class PlayerNativeView @JvmOverloads constructor(
         val cover = MixCoverView(context)
         header.addView(
             cover,
-            LinearLayout.LayoutParams(context.dp(96f), context.dp(54f))
+            LinearLayout.LayoutParams(context.dp(104f), context.dp(58f))
         )
         cover.bind(content.videos.take(4))
 
         val titles = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-        titles.addView(TextView(context).apply {
-            text = content.title
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
-            setTextColor(ContextCompat.getColor(context, R.color.pure_on_surface))
-        })
-        titles.addView(TextView(context).apply {
-            text = content.countText
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-            setTextColor(ContextCompat.getColor(context, R.color.pure_on_surface_variant))
-        })
-        header.addView(titles, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply {
-            marginStart = context.dp(12f)
-        })
-        header.addView(closeButton { dismiss() })
+        if (!inFullscreenPanel) {
+            titles.addView(TextView(context).apply {
+                text = content.title
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                setTextColor(ContextCompat.getColor(context, R.color.pure_on_surface))
+            })
+            titles.addView(TextView(context).apply {
+                text = content.countText
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                setTextColor(ContextCompat.getColor(context, R.color.pure_on_surface_variant))
+            })
+            header.addView(titles, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply {
+                marginStart = context.dp(12f)
+            })
+        }
+        if (!inFullscreenPanel) {
+            header.addView(closeButton { dismiss() })
+        }
         container.addView(header)
-        container.addView(divider(), matchWrap(top = 8))
+        container.addView(divider(), matchWrap(top = if (inFullscreenPanel) 12 else 8))
 
         content.videos.forEach { listVideo ->
             val card = CompactVideoCardView(context)
@@ -2370,7 +2380,8 @@ class PlayerNativeView @JvmOverloads constructor(
             if (videoId == fullscreenPanelVideoId) return
             val content = queueSheetContent() ?: return
             fullscreenPanelVideoId = videoId
-            buildQueueSheetContent(fullscreenPanel.content, content) { dismissFullscreenPanel() }
+            fullscreenPanel.setHeader(content.title, content.countText)
+            buildQueueSheetContent(fullscreenPanel.content, content, inFullscreenPanel = true) { dismissFullscreenPanel() }
             return
         }
         val container = mixSheetContainer ?: return
@@ -2378,7 +2389,7 @@ class PlayerNativeView @JvmOverloads constructor(
         if (videoId == mixSheetVideoId) return
         mixSheetVideoId = videoId
         val content = queueSheetContent() ?: return
-        buildQueueSheetContent(container, content) { mixDialog?.dismiss() }
+        buildQueueSheetContent(container, content, inFullscreenPanel = false) { mixDialog?.dismiss() }
     }
 
     // ------------------------------------------------------------------
@@ -2389,8 +2400,12 @@ class PlayerNativeView @JvmOverloads constructor(
         if (settingsDialog?.isShowing == true) return
         if (fullscreenPanel.isShowing && fullscreenPanelMode == FullscreenPanelMode.SETTINGS) return
         if (state.isFullscreen) {
-            showFullscreenPanel(FullscreenPanelMode.SETTINGS, getString(R.string.player_settings)) { container ->
-                buildSettingsContent(container) { dismissFullscreenPanel() }
+            showFullscreenPanel(
+                mode = FullscreenPanelMode.SETTINGS,
+                title = getString(R.string.player_settings),
+                subtitle = state.currentVideo?.channelTitle?.takeIf { it.isNotBlank() }
+            ) { container ->
+                buildSettingsContent(container, inFullscreenPanel = true) { dismissFullscreenPanel() }
             }
             settingsSignature = computeSettingsSignature()
             return
@@ -2436,19 +2451,29 @@ class PlayerNativeView @JvmOverloads constructor(
 
     /** Dựng nội dung cài đặt vào container của sheet nhúng hoặc panel fullscreen. */
     private fun buildSettingsContent(container: LinearLayout, dismiss: () -> Unit) {
+        buildSettingsContent(container, inFullscreenPanel = false, dismiss = dismiss)
+    }
+
+    private fun buildSettingsContent(
+        container: LinearLayout,
+        inFullscreenPanel: Boolean,
+        dismiss: () -> Unit
+    ) {
         container.removeAllViews()
-        val header = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+        if (!inFullscreenPanel) {
+            val header = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            header.addView(TextView(context).apply {
+                text = getString(R.string.player_settings)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                setTextColor(ContextCompat.getColor(context, R.color.pure_on_surface))
+            }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            header.addView(closeButton { dismiss() })
+            container.addView(header)
         }
-        header.addView(TextView(context).apply {
-            text = getString(R.string.player_settings)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
-            setTextColor(ContextCompat.getColor(context, R.color.pure_on_surface))
-        }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        header.addView(closeButton { dismiss() })
-        container.addView(header)
 
         val autoLabel = getString(R.string.player_auto)
         val qualityLabel = if (state.qualityPreferenceHeight <= 0) {
@@ -2495,7 +2520,7 @@ class PlayerNativeView @JvmOverloads constructor(
         if (fullscreenPanel.isShowing && fullscreenPanelMode == FullscreenPanelMode.SETTINGS) {
             if (signature == settingsSignature) return
             settingsSignature = signature
-            buildSettingsContent(fullscreenPanel.content) { dismissFullscreenPanel() }
+            buildSettingsContent(fullscreenPanel.content, inFullscreenPanel = true) { dismissFullscreenPanel() }
             return
         }
         if (settingsDialog?.isShowing != true) return

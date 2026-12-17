@@ -8,7 +8,6 @@ import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.ImageButton
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -18,9 +17,8 @@ import com.luxysiv.puretube.R
 import com.luxysiv.puretube.ui.views.dp
 
 /**
- * Bảng điều khiển riêng cho trình phát toàn màn hình: panel phải từ bên phải,
- * nền mờ phía sau. Đây là View thường nằm trong cửa sổ player, KHÔNG phải
- * BottomSheetDialog dùng chung với sheet bình luận/mô tả của HUD.
+ * Bảng điều khiển nổi cho trình phát toàn màn hình: panel bên phải, nền mờ phía sau.
+ * Đây là View thường nằm trong cửa sổ player, KHÔNG phải BottomSheetDialog.
  */
 class PlayerFullscreenPanelView(context: Context) : FrameLayout(context) {
 
@@ -28,33 +26,50 @@ class PlayerFullscreenPanelView(context: Context) : FrameLayout(context) {
 
     private val scrim = View(context).apply {
         setBackgroundColor(ContextCompat.getColor(context, R.color.pure_player_scrim_panel))
+        alpha = 0.72f
         isClickable = true
         setOnClickListener { onDismiss?.invoke() }
     }
 
     private val titleView = TextView(context).apply {
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
         setTypeface(typeface, android.graphics.Typeface.BOLD)
         setTextColor(ContextCompat.getColor(context, R.color.pure_on_surface))
+        maxLines = 2
+        ellipsize = android.text.TextUtils.TruncateAt.END
+    }
+
+    private val subtitleView = TextView(context).apply {
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+        setTextColor(ContextCompat.getColor(context, R.color.pure_on_surface_variant))
+        maxLines = 1
+        ellipsize = android.text.TextUtils.TruncateAt.END
+        visibility = View.GONE
     }
 
     private val panel = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
-        setBackgroundResource(R.drawable.bg_player_sheet)
-        elevation = context.dp(12f).toFloat()
+        setBackgroundResource(R.drawable.bg_player_fullscreen_panel)
+        elevation = context.dp(16f).toFloat()
         isClickable = true
+        clipToOutline = true
     }
 
     private val header = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        setPadding(context.dp(16f).toInt(), context.dp(12f).toInt(), context.dp(8f).toInt(), context.dp(12f).toInt())
+        setPadding(
+            context.dp(20f).toInt(),
+            context.dp(16f).toInt(),
+            context.dp(12f).toInt(),
+            context.dp(12f).toInt()
+        )
     }
 
     /** Nơi [PlayerNativeView] dựng nội dung cài đặt hoặc danh sách phát. */
     val content = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(context.dp(16f).toInt(), context.dp(8f).toInt(), context.dp(16f).toInt(), context.dp(24f).toInt())
+        setPadding(context.dp(20f).toInt(), 0, context.dp(20f).toInt(), context.dp(20f).toInt())
     }
 
     private var collapsedTranslationX = 0f
@@ -63,8 +78,21 @@ class PlayerFullscreenPanelView(context: Context) : FrameLayout(context) {
         visibility = View.GONE
         addView(scrim, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
 
-        header.addView(
+        val titleColumn = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        titleColumn.addView(
             titleView,
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+        )
+        titleColumn.addView(
+            subtitleView,
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = context.dp(2f).toInt()
+            }
+        )
+        header.addView(
+            titleColumn,
             LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         )
         header.addView(ImageButton(context).apply {
@@ -84,6 +112,16 @@ class PlayerFullscreenPanelView(context: Context) : FrameLayout(context) {
             LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
         )
         panel.addView(
+            View(context).apply {
+                setBackgroundColor(ContextCompat.getColor(context, R.color.pure_outline_variant))
+            },
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, context.dp(1f).toInt()).apply {
+                marginStart = context.dp(20f).toInt()
+                marginEnd = context.dp(20f).toInt()
+                bottomMargin = context.dp(8f).toInt()
+            }
+        )
+        panel.addView(
             ScrollView(context).apply {
                 addView(
                     content,
@@ -92,13 +130,15 @@ class PlayerFullscreenPanelView(context: Context) : FrameLayout(context) {
                         FrameLayout.LayoutParams.WRAP_CONTENT
                     )
                 )
-                isFillViewport = true
+                isFillViewport = false
                 isVerticalScrollBarEnabled = false
                 isHorizontalScrollBarEnabled = false
+                overScrollMode = View.OVER_SCROLL_NEVER
+                clipToPadding = false
             },
             LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
         )
-        addView(panel, LayoutParams(context.dp(420f).toInt(), LayoutParams.MATCH_PARENT, Gravity.END))
+        addView(panel, LayoutParams(context.dp(380f).toInt(), LayoutParams.MATCH_PARENT, Gravity.END))
         updateWidth()
     }
 
@@ -113,40 +153,64 @@ class PlayerFullscreenPanelView(context: Context) : FrameLayout(context) {
         return if (scale <= 0f) 0L else (baseMs * scale).toLong()
     }
 
-    /** Tính lại chiều rộng khi xoay màn hình; landscape hẹp hơn để vẫn thấy video. */
+    /** Tính lại kích thước khi xoay màn hình; panel nổi cách mép để vẫn thấy video. */
     fun updateWidth() {
         val metrics = resources.displayMetrics
-        val fraction = if (metrics.widthPixels > metrics.heightPixels) 0.45f else 0.92f
-        val width = minOf(context.dp(420f).toInt(), (metrics.widthPixels * fraction).toInt())
-            .coerceAtLeast(1)
+        val isLandscape = metrics.widthPixels > metrics.heightPixels
+        val margin = context.dp(12f).toInt()
+        val fraction = if (isLandscape) 0.42f else 0.90f
+        val maxWidth = if (isLandscape) context.dp(420f).toInt() else context.dp(520f).toInt()
+        val width = minOf(maxWidth, (metrics.widthPixels * fraction).toInt())
+            .coerceAtLeast(context.dp(300f).toInt())
+            .coerceAtMost((metrics.widthPixels - margin * 2).coerceAtLeast(1))
+        val height = (metrics.heightPixels - margin * 2).coerceAtLeast(1)
         (panel.layoutParams as LayoutParams).apply {
             this.width = width
-            gravity = Gravity.END
+            this.height = height
+            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            marginEnd = margin
+            topMargin = margin
+            bottomMargin = margin
             panel.layoutParams = this
         }
-        collapsedTranslationX = width.toFloat()
+        collapsedTranslationX = (width + margin).toFloat()
     }
 
-    fun show(title: String, showHeader: Boolean = true) {
+    fun setHeader(title: String, subtitle: String? = null) {
         titleView.text = title
+        subtitleView.text = subtitle
+        subtitleView.visibility = if (subtitle.isNullOrBlank()) View.GONE else View.VISIBLE
+    }
+
+    fun show(title: String, subtitle: String? = null, showHeader: Boolean = true) {
+        setHeader(title, subtitle)
         header.visibility = if (showHeader) View.VISIBLE else View.GONE
         updateWidth()
         visibility = View.VISIBLE
         alpha = 1f
+        scrim.alpha = 0f
+        scrim.animate().cancel()
+        scrim.animate().alpha(0.72f).setDuration(motionDuration(180L)).start()
         panel.animate().cancel()
         panel.translationX = collapsedTranslationX
-        panel.animate().translationX(0f).setDuration(motionDuration(180L)).start()
+        panel.animate().translationX(0f).setDuration(motionDuration(220L)).start()
     }
 
     fun hide(immediate: Boolean = false) {
         if (!isShowing) return
         panel.animate().cancel()
+        scrim.animate().cancel()
         if (immediate) {
             visibility = View.GONE
             panel.translationX = collapsedTranslationX
+            scrim.alpha = 0f
         } else {
-            panel.animate().translationX(collapsedTranslationX).setDuration(motionDuration(160L))
-                .withEndAction { visibility = View.GONE }.start()
+            scrim.animate().alpha(0f).setDuration(motionDuration(160L)).start()
+            panel.animate().translationX(collapsedTranslationX).setDuration(motionDuration(180L))
+                .withEndAction {
+                    visibility = View.GONE
+                    scrim.alpha = 0f
+                }.start()
         }
     }
 }
