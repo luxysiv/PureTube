@@ -83,10 +83,11 @@ class PlayerNativeViewSheetTest {
     }
 
     /**
-     * Khi chưa vào fullscreen, playlist vẫn là BottomSheetDialog như cũ: HUD giữ
-     * tiêu đề video, chevron và bộ điều khiển; fullscreen mới dùng thanh grid.
+     * Khi chưa vào fullscreen, playlist vẫn là BottomSheetDialog thẳng đứng như
+     * cũ ở cả hai hướng: HUD giữ tiêu đề video, chevron và bộ điều khiển; chỉ
+     * fullscreen mới dùng thanh grid ngang trong suốt.
      */
-    private fun assertEmbeddedPlaylistSheet(portraitGrid: Boolean) {
+    private fun assertEmbeddedPlaylistSheet() {
         ShadowDialog.reset()
         val baseContext = ApplicationProvider.getApplicationContext<Context>()
         val context = ContextThemeWrapper(baseContext, R.style.Theme_MyApplication)
@@ -125,22 +126,23 @@ class PlayerNativeViewSheetTest {
         )
 
         val views = dialog!!.window!!.decorView.descendants()
-        assertEquals(
-            portraitGrid,
-            views.any { it is HorizontalScrollView }
-        )
+        assertTrue(views.none { it is HorizontalScrollView })
         assertTrue(views.any { it is ScrollView })
+        assertTrue(
+            views.filterIsInstance<ViewGroup>()
+                .any { it.background != null }
+        )
         dialog.dismiss()
     }
 
     @Test
     @Config(sdk = [36], qualifiers = "w412dp-h915dp-port")
-    fun `embedded portrait playlist keeps old sheet with horizontal grid`() {
-        assertEmbeddedPlaylistSheet(portraitGrid = true)
+    fun `embedded portrait playlist keeps old vertical sheet`() {
+        assertEmbeddedPlaylistSheet()
     }
 
     @Test
-    fun `embedded landscape playlist keeps old vertical list sheet`() {
-        assertEmbeddedPlaylistSheet(portraitGrid = false)
+    fun `embedded landscape playlist keeps old vertical sheet`() {
+        assertEmbeddedPlaylistSheet()
     }
 }
