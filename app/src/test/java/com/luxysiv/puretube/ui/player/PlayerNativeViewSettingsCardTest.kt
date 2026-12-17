@@ -87,11 +87,13 @@ class PlayerNativeViewSettingsCardTest {
         assertNotNull(handle)
         val down = dragEvent(MotionEvent.ACTION_DOWN, 8f)
         val move = dragEvent(MotionEvent.ACTION_MOVE, 68f, 16L)
-        println("DRAG DEBUG downRaw=${down.rawY} moveRaw=${move.rawY} cardH=${card.height} pivot=${card.pivotY} scaleBefore=${card.scaleY}")
+        val dragInfo = "downRaw=${down.rawY} moveRaw=${move.rawY} cardH=${card.height} pivot=${card.pivotY} scaleBefore=${card.scaleY} handleVis=${handle.visibility}"
         handle.onTouchEvent(down)
         handle.onTouchEvent(move)
-        println("DRAG DEBUG scaleAfter=${card.scaleY} trans=${card.translationY}")
-        assertTrue(card.scaleY < 1f)
+        assertTrue(
+            "$dragInfo scaleAfter=${card.scaleY} trans=${card.translationY} show=${card.isShowing}",
+            card.scaleY < 1f
+        )
         assertEquals(0f, card.translationY, 0f)
         handle.onTouchEvent(dragEvent(MotionEvent.ACTION_UP, 68f, 32L))
         ShadowLooper.idleMainLooper()
