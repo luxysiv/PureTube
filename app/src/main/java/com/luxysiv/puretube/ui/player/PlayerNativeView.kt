@@ -373,12 +373,8 @@ class PlayerNativeView @JvmOverloads constructor(
         val relatedProgress: List<Float>
     )
 
-    private enum class FullscreenPanelMode { SETTINGS, PLAYLIST }
-
     private var commentsDialog: BottomSheetDialog? = null
     private var commentsAdapter: CommentSheetAdapter? = null
-    private var settingsDialog: BottomSheetDialog? = null
-    private var settingsSheetContainer: LinearLayout? = null
     private var mixDialog: BottomSheetDialog? = null
     private var mixSheetContainer: LinearLayout? = null
     private var mixSheetVideoId: String? = null
@@ -389,10 +385,12 @@ class PlayerNativeView @JvmOverloads constructor(
     private var commentsSheetTopChip: TextView? = null
     private var commentsSheetNewestChip: TextView? = null
 
-    /** Bảng cài đặt/danh sách phát riêng của fullscreen, không dùng sheet của HUD. */
+    /** Thanh playlist riêng của fullscreen; cài đặt dùng thẻ nổi riêng bên dưới. */
     private val fullscreenPanel = PlayerFullscreenPanelView(context)
-    private var fullscreenPanelMode: FullscreenPanelMode? = null
     private var fullscreenPanelVideoId: String? = null
+
+    /** Thẻ cài đặt nổi, dùng chung cho chế độ nhúng và fullscreen. */
+    private val settingsCard = PlayerSettingsCardView(context)
 
     init {
         LayoutInflater.from(context).inflate(R.layout.activity_player, this, true)
@@ -423,6 +421,13 @@ class PlayerNativeView @JvmOverloads constructor(
         )
         fullscreenPanel.onDismiss = { dismissFullscreenPanel() }
         activityRoot.addView(fullscreenPanel)
+
+        settingsCard.layoutParams = FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT,
+            FrameLayout.LayoutParams.MATCH_PARENT
+        )
+        settingsCard.onDismiss = { playerHud.setSettingsOpen(false) }
+        activityRoot.addView(settingsCard)
 
         val info = LayoutInflater.from(context)
             .inflate(R.layout.view_player_info, detailsContainer, false)
@@ -611,16 +616,20 @@ class PlayerNativeView @JvmOverloads constructor(
     }
 
     /**
-     * Back chỉ đóng một lớp trên cùng: panel fullscreen trước, rồi đến sheet
-     * BottomSheetDialog gần nhất. Dùng [dismissOpenSheets] khi cần dọn tất cả
-     * (vào PiP, release, thoát fullscreen).
+     * Back chỉ đóng một lớp trên cùng: thẻ cài đặt, rồi thanh playlist
+     * fullscreen, rồi đến sheet BottomSheetDialog gần nhất. Dùng
+     * [dismissOpenSheets] khi cần dọn tất cả (vào PiP, release, thoát fullscreen).
      */
     fun dismissTopmostSheet(): Boolean {
+        if (settingsCard.isShowing) {
+            dismissSettingsCard()
+            return true
+        }
         if (fullscreenPanel.isShowing) {
             dismissFullscreenPanel()
             return true
         }
-        val topmost = listOfNotNull(commentsDialog, descriptionDialog, settingsDialog, mixDialog)
+        val topmost = listOfNotNull(commentsDialog, descriptionDialog, mixDialog)
             .lastOrNull { it.isShowing }
             ?: return false
         topmost.dismiss()
@@ -629,45 +638,44 @@ class PlayerNativeView @JvmOverloads constructor(
 
     /** Đóng mọi sheet đang hiện. @return true nếu có ít nhất một sheet bị đóng. */
     fun dismissOpenSheets(): Boolean {
+        val settingsWasOpen = settingsCard.isShowing
+        dismissSettingsCard()
         val panelWasOpen = fullscreenPanel.isShowing
         if (panelWasOpen) dismissFullscreenPanel()
-        val openSheets = listOfNotNull(commentsDialog, descriptionDialog, settingsDialog, mixDialog)
+        val openSheets = listOfNotNull(commentsDialog, descriptionDialog, mixDialog)
             .filter { it.isShowing }
         openSheets.forEach { it.dismiss() }
-        return panelWasOpen || openSheets.isNotEmpty()
+        return settingsWasOpen || panelWasOpen || openSheets.isNotEmpty()
     }
 
+    /** Thanh playlist fullscreen: chỉ là một dải thumbnail, không chứa cài đặt. */
     private fun dismissFullscreenPanel() {
         if (!fullscreenPanel.isShowing) return
-        val wasSettings = fullscreenPanelMode == FullscreenPanelMode.SETTINGS
-        val wasPlaylist = fullscreenPanelMode == FullscreenPanelMode.PLAYLIST
         fullscreenPanel.hide(immediate = true)
-        fullscreenPanelMode = null
         fullscreenPanelVideoId = null
-        if (wasSettings) playerHud.setSettingsOpen(false)
-        if (wasPlaylist) playerHud.setPlaylistOverlay(null)
+        playerHud.setPlaylistOverlay(null)
     }
 
-    /** Mở panel riêng của fullscreen; pane nhúng vẫn dùng BottomSheetDialog cũ. */
+    /** Thẻ cài đặt nổi: tách riêng, dùng được cả khi nhúng lẫn fullscreen. */
+    private fun dismissSettingsCard() {
+        if (!settingsCard.isShowing) return
+        settingsCard.hide(immediate = true)
+        playerHud.setSettingsOpen(false)
+    }
+
+    /** Mở thanh playlist riêng của fullscreen; chế độ nhúng dùng BottomSheetDialog cũ. */
     private fun showFullscreenPanel(
-        mode: FullscreenPanelMode,
         title: String,
         subtitle: String? = null,
         buildContent: (LinearLayout) -> Unit
     ) {
-        fullscreenPanelMode = mode
         fullscreenPanelVideoId = state.currentVideo?.id
-        fullscreenPanel.setPanelMode(mode == FullscreenPanelMode.PLAYLIST)
+        fullscreenPanel.setPanelMode(true)
         fullscreenPanel.content.removeAllViews()
         buildContent(fullscreenPanel.content)
         // Playlist chỉ là một hàng thumbnail trong suốt; tiêu đề nằm trên HUD.
-        fullscreenPanel.show(
-            title,
-            subtitle = subtitle,
-            showHeader = mode != FullscreenPanelMode.PLAYLIST
-        )
-        playerHud.setSettingsOpen(mode == FullscreenPanelMode.SETTINGS)
-        playerHud.setPlaylistOverlay(if (mode == FullscreenPanelMode.PLAYLIST) title else null)
+        fullscreenPanel.show(title, subtitle = subtitle, showHeader = false)
+        playerHud.setPlaylistOverlay(title)
     }
 
     fun onResume() = playerHud.onResume()
@@ -1236,6 +1244,7 @@ class PlayerNativeView @JvmOverloads constructor(
             dismissFullscreenPanel()
         }
         if (fullscreenPanel.isShowing) fullscreenPanel.updateWidth()
+        if (settingsCard.isShowing) settingsCard.updateSize()
         // Fullscreen/PiP có thể đến từ HUD hoặc hệ thống giữa lúc đang kéo:
         // huỷ cử chỉ trước khi ghi lại LayoutParams cho trạng thái mới.
         if ((fullscreen || inPip) && (fullscreenDragActive || fullscreenTransitionActive)) {
@@ -1848,7 +1857,7 @@ class PlayerNativeView @JvmOverloads constructor(
     }
 
     private fun updateOpenSheetsLayout() {
-        listOfNotNull(commentsDialog, descriptionDialog, settingsDialog, mixDialog)
+        listOfNotNull(commentsDialog, descriptionDialog, mixDialog)
             .filter { it.isShowing }
             .forEach { dialog ->
                 configureSheetWindow(dialog)
@@ -2237,11 +2246,12 @@ class PlayerNativeView @JvmOverloads constructor(
      * mới tới mix của YouTube.
      */
     private fun showMixSheet() {
-        if (fullscreenPanel.isShowing && fullscreenPanelMode == FullscreenPanelMode.PLAYLIST) return
+        if (fullscreenPanel.isShowing) return
         val sheetContent = queueSheetContent() ?: return
+        // Playlist và cài đặt là hai lớp riêng: mở cái này thì đóng cái kia.
+        if (settingsCard.isShowing) dismissSettingsCard()
         if (state.isFullscreen) {
             showFullscreenPanel(
-                mode = FullscreenPanelMode.PLAYLIST,
                 title = sheetContent.title,
                 subtitle = sheetContent.countText
             ) { container ->
@@ -2472,7 +2482,7 @@ class PlayerNativeView @JvmOverloads constructor(
     /** Video đang phát đổi khi sheet danh sách mở: dựng lại để đúng nhãn "Đang phát". */
     private fun refreshMixSheet() {
         val videoId = state.currentVideo?.id
-        if (fullscreenPanel.isShowing && fullscreenPanelMode == FullscreenPanelMode.PLAYLIST) {
+        if (fullscreenPanel.isShowing) {
             if (videoId == fullscreenPanelVideoId) return
             val content = queueSheetContent() ?: return
             fullscreenPanelVideoId = videoId
@@ -2489,87 +2499,22 @@ class PlayerNativeView @JvmOverloads constructor(
     }
 
     // ------------------------------------------------------------------
-    // Sheet cài đặt trình phát
+    // Thẻ cài đặt trình phát (nổi, dùng chung cho nhúng và fullscreen)
     // ------------------------------------------------------------------
 
     private fun showPlayerSettings() {
-        if (settingsDialog?.isShowing == true) return
-        if (fullscreenPanel.isShowing && fullscreenPanelMode == FullscreenPanelMode.SETTINGS) return
-        if (state.isFullscreen) {
-            showFullscreenPanel(
-                mode = FullscreenPanelMode.SETTINGS,
-                title = getString(R.string.player_settings),
-                subtitle = state.currentVideo?.channelTitle?.takeIf { it.isNotBlank() }
-            ) { container ->
-                buildSettingsContent(container, inFullscreenPanel = true) { dismissFullscreenPanel() }
-            }
-            settingsSignature = computeSettingsSignature()
-            return
-        }
-        playerHud.setSettingsOpen(true)
-        val sheet = createSheet()
-        val root = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundResource(R.drawable.bg_player_sheet)
-        }
-        addSheetHandle(root)
-        val scroll = ScrollView(context).apply {
-            isVerticalScrollBarEnabled = false
-            overScrollMode = View.OVER_SCROLL_NEVER
-        }
-        val container = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(context.dp(20f), context.dp(4f), context.dp(20f), context.dp(24f))
-        }
-        scroll.addView(container)
-        root.addView(
-            scroll,
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                0,
-                1f
-            )
-        )
-        sheet.setContentView(root)
-        applySheetCorners(root)
-        configureSheet(sheet)
-        sheet.setOnDismissListener {
-            settingsDialog = null
-            settingsSheetContainer = null
-            playerHud.setSettingsOpen(false)
-        }
-        settingsDialog = sheet
-        settingsSheetContainer = container
-        rebuildSettingsSheet()
+        if (settingsCard.isShowing) return
+        // Cài đặt và playlist fullscreen là hai lớp riêng, không chồng lên nhau.
+        if (fullscreenPanel.isShowing) dismissFullscreenPanel()
+        buildSettingsContent(settingsCard.content)
         settingsSignature = computeSettingsSignature()
-        sheet.show()
+        playerHud.setSettingsOpen(true)
+        settingsCard.show()
     }
 
-    /** Dựng nội dung cài đặt vào container của sheet nhúng hoặc panel fullscreen. */
-    private fun buildSettingsContent(container: LinearLayout, dismiss: () -> Unit) {
-        buildSettingsContent(container, inFullscreenPanel = false, dismiss = dismiss)
-    }
-
-    private fun buildSettingsContent(
-        container: LinearLayout,
-        inFullscreenPanel: Boolean,
-        dismiss: () -> Unit
-    ) {
+    /** Dựng các hàng cài đặt vào thẻ nổi (tiêu đề/tay nắm do thẻ tự dựng). */
+    private fun buildSettingsContent(container: LinearLayout) {
         container.removeAllViews()
-        if (!inFullscreenPanel) {
-            val header = LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-            }
-            header.addView(TextView(context).apply {
-                text = getString(R.string.player_settings)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
-                setTypeface(typeface, android.graphics.Typeface.BOLD)
-                setTextColor(ContextCompat.getColor(context, R.color.pure_on_surface))
-            }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-            header.addView(closeButton { dismiss() })
-            container.addView(header)
-        }
 
         val autoLabel = getString(R.string.player_auto)
         val qualityLabel = if (state.qualityPreferenceHeight <= 0) {
@@ -2612,17 +2557,11 @@ class PlayerNativeView @JvmOverloads constructor(
     }
 
     private fun refreshSettingsSheet() {
+        if (!settingsCard.isShowing) return
         val signature = computeSettingsSignature()
-        if (fullscreenPanel.isShowing && fullscreenPanelMode == FullscreenPanelMode.SETTINGS) {
-            if (signature == settingsSignature) return
-            settingsSignature = signature
-            buildSettingsContent(fullscreenPanel.content, inFullscreenPanel = true) { dismissFullscreenPanel() }
-            return
-        }
-        if (settingsDialog?.isShowing != true) return
         if (signature == settingsSignature) return
         settingsSignature = signature
-        rebuildSettingsSheet()
+        buildSettingsContent(settingsCard.content)
     }
 
     private fun computeSettingsSignature(): String = listOf(
@@ -2634,11 +2573,6 @@ class PlayerNativeView @JvmOverloads constructor(
         playerHud.currentCaptionLanguage,
         playerHud.captionOptions.joinToString { it.languageTag }
     ).joinToString("|")
-
-    private fun rebuildSettingsSheet() {
-        val container = settingsSheetContainer ?: return
-        buildSettingsContent(container) { settingsDialog?.dismiss() }
-    }
 
     private fun captionValue(): String {
         val tracks = playerHud.captionOptions
@@ -2801,24 +2735,6 @@ class PlayerNativeView @JvmOverloads constructor(
             marginStart = context.dp(8f)
         })
         return row
-    }
-
-    private fun closeButton(onClick: (() -> Unit)? = null): View {
-        return ImageView(context).apply {
-            setImageResource(R.drawable.ic_close)
-            ImageViewCompat.setImageTintList(
-                this,
-                ColorStateList.valueOf(
-                    ContextCompat.getColor(context, R.color.pure_on_surface_variant)
-                )
-            )
-            minimumWidth = context.dp(48f)
-            minimumHeight = context.dp(48f)
-            setPadding(context.dp(12f), context.dp(12f), context.dp(12f), context.dp(12f))
-            contentDescription = context.getString(R.string.player_close)
-            isClickable = true
-            setOnClickListener { onClick?.invoke() }
-        }
     }
 
     private fun divider(): View {

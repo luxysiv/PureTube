@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="player_settings_card" type="id" />
+    <item name="player_settings_drag_handle" type="id" />
+</resources>

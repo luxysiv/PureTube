@@ -18,10 +18,11 @@ import com.luxysiv.puretube.R
 import com.luxysiv.puretube.ui.views.dp
 
 /**
- * Bảng điều khiển nổi cho trình phát toàn màn hình.
+ * Thanh playlist riêng của trình phát toàn màn hình. Cài đặt không dùng view
+ * này mà dùng [PlayerSettingsCardView] — hai lớp tách biệt hoàn toàn.
  *
- * - Landscape: panel bo góc nổi bên phải, có scrim mờ phía sau.
- * - Portrait: panel nằm sát đáy màn hình, nền trong suốt để lộ khung hình,
+ * - Landscape: thanh nổi bên phải, có scrim mờ phía sau.
+ * - Portrait: thanh nằm sát đáy màn hình, nền trong suốt để lộ khung hình,
  *   nội dung cuộn ngang; scrim chỉ còn dùng để bắt thao tác chạm bên ngoài.
  *
  * Đây là View thường nằm trong cửa sổ player, KHÔNG phải BottomSheetDialog.

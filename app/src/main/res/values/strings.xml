@@ -283,6 +283,7 @@
     <string name="player_related">Video liên quan</string>
     <string name="player_swipe_down_fullscreen">Vuốt xuống để vào toàn màn hình</string>
     <string name="player_settings">Cài đặt</string>
+    <string name="player_settings_drag_hint">Kéo xuống để ẩn cài đặt</string>
     <string name="player_close">Đóng</string>
     <string name="player_quality">Chất lượng</string>
     <string name="player_speed">Tốc độ phát</string>
