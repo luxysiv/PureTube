@@ -87,11 +87,12 @@ class PlayerNativeViewSettingsCardTest {
         assertNotNull(handle)
         val down = dragEvent(MotionEvent.ACTION_DOWN, 8f)
         val move = dragEvent(MotionEvent.ACTION_MOVE, 68f, 16L)
-        val dragInfo = "downRaw=${down.rawY} moveRaw=${move.rawY} cardH=${card.height} pivot=${card.pivotY} scaleBefore=${card.scaleY} handleVis=${handle.visibility}"
-        handle.onTouchEvent(down)
-        handle.onTouchEvent(move)
+        val dragInfo = "downRaw=${down.rawY} moveRaw=${move.rawY} cardH=${card.height} pivot=${card.pivotY} scaleBefore=${card.scaleY} handleVis=${handle.visibility} slop=${android.view.ViewConfiguration.get(context).scaledTouchSlop} density=${context.resources.displayMetrics.density}"
+        val downResult = handle.onTouchEvent(down)
+        val scaleAfterDown = card.scaleY
+        val moveResult = handle.onTouchEvent(move)
         assertTrue(
-            "$dragInfo scaleAfter=${card.scaleY} trans=${card.translationY} show=${card.isShowing}",
+            "$dragInfo downResult=$downResult scaleAfterDown=$scaleAfterDown moveResult=$moveResult scaleAfter=${card.scaleY} trans=${card.translationY} show=${card.isShowing}",
             card.scaleY < 1f
         )
         assertEquals(0f, card.translationY, 0f)
