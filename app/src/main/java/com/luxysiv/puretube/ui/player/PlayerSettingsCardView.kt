@@ -1,5 +1,8 @@
 package com.luxysiv.puretube.ui.player
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.ValueAnimator
 import android.content.Context
 import android.provider.Settings
 import android.util.TypedValue
@@ -16,16 +19,14 @@ import android.widget.TextView
 import androidx.core.content.ContextCompat
 import com.luxysiv.puretube.R
 import com.luxysiv.puretube.ui.views.dp
-import kotlin.math.abs
 
 /**
  * Thẻ nổi dùng cho mọi bước của cài đặt trình phát: danh sách cài đặt chính,
  * chọn chất lượng/tốc độ/phụ đề đều thế nội dung vào cùng một thẻ này.
  *
  * Thẻ bo cả bốn góc, tự co giãn theo nội dung (có scroll khi quá cao), có tay
- * nắm để kéo xuống ẩn. Kéo/ẩn thì thẻ thu nhỏ dần về chính cạnh dưới của nó rồi
- * biến mất — không dùng mũi tên. View thường này nằm trong cửa sổ player, tách
- * hoàn toàn khỏi thanh playlist fullscreen [PlayerFullscreenPanelView].
+ * nắm để kéo xuống ẩn. Kéo xuống thì đỉnh thẻ trượt xuống, chân đứng yên; nội
+ * dung không bị nén mà chỉ bị che bớt từ phía trên.
  */
 class PlayerSettingsCardView(context: Context) : FrameLayout(context) {
 
@@ -59,15 +60,21 @@ class PlayerSettingsCardView(context: Context) : FrameLayout(context) {
         )
     }
 
-    private val card = LinearLayout(context).apply {
-        orientation = LinearLayout.VERTICAL
+    /**
+     * Vỏ card bo góc; chiều cao bị thay đổi khi kéo để "thu nhỏ" từ đỉnh.
+     * Nội dung bên trong được neo đáy để không bị nén, chỉ bị che từ trên.
+     */
+    private val card = FrameLayout(context).apply {
         setBackgroundResource(R.drawable.bg_player_settings_card)
         elevation = context.dp(16f).toFloat()
         isClickable = true
-        // clipToOutline khi thẻ đang scale khiến outline bo góc được tính lại
-        // mỗi frame — bỏ đi để chuyển động mượt hơn.
         clipToOutline = false
-        pivotX = (context.dp(200f) / 2f).toFloat()
+        clipChildren = true
+        clipToPadding = true
+    }
+
+    private val cardBody = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
     }
 
     private val titleView = TextView(context).apply {
@@ -78,13 +85,16 @@ class PlayerSettingsCardView(context: Context) : FrameLayout(context) {
     }
 
     /**
-     * Tay nắm bo tròn, không có mũi tên. Kéo xuống thì cả thẻ trượt xuống theo
-     * ngón tay (không co/nén nội dung). Thả quá ngưỡng thì ẩn, chưa đủ thì trả về.
+     * Tay nắm bo tròn. Kéo xuống thì card thu nhỏ theo chiều kéo: đỉnh trượt
+     * xuống, chân đứng yên. Nội dung không nén (neo đáy, chỉ bị clip từ trên).
      */
     private val dragHandle = object : LinearLayout(context) {
-        // Dùng rawY: tọa độ màn hình ổn định khi card đang di chuyển.
+        // Dùng rawY: tọa độ màn hình ổn định khi card đang đổi kích thước.
         private var startY = 0f
         private var dragging = false
+        private var fullHeight = 0
+        private var baseTop = 0
+        private var baseWidth = 0
         private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
 
         init {
@@ -103,8 +113,13 @@ class PlayerSettingsCardView(context: Context) : FrameLayout(context) {
                 MotionEvent.ACTION_DOWN -> {
                     startY = event.rawY
                     dragging = false
-                    card.animate().cancel()
+                    cancelHeightAnimation()
                     scrim.animate().cancel()
+                    fullHeight = card.height.takeIf { it > 0 } ?: context.dp(240f)
+                    baseTop = card.top
+                    baseWidth = card.width.takeIf { it > 0 } ?: cardMeasuredWidth()
+                    // Khóa layout để tự điều khiển top/height (chân đứng yên).
+                    applyCardBounds(baseWidth, fullHeight, baseTop)
                     parent?.requestDisallowInterceptTouchEvent(true)
                     return true
                 }
@@ -113,19 +128,21 @@ class PlayerSettingsCardView(context: Context) : FrameLayout(context) {
                     val dy = (event.rawY - startY).coerceAtLeast(0f)
                     if (!dragging && dy > touchSlop) dragging = true
                     if (dragging) {
-                        card.translationY = dy
-                        scrim.alpha = (BaseScrimAlpha * (1f - (dy / dismissFadeDistance()).coerceIn(0f, 1f)))
-                            .coerceIn(0f, BaseScrimAlpha)
+                        val collapsed = dy.toInt().coerceIn(0, fullHeight - 1)
+                        val newHeight = (fullHeight - collapsed).coerceAtLeast(1)
+                        applyCardBounds(baseWidth, newHeight, baseTop + collapsed)
+                        val fade = (collapsed.toFloat() / dismissFadeDistance()).coerceIn(0f, 1f)
+                        scrim.alpha = (BaseScrimAlpha * (1f - fade)).coerceIn(0f, BaseScrimAlpha)
                     }
                     return true
                 }
 
                 MotionEvent.ACTION_UP -> {
                     val dy = (event.rawY - startY).coerceAtLeast(0f)
-                    if (dragging && dy >= dismissDistance()) {
-                        requestDismiss(fromY = dy)
+                    if (dragging && dy >= dismissDistance(fullHeight)) {
+                        requestDismiss(fromCollapse = dy)
                     } else {
-                        restorePosition()
+                        restorePosition(fullHeight, baseTop, baseWidth)
                         if (!dragging) performClick()
                     }
                     dragging = false
@@ -133,7 +150,7 @@ class PlayerSettingsCardView(context: Context) : FrameLayout(context) {
                 }
 
                 MotionEvent.ACTION_CANCEL -> {
-                    restorePosition()
+                    restorePosition(fullHeight, baseTop, baseWidth)
                     dragging = false
                     return true
                 }
@@ -172,12 +189,12 @@ class PlayerSettingsCardView(context: Context) : FrameLayout(context) {
             View(context).apply { alpha = 0f },
             LinearLayout.LayoutParams(0, 1, 1f)
         )
-        card.addView(
+        cardBody.addView(
             dragHandle,
             LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
         )
 
-        card.addView(
+        cardBody.addView(
             titleView,
             LinearLayout.LayoutParams(
                 LayoutParams.MATCH_PARENT,
@@ -189,7 +206,7 @@ class PlayerSettingsCardView(context: Context) : FrameLayout(context) {
             }
         )
 
-        card.addView(
+        cardBody.addView(
             View(context).apply {
                 setBackgroundColor(ContextCompat.getColor(context, R.color.pure_outline_variant))
             },
@@ -202,9 +219,20 @@ class PlayerSettingsCardView(context: Context) : FrameLayout(context) {
             }
         )
 
-        card.addView(
+        cardBody.addView(
             scroll,
             LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
+        )
+
+        // Neo đáy: khi card bị thu nhỏ từ đỉnh, nội dung giữ nguyên kích thước
+        // và trượt/ẩn từ phía trên (không bị nén).
+        card.addView(
+            cardBody,
+            FrameLayout.LayoutParams(
+                LayoutParams.MATCH_PARENT,
+                LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM
+            )
         )
         addView(card, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER))
         updateSize()
@@ -235,61 +263,70 @@ class PlayerSettingsCardView(context: Context) : FrameLayout(context) {
             this.width = width
             this.height = LayoutParams.WRAP_CONTENT
             gravity = Gravity.CENTER
+            topMargin = 0
+            leftMargin = 0
+            rightMargin = 0
             card.layoutParams = this
         }
-        card.pivotX = width / 2f
     }
 
     fun show() {
         updateSize()
+        resetCardLayout()
         dismissing = false
         visibility = View.VISIBLE
-        card.animate().cancel()
+        cancelHeightAnimation()
         scrim.animate().cancel()
-        card.translationY = -context.dp(24f).toFloat()
         card.alpha = 0f
         scrim.alpha = 0f
         scrim.animate().alpha(BaseScrimAlpha).setDuration(motionDuration(180L)).start()
-        card.animate().translationY(0f).alpha(1f)
-            .setDuration(motionDuration(220L))
-            .setInterpolator(DecelerateInterpolator())
-            .start()
+        // Hiện lên: lộ dần từ trên xuống, chân card đứng yên.
+        card.post {
+            if (visibility != View.VISIBLE) return@post
+            val fullHeight = card.height.takeIf { it > 0 } ?: run { card.alpha = 1f; return@post }
+            val baseTop = card.top
+            val baseWidth = card.width.takeIf { it > 0 } ?: cardMeasuredWidth()
+            val startHeight = (fullHeight * 0.15f).toInt().coerceAtLeast(1)
+            applyCardBounds(baseWidth, startHeight, baseTop + (fullHeight - startHeight))
+            card.alpha = 1f
+            animateCardHeight(fullHeight, baseTop, baseWidth, motionDuration(220L)) {
+                // Trả về layout tự nhiên để nội dung mới có thể tự đo chiều cao.
+                if (!dismissing && isShowing) resetCardLayout()
+            }
+        }
     }
 
     /** Ẩn thẻ. [notify] dùng khi người dùng tự ẩn để báo HUD cập nhật trạng thái. */
-    fun hide(immediate: Boolean = false, notify: Boolean = false, fromY: Float = card.translationY) {
+    fun hide(immediate: Boolean = false, notify: Boolean = false, fromCollapse: Float = 0f) {
         if (!isShowing) {
             if (notify && !dismissing) onDismiss?.invoke()
             return
         }
-        card.animate().cancel()
+        cancelHeightAnimation()
         scrim.animate().cancel()
         if (immediate) {
             finishHide()
             if (notify) onDismiss?.invoke()
         } else {
             dismissing = true
+            val currentHeight = card.height.takeIf { it > 0 } ?: context.dp(240f)
+            val currentTop = card.top
+            val baseTop = if (isLaidOutFixed()) baseTopFixed() else currentTop
+            val baseWidth = card.width.takeIf { it > 0 } ?: cardMeasuredWidth()
+            applyCardBounds(baseWidth, currentHeight, currentTop)
             scrim.animate().alpha(0f)
                 .setDuration(motionDuration(200L))
                 .setInterpolator(DecelerateInterpolator())
                 .start()
-            val distance = (height - card.top).coerceAtLeast(cardHeight()).toFloat()
-            val targetY = distance.coerceAtLeast(fromY)
-            card.animate()
-                .translationY(targetY)
-                .alpha(0.92f)
-                .setDuration(motionDuration(220L))
-                .setInterpolator(DecelerateInterpolator())
-                .withEndAction {
-                    finishHide()
-                    if (notify) onDismiss?.invoke()
-                }
-                .start()
+            animateCardHeight(1, baseTop, baseWidth, motionDuration(200L)) {
+                finishHide()
+                if (notify) onDismiss?.invoke()
+            }
         }
     }
 
-    private fun requestDismiss(fromY: Float = card.translationY) =
-        hide(immediate = false, notify = true, fromY = fromY)
+    private fun requestDismiss(fromCollapse: Float = 0f) =
+        hide(immediate = false, notify = true, fromCollapse = fromCollapse)
 
     private fun finishHide() {
         dismissing = false
@@ -299,26 +336,124 @@ class PlayerSettingsCardView(context: Context) : FrameLayout(context) {
         card.scaleX = 1f
         card.scaleY = 1f
         scrim.alpha = 0f
+        resetCardLayout()
     }
 
-    private fun restorePosition() {
-        card.animate().cancel()
+    private fun restorePosition(fullHeight: Int, baseTop: Int, baseWidth: Int) {
+        cancelHeightAnimation()
         scrim.animate().cancel()
-        card.animate().translationY(0f).alpha(1f)
-            .setDuration(motionDuration(220L))
-            .setInterpolator(DecelerateInterpolator())
-            .start()
+        if (fullHeight <= 0) {
+            resetCardLayout()
+            return
+        }
+        animateCardHeight(fullHeight, baseTop, baseWidth, motionDuration(220L)) {
+            if (!dismissing && isShowing) resetCardLayout()
+        }
         scrim.animate().alpha(BaseScrimAlpha)
             .setDuration(motionDuration(180L))
             .start()
     }
 
+    /** Cố định card theo top/height để thu nhỏ từ đỉnh mà không nén nội dung. */
+    private fun applyCardBounds(width: Int, height: Int, topMargin: Int) {
+        (card.layoutParams as LayoutParams).apply {
+            this.width = width
+            this.height = height.coerceAtLeast(1)
+            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            this.topMargin = topMargin
+            leftMargin = 0
+            rightMargin = 0
+            card.layoutParams = this
+        }
+    }
+
+    private fun resetCardLayout() {
+        cancelHeightAnimation()
+        (card.layoutParams as LayoutParams).apply {
+            width = cardMeasuredWidth()
+            height = LayoutParams.WRAP_CONTENT
+            gravity = Gravity.CENTER
+            topMargin = 0
+            leftMargin = 0
+            rightMargin = 0
+            card.layoutParams = this
+        }
+        card.alpha = 1f
+        card.translationY = 0f
+        scroll.scrollTo(0, 0)
+    }
+
+    private fun animateCardHeight(
+        targetHeight: Int,
+        baseTop: Int,
+        baseWidth: Int,
+        duration: Long,
+        endAction: (() -> Unit)? = null
+    ) {
+        cancelHeightAnimation()
+        val startHeight = card.height.takeIf { it > 0 } ?: targetHeight
+        val startTop = card.top
+        val fullBottom = baseTop + (startTop - baseTop + startHeight)
+        val endTop = fullBottom - targetHeight
+        if (duration <= 0L) {
+            applyCardBounds(baseWidth, targetHeight.coerceAtLeast(1), endTop)
+            endAction?.invoke()
+            return
+        }
+        val animator = ValueAnimator.ofFloat(0f, 1f).apply {
+            this.duration = duration
+            interpolator = DecelerateInterpolator()
+            addUpdateListener {
+                val t = it.animatedFraction
+                val h = (startHeight + (targetHeight - startHeight) * t).toInt().coerceAtLeast(1)
+                val top = (startTop + (endTop - startTop) * t).toInt()
+                applyCardBounds(baseWidth, h, top)
+            }
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
+                    if (card.getTag(R.id.player_settings_drag_handle) === this) {
+                        card.setTag(R.id.player_settings_drag_handle, null)
+                    }
+                    endAction?.invoke()
+                }
+
+                override fun onAnimationCancel(animation: Animator) {
+                    if (card.getTag(R.id.player_settings_drag_handle) === this) {
+                        card.setTag(R.id.player_settings_drag_handle, null)
+                    }
+                }
+            })
+        }
+        card.setTag(R.id.player_settings_drag_handle, animator)
+        animator.start()
+    }
+
+    private fun cancelHeightAnimation() {
+        (card.getTag(R.id.player_settings_drag_handle) as? ValueAnimator)?.cancel()
+        card.setTag(R.id.player_settings_drag_handle, null)
+        card.animate().cancel()
+    }
+
+    private fun cardMeasuredWidth(): Int {
+        val metrics = resources.displayMetrics
+        val margin = context.dp(16f).toInt()
+        return (metrics.widthPixels - margin * 2)
+            .coerceAtMost(context.dp(400f).toInt())
+            .coerceAtLeast(1)
+    }
+
+    private fun isLaidOutFixed(): Boolean =
+        (card.layoutParams as LayoutParams).gravity == (Gravity.TOP or Gravity.CENTER_HORIZONTAL) &&
+            (card.layoutParams as LayoutParams).height != LayoutParams.WRAP_CONTENT
+
+    private fun baseTopFixed(): Int = (card.layoutParams as LayoutParams).topMargin
+
     private fun cardHeight(): Int = card.height.takeIf { it > 0 } ?: context.dp(240f)
 
-    private fun dismissDistance(): Float =
-        (cardHeight() * 0.28f).coerceIn(context.dp(56f).toFloat(), context.dp(140f).toFloat())
+    private fun dismissDistance(fullHeight: Int = cardHeight()): Float =
+        (fullHeight * 0.28f).coerceIn(context.dp(56f).toFloat(), context.dp(140f).toFloat())
 
-    private fun dismissFadeDistance(): Float = dismissDistance() * 1.6f
+    private fun dismissFadeDistance(): Float = (cardHeight() * 0.45f).coerceAtLeast(context.dp(96f).toFloat())
 
     private fun motionDuration(baseMs: Long): Long {
         val scale = Settings.Global.getFloat(

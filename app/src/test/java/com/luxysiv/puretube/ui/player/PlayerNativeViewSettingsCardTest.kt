@@ -90,21 +90,38 @@ class PlayerNativeViewSettingsCardTest {
         assertTrue(card.isShowing)
         ShadowLooper.idleMainLooper()
 
-        // Kéo một đoạn ngắn: thẻ trượt xuống theo ngón tay, không bị nén.
+        // Kéo một đoạn ngắn: thẻ thu nhỏ theo chiều kéo, chân đứng yên, không nén nội dung.
         val handle = card.findViewById<View>(R.id.player_settings_drag_handle)
         assertNotNull(handle)
-        val sheet = handle.parent as View
+        val sheet = handle.parent?.parent as View // khung card bo góc
+        // Robolectric có thể chưa layout; ép layout để có top/bottom thực.
+        val widthSpec = View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY)
+        val heightSpec = View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY)
+        card.measure(widthSpec, heightSpec)
+        card.layout(0, 0, 1080, 1920)
+        val fullHeight = sheet.height.takeIf { it > 0 } ?: 240
+        val fullTop = sheet.top
+        val fullBottom = fullTop + fullHeight
         val down = dragEvent(MotionEvent.ACTION_DOWN, 8f)
         val move = dragEvent(MotionEvent.ACTION_MOVE, 68f, 16L)
         assertTrue("rawY down=${down.rawY} move=${move.rawY}", down.rawY == 8f && move.rawY == 68f)
         handle.onTouchEvent(down)
         handle.onTouchEvent(move)
-        assertTrue("translationY=${sheet.translationY}", sheet.translationY > 0f)
+        val lp = sheet.layoutParams as android.widget.FrameLayout.LayoutParams
+        val collapsedHeight = lp.height
+        val collapsedTop = lp.topMargin
+        assertTrue("height=$collapsedHeight full=$fullHeight", collapsedHeight in 1 until fullHeight)
+        assertTrue("top=$collapsedTop fullTop=$fullTop", collapsedTop > fullTop)
+        assertEquals("bottom must stay fixed", fullBottom, collapsedTop + collapsedHeight)
+        assertEquals(0f, sheet.translationY, 0.01f)
         assertEquals(1f, sheet.scaleY, 0.01f)
         handle.onTouchEvent(dragEvent(MotionEvent.ACTION_UP, 68f, 32L))
         ShadowLooper.idleMainLooper()
         assertTrue(card.isShowing)
-        assertEquals(0f, sheet.translationY, 0.01f)
+        val restoredLp = sheet.layoutParams as android.widget.FrameLayout.LayoutParams
+        // Sau khi thả (chưa vượt ngưỡng) card về trạng thái bình thường để tự đo chiều cao.
+        assertEquals(android.view.Gravity.CENTER, restoredLp.gravity)
+        assertEquals(android.widget.FrameLayout.LayoutParams.WRAP_CONTENT, restoredLp.height)
 
         // Kéo đủ xa thì thẻ tự ẩn.
         handle.onTouchEvent(dragEvent(MotionEvent.ACTION_DOWN, 8f))
