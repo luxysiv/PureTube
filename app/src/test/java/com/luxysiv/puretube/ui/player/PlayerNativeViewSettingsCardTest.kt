@@ -85,12 +85,12 @@ class PlayerNativeViewSettingsCardTest {
             MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, 0f, 0f, 0).apply { setLocation(8f, 8f) }
         )
         handle.onTouchEvent(
-            MotionEvent.obtain(0, 16, MotionEvent.ACTION_MOVE, 0f, 0f, 0).apply { setLocation(8f, 28f) }
+            MotionEvent.obtain(0, 16, MotionEvent.ACTION_MOVE, 0f, 0f, 0).apply { setLocation(8f, 68f) }
         )
         assertTrue(card.scaleY < 1f)
         assertEquals(0f, card.translationY, 0f)
         handle.onTouchEvent(
-            MotionEvent.obtain(0, 32, MotionEvent.ACTION_UP, 0f, 0f, 0).apply { setLocation(8f, 28f) }
+            MotionEvent.obtain(0, 32, MotionEvent.ACTION_UP, 0f, 0f, 0).apply { setLocation(8f, 68f) }
         )
         ShadowLooper.idleMainLooper()
 
