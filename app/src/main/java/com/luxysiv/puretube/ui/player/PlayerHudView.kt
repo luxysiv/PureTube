@@ -165,6 +165,7 @@ class PlayerHudView @JvmOverloads constructor(
     private var isLive = false
     private var autoPlayMode = AutoPlayMode.NEXT
     private var hasMix = false
+    private var hasPrevious = false
     private var playbackFailed = false
     private var inPip = false
 
@@ -730,6 +731,7 @@ class PlayerHudView @JvmOverloads constructor(
         this.state = state
         this.autoPlayMode = autoPlayMode
         this.hasMix = hasMix
+        this.hasPrevious = hasPrevious
         this.isLive = isLive
         this.playbackFailed = failure != null
 
@@ -743,8 +745,9 @@ class PlayerHudView @JvmOverloads constructor(
 
         // HUD chỉ giữ các control cho phép (§6.2): play/pause, prev/next, seek,
         // captions, playlist, settings, fullscreen/PiP, lock. Tua 10s là gesture.
-        previousButton.visibility = if (isLive || compact || !hasPrevious) View.GONE else View.VISIBLE
-        nextButton.visibility = if (isLive || compact) View.GONE else View.VISIBLE
+        val showTransport = !isLive && !compact
+        previousButton.visibility = if (showTransport) View.VISIBLE else View.GONE
+        nextButton.visibility = if (showTransport) View.VISIBLE else View.GONE
         mixButton.visibility = if (hasMix && !isLive) View.VISIBLE else View.GONE
 
         captionsButton.visibility = if (hasCaptions) View.VISIBLE else View.GONE
@@ -858,6 +861,7 @@ class PlayerHudView @JvmOverloads constructor(
         applyCompactMetrics()
         channelView.visibility =
             if (compact || channelView.text.isNullOrBlank()) View.GONE else View.VISIBLE
+        previousButton.visibility = if (isLive || compact || !hasPrevious) View.GONE else View.VISIBLE
         nextButton.visibility = if (isLive || compact) View.GONE else View.VISIBLE
         mixButton.visibility = if (hasMix && !isLive) View.VISIBLE else View.GONE
         remainingTimeView.visibility = if (compact || isLive) View.GONE else View.VISIBLE
