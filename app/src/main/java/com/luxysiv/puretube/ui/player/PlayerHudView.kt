@@ -31,6 +31,8 @@ import androidx.media3.common.text.Cue
 import androidx.media3.common.text.CueGroup
 import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
+import coil.load
+import com.google.android.material.imageview.ShapeableImageView
 import com.luxysiv.puretube.R
 import com.luxysiv.puretube.player.AutoPlayMode
 import com.luxysiv.puretube.player.PlaybackFailure
@@ -92,7 +94,8 @@ class PlayerHudView @JvmOverloads constructor(
     private val seekBar: PlayerSeekBar
     private val seekPreview: TextView
     private val buttonRow: View
-    private val mixButton: ImageButton
+    private val mixButton: View
+    private val mixIcon: ShapeableImageView
     private val captionsButton: ImageButton
     private val settingsButton: ImageButton
     private val fullscreenButton: ImageButton
@@ -168,6 +171,9 @@ class PlayerHudView @JvmOverloads constructor(
     private var hasPrevious = false
     private var playbackFailed = false
     private var inPip = false
+    private var mixThumbnailUrl: String? = null
+    private var mixThumbnailLoadedUrl: String? = null
+    private var mixThumbnailFailed = false
 
     private var controlsVisible = true
     private var isLocked = false
@@ -265,6 +271,7 @@ class PlayerHudView @JvmOverloads constructor(
         seekPreview = findViewById(R.id.hud_seek_preview)
         buttonRow = findViewById(R.id.hud_button_row)
         mixButton = findViewById(R.id.hud_mix)
+        mixIcon = findViewById(R.id.hud_mix_icon)
         captionsButton = findViewById(R.id.hud_captions)
         settingsButton = findViewById(R.id.hud_settings)
         fullscreenButton = findViewById(R.id.hud_fullscreen)
@@ -724,7 +731,8 @@ class PlayerHudView @JvmOverloads constructor(
         hasMix: Boolean,
         isLive: Boolean,
         failure: PlaybackFailure?,
-        hasPrevious: Boolean = false
+        hasPrevious: Boolean = false,
+        queueThumbnailUrl: String? = null
     ) {
         val previousPlaying = this.state?.isPlaying
         val previousVideoId = this.state?.currentVideo?.id
@@ -734,6 +742,7 @@ class PlayerHudView @JvmOverloads constructor(
         this.hasPrevious = hasPrevious
         this.isLive = isLive
         this.playbackFailed = failure != null
+        this.mixThumbnailUrl = queueThumbnailUrl
 
         titleView.text = state.currentVideo?.title ?: getString(R.string.player_now_playing)
         channelView.text = state.currentVideo?.channelTitle.orEmpty()
@@ -749,6 +758,7 @@ class PlayerHudView @JvmOverloads constructor(
         previousButton.visibility = if (showTransport) View.VISIBLE else View.GONE
         nextButton.visibility = if (showTransport) View.VISIBLE else View.GONE
         mixButton.visibility = if (hasMix && !isLive) View.VISIBLE else View.GONE
+        updateMixButtonIcon()
 
         captionsButton.visibility = if (hasCaptions) View.VISIBLE else View.GONE
         ImageViewCompat.setImageTintList(
@@ -906,8 +916,11 @@ class PlayerHudView @JvmOverloads constructor(
             fullscreenButton
         ).forEach { button ->
             setSize(button, actionSize)
+        }
+        listOf(captionsButton, settingsButton, fullscreenButton).forEach { button ->
             button.setPadding(actionPadding, actionPadding, actionPadding, actionPadding)
         }
+        updateMixButtonIcon()
 
         // Thanh dưới ở chế độ gọn cao ~90dp (thời gian + thanh tua + hàng nút),
         // nên nút nổi phải nằm trên mốc đó để không đè lên hàng nút.
@@ -934,6 +947,52 @@ class PlayerHudView @JvmOverloads constructor(
         val lp = view.layoutParams as? FrameLayout.LayoutParams ?: return
         lp.bottomMargin = margin
         view.layoutParams = lp
+    }
+
+    /**
+     * Nút playlist dùng thumbnail video đầu danh sách làm biểu tượng; chỉ quay
+     * về icon cố định khi danh sách chưa có ảnh hoặc tải ảnh thất bại.
+     */
+    private fun updateMixButtonIcon() {
+        val url = mixThumbnailUrl?.takeIf { it.isNotBlank() }
+        if (url == null) {
+            mixThumbnailLoadedUrl = null
+            mixThumbnailFailed = false
+            showMixFallbackIcon()
+            return
+        }
+        if (url != mixThumbnailLoadedUrl) {
+            mixThumbnailLoadedUrl = url
+            mixThumbnailFailed = false
+            mixIcon.scaleType = ImageView.ScaleType.CENTER_CROP
+            ImageViewCompat.setImageTintList(mixIcon, null)
+            mixIcon.setImageDrawable(null)
+            mixIcon.load(url) {
+                crossfade(true)
+                listener(onError = { _, _ ->
+                    if (mixThumbnailLoadedUrl == url) {
+                        mixThumbnailFailed = true
+                        showMixFallbackIcon()
+                    }
+                })
+            }
+        }
+        if (mixThumbnailFailed) {
+            showMixFallbackIcon()
+        } else {
+            mixIcon.setPadding(0, 0, 0, 0)
+        }
+    }
+
+    private fun showMixFallbackIcon() {
+        mixIcon.scaleType = ImageView.ScaleType.CENTER_INSIDE
+        mixIcon.setImageResource(R.drawable.ic_playlist_play)
+        ImageViewCompat.setImageTintList(
+            mixIcon,
+            ColorStateList.valueOf(ContextCompat.getColor(context, R.color.pure_player_on_scrim))
+        )
+        val pad = context.dp(7f)
+        mixIcon.setPadding(pad, pad, pad, pad)
     }
 
     /**

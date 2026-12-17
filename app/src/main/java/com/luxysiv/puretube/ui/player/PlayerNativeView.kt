@@ -26,6 +26,7 @@ import android.view.ViewGroup
 import android.view.ViewOutlineProvider
 import android.view.ViewTreeObserver
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -1347,15 +1348,16 @@ class PlayerNativeView @JvmOverloads constructor(
         }
         // Nút danh sách dùng chung cho mix và playlist: cả hai đều là "phát
         // tiếp theo cái gì", chỉ khác nguồn dữ liệu.
-        val hasQueueList = queue.mix?.videos?.isNotEmpty() == true ||
-            queue.playlist?.videos?.isNotEmpty() == true
+        val queueContent = queueSheetContent()
+        val queueThumbnailUrl = queueContent?.videos?.firstOrNull()?.thumbnailUrl
         playerHud.render(
             state = state,
             autoPlayMode = autoPlayMode,
-            hasMix = hasQueueList,
+            hasMix = queueContent != null,
             isLive = plan?.isLive == true,
             failure = playbackFailure,
-            hasPrevious = queue.hasPrevious
+            hasPrevious = queue.hasPrevious,
+            queueThumbnailUrl = queueThumbnailUrl
         )
         playerHud.renderPosition(position)
         if (fullscreen != state.isFullscreen) {
@@ -2314,6 +2316,17 @@ class PlayerNativeView @JvmOverloads constructor(
         container.removeAllViews()
         val video = state.currentVideo
 
+        if (inFullscreenPanel) {
+            container.addView(
+                buildFullscreenQueueGrid(content, video) { dismiss() },
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+            )
+            return
+        }
+
         val header = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -2370,6 +2383,78 @@ class PlayerNativeView @JvmOverloads constructor(
                 )
             )
             container.addView(card)
+        }
+    }
+
+    /**
+     * Lưới thumbnail cho playlist ở panel fullscreen: các cột xếp dọc và cuộn
+     * ngang, mỗi cột tối đa vài thẻ để tận dụng chiều cao màn hình. Số cột hiển
+     * thị khoảng 2.15 để luôn lộ một phần cột kế tiếp, gợi ý vuốt ngang.
+     */
+    private fun buildFullscreenQueueGrid(
+        queueContent: QueueSheetContent,
+        currentVideo: VideoItem?,
+        dismiss: () -> Unit
+    ): View {
+        val gap = context.dp(10f)
+        val contentWidth = fullscreenPanel.contentWidthPx()
+        val contentHeight = fullscreenPanel.contentHeightPx()
+        val cardWidth = ((contentWidth - gap) / 2.15f).toInt()
+            .coerceAtLeast(context.dp(112f))
+        val thumbnailHeight = (cardWidth * 9f / 16f).toInt()
+        val cardHeight = thumbnailHeight + context.dp(4f) + context.dp(34f)
+        val rows = ((contentHeight + gap) / (cardHeight + gap))
+            .toInt()
+            .coerceIn(1, 4)
+
+        val columns = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        queueContent.videos.chunked(rows).forEachIndexed { columnIndex, columnVideos ->
+            val column = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+            }
+            columnVideos.forEachIndexed { rowIndex, listVideo ->
+                val card = QueueGridCardView(context)
+                card.bind(
+                    video = listVideo,
+                    isFavorite = favoriteIds.contains(listVideo.id),
+                    isWatchLater = watchLaterIds.contains(listVideo.id),
+                    progressFraction = watchProgress[listVideo.id] ?: 0f,
+                    isCurrent = listVideo.id == currentVideo?.id,
+                    actions = videoCardActions(
+                        onClick = {
+                            dismiss()
+                            onSelectVideo(it)
+                        },
+                        onToggleFavorite = onToggleFavorite,
+                        onToggleWatchLater = onToggleWatchLater,
+                        onShare = { shareVideo(context, it) },
+                        currentVideoId = currentVideo?.id,
+                        onPlayNext = onPlayNext,
+                        onAddToQueue = onAddToQueue
+                    )
+                )
+                val params = LinearLayout.LayoutParams(cardWidth, cardHeight)
+                if (rowIndex > 0) params.topMargin = gap
+                column.addView(card, params)
+            }
+            val params = LinearLayout.LayoutParams(cardWidth, LinearLayout.LayoutParams.WRAP_CONTENT)
+            if (columnIndex > 0) params.marginStart = gap
+            columns.addView(column, params)
+        }
+
+        return HorizontalScrollView(context).apply {
+            isHorizontalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            clipToPadding = false
+            addView(
+                columns,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    FrameLayout.LayoutParams.WRAP_CONTENT
+                )
+            )
         }
     }
 

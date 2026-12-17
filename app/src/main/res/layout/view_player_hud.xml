@@ -272,17 +272,28 @@
             android:paddingStart="4dp"
             android:paddingEnd="4dp">
 
-            <ImageButton
+            <FrameLayout
                 android:id="@+id/hud_mix"
                 android:layout_width="48dp"
                 android:layout_height="48dp"
-                android:background="@drawable/bg_player_control_ripple"
+                android:background="@drawable/bg_player_thumb_button"
+                android:clickable="true"
                 android:contentDescription="@string/player_mix"
-                android:padding="12dp"
-                android:scaleType="centerInside"
-                android:src="@drawable/ic_playlist_play"
-                android:tint="@color/pure_player_on_scrim"
-                android:visibility="gone" />
+                android:focusable="true"
+                android:visibility="gone">
+
+                <com.google.android.material.imageview.ShapeableImageView
+                    android:id="@+id/hud_mix_icon"
+                    android:layout_width="38dp"
+                    android:layout_height="38dp"
+                    android:layout_gravity="center"
+                    android:importantForAccessibility="no"
+                    android:padding="7dp"
+                    android:scaleType="centerInside"
+                    android:src="@drawable/ic_playlist_play"
+                    android:tint="@color/pure_player_on_scrim"
+                    app:shapeAppearanceOverlay="@style/ShapeAppearance.PureTube.ThumbButton" />
+            </FrameLayout>
 
             <Space
                 android:layout_width="0dp"

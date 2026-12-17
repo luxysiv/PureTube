@@ -69,7 +69,7 @@ class PlayerFullscreenPanelView(context: Context) : FrameLayout(context) {
     /** Nơi [PlayerNativeView] dựng nội dung cài đặt hoặc danh sách phát. */
     val content = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(context.dp(20f).toInt(), 0, context.dp(20f).toInt(), context.dp(20f).toInt())
+        setPadding(context.dp(20f).toInt(), 0, context.dp(20f).toInt(), context.dp(12f).toInt())
     }
 
     private var collapsedTranslationX = 0f
@@ -153,17 +153,52 @@ class PlayerFullscreenPanelView(context: Context) : FrameLayout(context) {
         return if (scale <= 0f) 0L else (baseMs * scale).toLong()
     }
 
-    /** Tính lại kích thước khi xoay màn hình; panel nổi cách mép để vẫn thấy video. */
-    fun updateWidth() {
+    private fun computedPanelWidth(): Int {
         val metrics = resources.displayMetrics
-        val isLandscape = metrics.widthPixels > metrics.heightPixels
         val margin = context.dp(12f).toInt()
+        val isLandscape = metrics.widthPixels > metrics.heightPixels
         val fraction = if (isLandscape) 0.42f else 0.90f
         val maxWidth = if (isLandscape) context.dp(420f).toInt() else context.dp(520f).toInt()
-        val width = minOf(maxWidth, (metrics.widthPixels * fraction).toInt())
+        return minOf(maxWidth, (metrics.widthPixels * fraction).toInt())
             .coerceAtLeast(context.dp(300f).toInt())
             .coerceAtMost((metrics.widthPixels - margin * 2).coerceAtLeast(1))
-        val height = (metrics.heightPixels - margin * 2).coerceAtLeast(1)
+    }
+
+    private fun computedPanelHeight(): Int {
+        val margin = context.dp(12f).toInt()
+        return (resources.displayMetrics.heightPixels - margin * 2).coerceAtLeast(1)
+    }
+
+    /** Bề rộng vùng nội dung sau khi trừ padding hai bên của panel. */
+    fun contentWidthPx(): Int =
+        (computedPanelWidth() - content.paddingLeft - content.paddingRight).coerceAtLeast(1)
+
+    /** Chiều cao khả dụng của nội dung sau header, đường phân cách và padding dưới. */
+    fun contentHeightPx(): Int {
+        val panelWidth = computedPanelWidth()
+        val headerHeight = if (header.visibility == View.VISIBLE) {
+            if (header.height > 0) {
+                header.height
+            } else {
+                header.measure(
+                    MeasureSpec.makeMeasureSpec(panelWidth, MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+                )
+                header.measuredHeight
+            }
+        } else {
+            0
+        }
+        val dividerHeight = context.dp(9f).toInt()
+        return (computedPanelHeight() - headerHeight - dividerHeight - content.paddingBottom)
+            .coerceAtLeast(1)
+    }
+
+    /** Tính lại kích thước khi xoay màn hình; panel nổi cách mép để vẫn thấy video. */
+    fun updateWidth() {
+        val margin = context.dp(12f).toInt()
+        val width = computedPanelWidth()
+        val height = computedPanelHeight()
         (panel.layoutParams as LayoutParams).apply {
             this.width = width
             this.height = height

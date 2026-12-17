@@ -65,7 +65,7 @@ class PlayerNativeViewFullscreenSheetTest {
             playerView.findViewById<View>(buttonId).performClick()
             assertTrue(panel.isShowing)
             assertEquals(View.VISIBLE, panel.visibility)
-            assertTrue(panel.content.childCount > 1)
+            assertTrue(panel.content.childCount > 0)
 
             // Nội dung nằm trong ScrollView dọc của panel: width=0 sẽ làm
             // toàn bộ danh sách/cài đặt vô hình dù child vẫn được dựng.

@@ -41,4 +41,8 @@
     <style name="ShapeAppearance.PureTube.Dialog" parent="ShapeAppearance.Material3.Corner.ExtraLarge">
         <item name="cornerSize">24dp</item>
     </style>
+
+    <style name="ShapeAppearance.PureTube.ThumbButton" parent="ShapeAppearance.Material3.Corner.Medium">
+        <item name="cornerSize">10dp</item>
+    </style>
 </resources>
