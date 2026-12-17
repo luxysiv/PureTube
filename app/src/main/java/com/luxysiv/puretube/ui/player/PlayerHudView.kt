@@ -743,7 +743,7 @@ class PlayerHudView @JvmOverloads constructor(
 
         // HUD chỉ giữ các control cho phép (§6.2): play/pause, prev/next, seek,
         // captions, playlist, settings, fullscreen/PiP, lock. Tua 10s là gesture.
-        previousButton.visibility = if (isLive || compact || !state.hasPrevious) View.GONE else View.VISIBLE
+        previousButton.visibility = if (isLive || compact || !hasPrevious) View.GONE else View.VISIBLE
         nextButton.visibility = if (isLive || compact) View.GONE else View.VISIBLE
         mixButton.visibility = if (hasMix && !isLive) View.VISIBLE else View.GONE
 
