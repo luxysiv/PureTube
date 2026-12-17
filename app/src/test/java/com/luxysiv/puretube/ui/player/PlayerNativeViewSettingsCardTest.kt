@@ -87,17 +87,15 @@ class PlayerNativeViewSettingsCardTest {
         // Kéo một đoạn ngắn: thẻ co theo chiều dọc, chân cố định (không dịch).
         val handle = card.findViewById<View>(R.id.player_settings_drag_handle)
         assertNotNull(handle)
+        // scaleY nằm ở thẻ bo góc bên trong (cha của tay nắm), không phải root overlay.
+        val sheet = handle.parent as View
         val down = dragEvent(MotionEvent.ACTION_DOWN, 8f)
         val move = dragEvent(MotionEvent.ACTION_MOVE, 68f, 16L)
-        val dragInfo = "downRaw=${down.rawY} moveRaw=${move.rawY} cardH=${card.height} pivot=${card.pivotY} scaleBefore=${card.scaleY} handleVis=${handle.visibility} slop=${android.view.ViewConfiguration.get(context).scaledTouchSlop} density=${context.resources.displayMetrics.density}"
-        val downResult = handle.onTouchEvent(down)
-        val scaleAfterDown = card.scaleY
-        val moveResult = handle.onTouchEvent(move)
-        assertTrue(
-            "$dragInfo downResult=$downResult scaleAfterDown=$scaleAfterDown moveResult=$moveResult scaleAfter=${card.scaleY} trans=${card.translationY} show=${card.isShowing}",
-            card.scaleY < 1f
-        )
-        assertEquals(0f, card.translationY, 0f)
+        assertTrue("rawY down=${down.rawY} move=${move.rawY}", down.rawY == 8f && move.rawY == 68f)
+        handle.onTouchEvent(down)
+        handle.onTouchEvent(move)
+        assertTrue(sheet.scaleY < 1f)
+        assertEquals(0f, sheet.translationY, 0f)
         handle.onTouchEvent(dragEvent(MotionEvent.ACTION_UP, 68f, 32L))
         ShadowLooper.idleMainLooper()
 
