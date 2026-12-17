@@ -77,27 +77,34 @@ class PlayerNativeViewSettingsCardTest {
             }
         )
 
-        // Chọn một mức thì quay lại danh sách cài đặt chính trong cùng thẻ.
+        // Chọn một mức cụ thể thì áp dụng và đóng hẳn thẻ cài đặt.
         card.content.children.first {
             it.contentDescription == context.getString(R.string.player_auto)
         }.performClick()
-        assertEquals(context.getString(R.string.player_settings), title.text.toString())
+        ShadowLooper.idleMainLooper()
+        assertFalse(card.isShowing)
         assertNull(ShadowDialog.getLatestDialog())
 
-        // Kéo một đoạn ngắn: thẻ co theo chiều dọc, chân cố định (không dịch).
+        // Mở lại để kiểm tra cử chỉ kéo.
+        playerView.findViewById<View>(R.id.hud_settings).performClick()
+        assertTrue(card.isShowing)
+        ShadowLooper.idleMainLooper()
+
+        // Kéo một đoạn ngắn: thẻ trượt xuống theo ngón tay, không bị nén.
         val handle = card.findViewById<View>(R.id.player_settings_drag_handle)
         assertNotNull(handle)
-        // scaleY nằm ở thẻ bo góc bên trong (cha của tay nắm), không phải root overlay.
         val sheet = handle.parent as View
         val down = dragEvent(MotionEvent.ACTION_DOWN, 8f)
         val move = dragEvent(MotionEvent.ACTION_MOVE, 68f, 16L)
         assertTrue("rawY down=${down.rawY} move=${move.rawY}", down.rawY == 8f && move.rawY == 68f)
         handle.onTouchEvent(down)
         handle.onTouchEvent(move)
-        assertTrue(sheet.scaleY < 1f)
-        assertEquals(0f, sheet.translationY, 0f)
+        assertTrue("translationY=${sheet.translationY}", sheet.translationY > 0f)
+        assertEquals(1f, sheet.scaleY, 0.01f)
         handle.onTouchEvent(dragEvent(MotionEvent.ACTION_UP, 68f, 32L))
         ShadowLooper.idleMainLooper()
+        assertTrue(card.isShowing)
+        assertEquals(0f, sheet.translationY, 0.01f)
 
         // Kéo đủ xa thì thẻ tự ẩn.
         handle.onTouchEvent(dragEvent(MotionEvent.ACTION_DOWN, 8f))
@@ -109,13 +116,13 @@ class PlayerNativeViewSettingsCardTest {
 
     @Test
     @Config(sdk = [36], qualifiers = "w412dp-h915dp-port")
-    fun `embedded portrait settings reuses card for quality and drag hides it`() {
+    fun `embedded portrait settings reuses card and option dismisses then drag hides`() {
         assertFloatingSettingsCard()
     }
 
     @Test
     @Config(sdk = [36], qualifiers = "w840dp-h412dp-land")
-    fun `embedded landscape settings reuses card for quality and drag hides it`() {
+    fun `embedded landscape settings reuses card and option dismisses then drag hides`() {
         assertFloatingSettingsCard()
     }
 }

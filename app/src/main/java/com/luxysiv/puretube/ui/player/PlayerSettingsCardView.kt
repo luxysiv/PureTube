@@ -78,12 +78,11 @@ class PlayerSettingsCardView(context: Context) : FrameLayout(context) {
     }
 
     /**
-     * Tay nắm bo tròn, không có mũi tên. Kéo xuống thì card co dần từ đỉnh về
-     * phía chân — chân card đứng yên, đỉnh đi xuống theo đúng quãng ngón tay.
+     * Tay nắm bo tròn, không có mũi tên. Kéo xuống thì cả thẻ trượt xuống theo
+     * ngón tay (không co/nén nội dung). Thả quá ngưỡng thì ẩn, chưa đủ thì trả về.
      */
     private val dragHandle = object : LinearLayout(context) {
-        // Dùng rawY: tọa độ màn hình không đổi khi card scale, còn event.y thì
-        // bị đổi theo ma trận view -> vừa co vừa giật.
+        // Dùng rawY: tọa độ màn hình ổn định khi card đang di chuyển.
         private var startY = 0f
         private var dragging = false
         private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
@@ -106,17 +105,17 @@ class PlayerSettingsCardView(context: Context) : FrameLayout(context) {
                     dragging = false
                     card.animate().cancel()
                     scrim.animate().cancel()
-                    // Pivot ở chân card: scaleY làm đỉnh đi xuống, chân đứng yên.
-                    card.pivotY = cardHeight().toFloat()
                     parent?.requestDisallowInterceptTouchEvent(true)
                     return true
                 }
 
                 MotionEvent.ACTION_MOVE -> {
-                    if (!dragging && abs(event.rawY - startY) > touchSlop) dragging = true
+                    val dy = (event.rawY - startY).coerceAtLeast(0f)
+                    if (!dragging && dy > touchSlop) dragging = true
                     if (dragging) {
-                        val dy = (event.rawY - startY).coerceAtLeast(0f)
-                        card.scaleY = (1f - dy / cardHeight()).coerceIn(0f, 1f)
+                        card.translationY = dy
+                        scrim.alpha = (BaseScrimAlpha * (1f - (dy / dismissFadeDistance()).coerceIn(0f, 1f)))
+                            .coerceIn(0f, BaseScrimAlpha)
                     }
                     return true
                 }
@@ -124,7 +123,7 @@ class PlayerSettingsCardView(context: Context) : FrameLayout(context) {
                 MotionEvent.ACTION_UP -> {
                     val dy = (event.rawY - startY).coerceAtLeast(0f)
                     if (dragging && dy >= dismissDistance()) {
-                        requestDismiss()
+                        requestDismiss(fromY = dy)
                     } else {
                         restorePosition()
                         if (!dragging) performClick()
@@ -247,20 +246,18 @@ class PlayerSettingsCardView(context: Context) : FrameLayout(context) {
         visibility = View.VISIBLE
         card.animate().cancel()
         scrim.animate().cancel()
-        card.post { card.pivotY = card.height.toFloat() }
-        card.scaleY = 0.92f
+        card.translationY = -context.dp(24f).toFloat()
         card.alpha = 0f
         scrim.alpha = 0f
         scrim.animate().alpha(BaseScrimAlpha).setDuration(motionDuration(180L)).start()
-        // Hiện lên cũng mở từ chân card, nhất quán với cử chỉ kéo xuống.
-        card.animate().scaleY(1f).alpha(1f)
+        card.animate().translationY(0f).alpha(1f)
             .setDuration(motionDuration(220L))
             .setInterpolator(DecelerateInterpolator())
             .start()
     }
 
     /** Ẩn thẻ. [notify] dùng khi người dùng tự ẩn để báo HUD cập nhật trạng thái. */
-    fun hide(immediate: Boolean = false, notify: Boolean = false) {
+    fun hide(immediate: Boolean = false, notify: Boolean = false, fromY: Float = card.translationY) {
         if (!isShowing) {
             if (notify && !dismissing) onDismiss?.invoke()
             return
@@ -276,13 +273,12 @@ class PlayerSettingsCardView(context: Context) : FrameLayout(context) {
                 .setDuration(motionDuration(200L))
                 .setInterpolator(DecelerateInterpolator())
                 .start()
-            // Tiếp tục co từ chân card theo quãng đã kéo cho tới khi scaleY = 0.
-            card.pivotY = cardHeight().toFloat()
-            val remaining = (260L * card.scaleY).toLong().coerceAtLeast(80L)
+            val distance = (height - card.top).coerceAtLeast(cardHeight()).toFloat()
+            val targetY = distance.coerceAtLeast(fromY)
             card.animate()
-                .scaleY(0f)
-                .alpha(0f)
-                .setDuration(motionDuration(remaining))
+                .translationY(targetY)
+                .alpha(0.92f)
+                .setDuration(motionDuration(220L))
                 .setInterpolator(DecelerateInterpolator())
                 .withEndAction {
                     finishHide()
@@ -292,7 +288,8 @@ class PlayerSettingsCardView(context: Context) : FrameLayout(context) {
         }
     }
 
-    private fun requestDismiss() = hide(immediate = false, notify = true)
+    private fun requestDismiss(fromY: Float = card.translationY) =
+        hide(immediate = false, notify = true, fromY = fromY)
 
     private fun finishHide() {
         dismissing = false
@@ -307,17 +304,21 @@ class PlayerSettingsCardView(context: Context) : FrameLayout(context) {
     private fun restorePosition() {
         card.animate().cancel()
         scrim.animate().cancel()
-        // Bỏ tay trước ngưỡng: card bật lại đúng chiều cao cũ, chân vẫn đứng yên.
-        card.animate().scaleY(1f).alpha(1f)
+        card.animate().translationY(0f).alpha(1f)
             .setDuration(motionDuration(220L))
             .setInterpolator(DecelerateInterpolator())
+            .start()
+        scrim.animate().alpha(BaseScrimAlpha)
+            .setDuration(motionDuration(180L))
             .start()
     }
 
     private fun cardHeight(): Int = card.height.takeIf { it > 0 } ?: context.dp(240f)
 
     private fun dismissDistance(): Float =
-        (cardHeight() * 0.35f).coerceIn(context.dp(64f).toFloat(), context.dp(160f).toFloat())
+        (cardHeight() * 0.28f).coerceIn(context.dp(56f).toFloat(), context.dp(140f).toFloat())
+
+    private fun dismissFadeDistance(): Float = dismissDistance() * 1.6f
 
     private fun motionDuration(baseMs: Long): Long {
         val scale = Settings.Global.getFloat(

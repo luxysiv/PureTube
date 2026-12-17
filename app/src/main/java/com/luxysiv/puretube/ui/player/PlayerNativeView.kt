@@ -2633,7 +2633,7 @@ class PlayerNativeView @JvmOverloads constructor(
             options.forEachIndexed { index, option ->
                 container.addView(choiceRow(option.first, index == selected) {
                     onSetQuality(option.second)
-                    showPlayerSettings()
+                    settingsCard.hide(immediate = false, notify = true)
                 })
             }
         }
@@ -2663,7 +2663,7 @@ class PlayerNativeView @JvmOverloads constructor(
             values.forEachIndexed { index, value ->
                 container.addView(choiceRow("${Formatters.speed(value)}x", index == selectedIndex) {
                     onSelect(value)
-                    showPlayerSettings()
+                    settingsCard.hide(immediate = false, notify = true)
                 })
             }
         }
@@ -2701,7 +2701,7 @@ class PlayerNativeView @JvmOverloads constructor(
                     } else {
                         onSelectCaptionLanguage(tag)
                     }
-                    showPlayerSettings()
+                    settingsCard.hide(immediate = false, notify = true)
                 })
             }
         }
