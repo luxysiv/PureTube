@@ -1,7 +1,6 @@
 package com.luxysiv.puretube.ui.player
 
 import android.content.Context
-import android.content.res.ColorStateList
 import android.provider.Settings
 import android.util.TypedValue
 import android.view.Gravity
@@ -10,23 +9,22 @@ import android.view.View
 import android.view.View.MeasureSpec
 import android.view.ViewConfiguration
 import android.widget.FrameLayout
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.content.ContextCompat
-import androidx.core.widget.ImageViewCompat
 import com.luxysiv.puretube.R
 import com.luxysiv.puretube.ui.views.dp
 import kotlin.math.abs
 
 /**
- * Thẻ cài đặt nổi, dùng chung cho chế độ nhúng lẫn toàn màn hình.
+ * Thẻ nổi dùng cho mọi bước của cài đặt trình phát: danh sách cài đặt chính,
+ * chọn chất lượng/tốc độ/phụ đề đều thế nội dung vào cùng một thẻ này.
  *
- * Khác với BottomSheetDialog của bình luận/mô tả: thẻ này bo cả bốn góc, nổi ở
- * giữa màn hình và có tay nắm ở đầu để kéo xuống ẩn (chạm nhẹ cũng ẩn). Nó là
- * View thường nằm trong cửa sổ player, tách hoàn toàn khỏi thanh playlist
- * fullscreen [PlayerFullscreenPanelView].
+ * Thẻ bo cả bốn góc, tự co giãn theo nội dung (có scroll khi quá cao), có tay
+ * nắm để kéo xuống ẩn. Kéo/ẩn thì thẻ thu nhỏ dần về chính cạnh dưới của nó rồi
+ * biến mất — không dùng mũi tên. View thường này nằm trong cửa sổ player, tách
+ * hoàn toàn khỏi thanh playlist fullscreen [PlayerFullscreenPanelView].
  */
 class PlayerSettingsCardView(context: Context) : FrameLayout(context) {
 
@@ -40,7 +38,7 @@ class PlayerSettingsCardView(context: Context) : FrameLayout(context) {
         setOnClickListener { requestDismiss() }
     }
 
-    /** Nơi [PlayerNativeView] dựng các hàng cài đặt. */
+    /** Nơi [PlayerNativeView] dựng nội dung (danh sách hoặc lựa chọn chi tiết). */
     val content = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(context.dp(20f), context.dp(4f), context.dp(20f), context.dp(12f))
@@ -66,9 +64,17 @@ class PlayerSettingsCardView(context: Context) : FrameLayout(context) {
         elevation = context.dp(16f).toFloat()
         isClickable = true
         clipToOutline = true
+        pivotX = (context.dp(200f) / 2f).toFloat()
     }
 
-    /** Tay nắm bo tròn: kéo xuống mới ẩn, chạm nhẹ thì cũng ẩn. */
+    private val titleView = TextView(context).apply {
+        id = R.id.player_settings_title
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+        setTypeface(typeface, android.graphics.Typeface.BOLD)
+        setTextColor(ContextCompat.getColor(context, R.color.pure_on_surface))
+    }
+
+    /** Tay nắm bo tròn, không có mũi tên: kéo xuống là ẩn, chạm nhẹ cũng ẩn. */
     private val dragHandle = object : LinearLayout(context) {
         private var startY = 0f
         private var dragging = false
@@ -156,32 +162,13 @@ class PlayerSettingsCardView(context: Context) : FrameLayout(context) {
             View(context).apply { alpha = 0f },
             LinearLayout.LayoutParams(0, 1, 1f)
         )
-        dragHandle.addView(
-            ImageView(context).apply {
-                setImageResource(R.drawable.ic_expand_more)
-                ImageViewCompat.setImageTintList(
-                    this,
-                    ColorStateList.valueOf(ContextCompat.getColor(context, R.color.pure_on_surface_variant))
-                )
-                contentDescription = null
-                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            },
-            LinearLayout.LayoutParams(context.dp(20f), context.dp(20f)).apply {
-                marginStart = context.dp(8f)
-            }
-        )
         card.addView(
             dragHandle,
             LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
         )
 
         card.addView(
-            TextView(context).apply {
-                text = context.getString(R.string.player_settings)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
-                setTypeface(typeface, android.graphics.Typeface.BOLD)
-                setTextColor(ContextCompat.getColor(context, R.color.pure_on_surface))
-            },
+            titleView,
             LinearLayout.LayoutParams(
                 LayoutParams.MATCH_PARENT,
                 LayoutParams.WRAP_CONTENT
@@ -218,6 +205,13 @@ class PlayerSettingsCardView(context: Context) : FrameLayout(context) {
 
     private var dismissing = false
 
+    /** Đổi tiêu đề và toàn bộ nội dung của cùng một thẻ. */
+    fun setContent(title: String, build: (LinearLayout) -> Unit) {
+        titleView.text = title
+        content.removeAllViews()
+        build(content)
+    }
+
     /** Tính lại kích thước khi xoay màn hình hoặc đổi chế độ hiển thị. */
     fun updateSize() {
         val metrics = resources.displayMetrics
@@ -233,6 +227,7 @@ class PlayerSettingsCardView(context: Context) : FrameLayout(context) {
             gravity = Gravity.CENTER
             card.layoutParams = this
         }
+        card.pivotX = width / 2f
     }
 
     fun show() {
@@ -263,10 +258,13 @@ class PlayerSettingsCardView(context: Context) : FrameLayout(context) {
         } else {
             dismissing = true
             scrim.animate().alpha(0f).setDuration(motionDuration(160L)).start()
+            // Co về đúng cạnh dưới của thẻ rồi biến mất (pivotY = chiều cao thẻ).
+            card.pivotY = card.height.toFloat()
             card.animate()
-                .translationY((card.height + context.dp(24f)).toFloat())
+                .scaleX(0.72f)
+                .scaleY(0f)
                 .alpha(0f)
-                .setDuration(motionDuration(200L))
+                .setDuration(motionDuration(220L))
                 .withEndAction {
                     finishHide()
                     if (notify) onDismiss?.invoke()
@@ -282,6 +280,8 @@ class PlayerSettingsCardView(context: Context) : FrameLayout(context) {
         visibility = View.GONE
         card.translationY = 0f
         card.alpha = 1f
+        card.scaleX = 1f
+        card.scaleY = 1f
         scrim.alpha = 0f
     }
 

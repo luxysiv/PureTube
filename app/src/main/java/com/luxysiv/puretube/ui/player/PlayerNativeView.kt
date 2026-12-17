@@ -46,7 +46,6 @@ import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.button.MaterialButton
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.luxysiv.puretube.R
 import com.luxysiv.puretube.data.model.CommentItem
 import com.luxysiv.puretube.data.model.CommentSort
@@ -2503,19 +2502,31 @@ class PlayerNativeView @JvmOverloads constructor(
     // ------------------------------------------------------------------
 
     private fun showPlayerSettings() {
-        if (settingsCard.isShowing) return
+        // Đang ở màn hình con (chọn chất lượng/tốc độ/phụ đề) thì quay về danh
+        // sách cài đặt thay vì mở chồng một thẻ khác.
+        if (settingsCard.isShowing) {
+            settingsCard.setContent(getString(R.string.player_settings)) { buildSettingsContent(it) }
+            settingsSignature = computeSettingsSignature()
+            return
+        }
         // Cài đặt và playlist fullscreen là hai lớp riêng, không chồng lên nhau.
         if (fullscreenPanel.isShowing) dismissFullscreenPanel()
-        buildSettingsContent(settingsCard.content)
+        settingsCard.setContent(getString(R.string.player_settings)) { buildSettingsContent(it) }
         settingsSignature = computeSettingsSignature()
         playerHud.setSettingsOpen(true)
         settingsCard.show()
     }
 
+    /** Thay nội dung của thẻ cài đặt đang hiện bằng một màn hình lựa chọn. */
+    private fun replaceSettingsContent(title: String, build: (LinearLayout) -> Unit) {
+        if (!settingsCard.isShowing) {
+            showPlayerSettings()
+        }
+        settingsCard.setContent(title, build)
+    }
+
     /** Dựng các hàng cài đặt vào thẻ nổi (tiêu đề/tay nắm do thẻ tự dựng). */
     private fun buildSettingsContent(container: LinearLayout) {
-        container.removeAllViews()
-
         val autoLabel = getString(R.string.player_auto)
         val qualityLabel = if (state.qualityPreferenceHeight <= 0) {
             if (state.selectedQuality != autoLabel) {
@@ -2561,7 +2572,7 @@ class PlayerNativeView @JvmOverloads constructor(
         val signature = computeSettingsSignature()
         if (signature == settingsSignature) return
         settingsSignature = signature
-        buildSettingsContent(settingsCard.content)
+        settingsCard.setContent(getString(R.string.player_settings)) { buildSettingsContent(it) }
     }
 
     private fun computeSettingsSignature(): String = listOf(
@@ -2609,22 +2620,23 @@ class PlayerNativeView @JvmOverloads constructor(
             options.indexOfFirst { it.second == state.qualityPreferenceHeight }
                 .let { if (it >= 0) it else 0 }
         }
-        val builder = MaterialAlertDialogBuilder(context)
-            .setTitle(R.string.player_quality)
-            .setSingleChoiceItems(
-                options.map { it.first }.toTypedArray(),
-                selected
-            ) { dialog, which ->
-                onSetQuality(options[which].second)
-                dialog.dismiss()
+        replaceSettingsContent(getString(R.string.player_quality)) { container ->
+            if (state.isDataSaverEnabled && state.isMeteredNetwork &&
+                state.qualityPreferenceHeight <= 0
+            ) {
+                container.addView(TextView(context).apply {
+                    text = getString(R.string.player_quality_data_saver_note)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                    setTextColor(ContextCompat.getColor(context, R.color.pure_on_surface_variant))
+                }, matchWrap(top = 4).apply { bottomMargin = context.dp(8f) })
             }
-            .setNegativeButton(R.string.player_close, null)
-        if (state.isDataSaverEnabled && state.isMeteredNetwork &&
-            state.qualityPreferenceHeight <= 0
-        ) {
-            builder.setMessage(R.string.player_quality_data_saver_note)
+            options.forEachIndexed { index, option ->
+                container.addView(choiceRow(option.first, index == selected) {
+                    onSetQuality(option.second)
+                    showPlayerSettings()
+                })
+            }
         }
-        builder.show()
     }
 
     private fun showSpeedDialog() {
@@ -2646,26 +2658,27 @@ class PlayerNativeView @JvmOverloads constructor(
         selected: Float,
         onSelect: (Float) -> Unit
     ) {
-        val labels = values.map { "${Formatters.speed(it)}x" }
         val selectedIndex = values.indexOfFirst { it == selected }.coerceAtLeast(0)
-        MaterialAlertDialogBuilder(context)
-            .setTitle(title)
-            .setSingleChoiceItems(labels.toTypedArray(), selectedIndex) { dialog, which ->
-                onSelect(values[which])
-                dialog.dismiss()
+        replaceSettingsContent(title) { container ->
+            values.forEachIndexed { index, value ->
+                container.addView(choiceRow("${Formatters.speed(value)}x", index == selectedIndex) {
+                    onSelect(value)
+                    showPlayerSettings()
+                })
             }
-            .setNegativeButton(R.string.player_close, null)
-            .show()
+        }
     }
 
     private fun showCaptionDialog() {
         val tracks = playerHud.captionOptions
         if (tracks.isEmpty()) {
-            MaterialAlertDialogBuilder(context)
-                .setTitle(R.string.player_captions)
-                .setMessage(R.string.player_no_captions)
-                .setPositiveButton(R.string.player_close, null)
-                .show()
+            replaceSettingsContent(getString(R.string.player_captions)) { container ->
+                container.addView(TextView(context).apply {
+                    text = getString(R.string.player_no_captions)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                    setTextColor(ContextCompat.getColor(context, R.color.pure_on_surface_variant))
+                }, matchWrap(top = 4).apply { bottomMargin = context.dp(8f) })
+            }
             return
         }
         val options = buildList {
@@ -2679,22 +2692,19 @@ class PlayerNativeView @JvmOverloads constructor(
         } else {
             options.indexOfFirst { it.second == activeLanguage }.coerceAtLeast(0)
         }
-        MaterialAlertDialogBuilder(context)
-            .setTitle(R.string.player_captions)
-            .setSingleChoiceItems(
-                options.map { it.first }.toTypedArray(),
-                selected
-            ) { dialog, which ->
-                val tag = options[which].second
-                if (tag == null) {
-                    if (state.captionsEnabled) onToggleCaptions()
-                } else {
-                    onSelectCaptionLanguage(tag)
-                }
-                dialog.dismiss()
+        replaceSettingsContent(getString(R.string.player_captions)) { container ->
+            options.forEachIndexed { index, option ->
+                container.addView(choiceRow(option.first, index == selected) {
+                    val tag = option.second
+                    if (tag == null) {
+                        if (state.captionsEnabled) onToggleCaptions()
+                    } else {
+                        onSelectCaptionLanguage(tag)
+                    }
+                    showPlayerSettings()
+                })
             }
-            .setNegativeButton(R.string.player_close, null)
-            .show()
+        }
     }
 
     // ------------------------------------------------------------------
@@ -2735,6 +2745,40 @@ class PlayerNativeView @JvmOverloads constructor(
             marginStart = context.dp(8f)
         })
         return row
+    }
+
+    /** Một lựa chọn trong thẻ cài đặt, hiển thị dấu tick khi đang được chọn. */
+    private fun choiceRow(label: String, selected: Boolean, onClick: () -> Unit): View {
+        return LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = context.dp(52f)
+            isClickable = true
+            contentDescription = label
+            setOnClickListener { onClick() }
+            addView(TextView(context).apply {
+                text = label
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+                setTextColor(
+                    ContextCompat.getColor(
+                        context,
+                        if (selected) R.color.pure_primary else R.color.pure_on_surface
+                    )
+                )
+            }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            if (selected) {
+                addView(ImageView(context).apply {
+                    setImageResource(R.drawable.ic_check)
+                    ImageViewCompat.setImageTintList(
+                        this,
+                        ColorStateList.valueOf(ContextCompat.getColor(context, R.color.pure_primary))
+                    )
+                    contentDescription = null
+                }, LinearLayout.LayoutParams(context.dp(20f), context.dp(20f)).apply {
+                    marginStart = context.dp(8f)
+                })
+            }
+        }
     }
 
     private fun closeButton(onClick: (() -> Unit)? = null): View {

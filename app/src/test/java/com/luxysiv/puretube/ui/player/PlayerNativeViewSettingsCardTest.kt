@@ -4,6 +4,8 @@ import android.content.Context
 import android.view.ContextThemeWrapper
 import android.view.MotionEvent
 import android.view.View
+import android.widget.TextView
+import androidx.core.view.children
 import androidx.test.core.app.ApplicationProvider
 import com.luxysiv.puretube.R
 import com.luxysiv.puretube.data.model.VideoItem
@@ -45,11 +47,36 @@ class PlayerNativeViewSettingsCardTest {
         val card = playerView.findViewById<PlayerSettingsCardView>(R.id.player_settings_card)
         assertNotNull(card)
         assertTrue(card.isShowing)
-        assertTrue(card.content.childCount > 0)
         assertNull(ShadowDialog.getLatestDialog())
         // Chế độ nhúng: HUD và tiêu đề video vẫn hiện, không bị sheet chiếm chỗ.
         assertEquals(View.VISIBLE, playerView.findViewById<View>(R.id.hud_close).visibility)
         assertEquals(View.VISIBLE, playerView.findViewById<View>(R.id.hud_bottom_controls).visibility)
+
+        val title = card.findViewById<TextView>(R.id.player_settings_title)
+        assertEquals(context.getString(R.string.player_settings), title.text.toString())
+        assertTrue(card.content.childCount >= 3)
+
+        // Chọn chất lượng: cùng một thẻ đổi tiêu đề và thay nội dung bằng danh
+        // sách mức chất lượng, không mở hộp thoại Material riêng.
+        val qualityRow = card.content.children.first {
+            it.contentDescription == context.getString(R.string.player_quality)
+        }
+        qualityRow.performClick()
+        assertTrue(card.isShowing)
+        assertNull(ShadowDialog.getLatestDialog())
+        assertEquals(context.getString(R.string.player_quality), title.text.toString())
+        assertTrue(
+            card.content.children.any {
+                it.contentDescription == context.getString(R.string.player_auto)
+            }
+        )
+
+        // Chọn một mức thì quay lại danh sách cài đặt chính trong cùng thẻ.
+        card.content.children.first {
+            it.contentDescription == context.getString(R.string.player_auto)
+        }.performClick()
+        assertEquals(context.getString(R.string.player_settings), title.text.toString())
+        assertNull(ShadowDialog.getLatestDialog())
 
         // Kéo tay nắm xuống đủ xa thì thẻ tự ẩn.
         val handle = card.findViewById<View>(R.id.player_settings_drag_handle)
@@ -63,13 +90,13 @@ class PlayerNativeViewSettingsCardTest {
 
     @Test
     @Config(sdk = [36], qualifiers = "w412dp-h915dp-port")
-    fun `embedded portrait settings is a floating card with drag handle`() {
+    fun `embedded portrait settings reuses card for quality and drag hides it`() {
         assertFloatingSettingsCard()
     }
 
     @Test
     @Config(sdk = [36], qualifiers = "w840dp-h412dp-land")
-    fun `embedded landscape settings is a floating card with drag handle`() {
+    fun `embedded landscape settings reuses card for quality and drag hides it`() {
         assertFloatingSettingsCard()
     }
 }
