@@ -77,10 +77,13 @@ class PlayerSettingsCardView(context: Context) : FrameLayout(context) {
         setTextColor(ContextCompat.getColor(context, R.color.pure_on_surface))
     }
 
-    /** Tay nắm bo tròn, không có mũi tên: kéo xuống là ẩn, chạm nhẹ cũng ẩn. */
+    /**
+     * Tay nắm bo tròn, không có mũi tên. Kéo xuống thì card co dần từ đỉnh về
+     * phía chân — chân card đứng yên, đỉnh đi xuống theo đúng quãng ngón tay.
+     */
     private val dragHandle = object : LinearLayout(context) {
-        // Dùng rawY (tọa độ màn hình), KHÔNG dùng event.y: event.y được tính lại
-        // theo ma trận của view, nên khi card dịch xuống nó cũng đổi -> giật.
+        // Dùng rawY: tọa độ màn hình không đổi khi card scale, còn event.y thì
+        // bị đổi theo ma trận view -> vừa co vừa giật.
         private var startY = 0f
         private var dragging = false
         private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
@@ -101,6 +104,10 @@ class PlayerSettingsCardView(context: Context) : FrameLayout(context) {
                 MotionEvent.ACTION_DOWN -> {
                     startY = event.rawY
                     dragging = false
+                    card.animate().cancel()
+                    scrim.animate().cancel()
+                    // Pivot ở chân card: scaleY làm đỉnh đi xuống, chân đứng yên.
+                    card.pivotY = cardHeight().toFloat()
                     parent?.requestDisallowInterceptTouchEvent(true)
                     return true
                 }
@@ -108,7 +115,8 @@ class PlayerSettingsCardView(context: Context) : FrameLayout(context) {
                 MotionEvent.ACTION_MOVE -> {
                     if (!dragging && abs(event.rawY - startY) > touchSlop) dragging = true
                     if (dragging) {
-                        card.translationY = (event.rawY - startY).coerceAtLeast(0f)
+                        val dy = (event.rawY - startY).coerceAtLeast(0f)
+                        card.scaleY = (1f - dy / cardHeight()).coerceIn(0f, 1f)
                     }
                     return true
                 }
@@ -239,12 +247,16 @@ class PlayerSettingsCardView(context: Context) : FrameLayout(context) {
         visibility = View.VISIBLE
         card.animate().cancel()
         scrim.animate().cancel()
-        card.translationY = context.dp(24f).toFloat()
-        card.alpha = 0.9f
+        card.post { card.pivotY = card.height.toFloat() }
+        card.scaleY = 0.92f
+        card.alpha = 0f
         scrim.alpha = 0f
         scrim.animate().alpha(BaseScrimAlpha).setDuration(motionDuration(180L)).start()
-        card.animate().translationY(0f).alpha(1f)
-            .setDuration(motionDuration(220L)).start()
+        // Hiện lên cũng mở từ chân card, nhất quán với cử chỉ kéo xuống.
+        card.animate().scaleY(1f).alpha(1f)
+            .setDuration(motionDuration(220L))
+            .setInterpolator(DecelerateInterpolator())
+            .start()
     }
 
     /** Ẩn thẻ. [notify] dùng khi người dùng tự ẩn để báo HUD cập nhật trạng thái. */
@@ -264,15 +276,13 @@ class PlayerSettingsCardView(context: Context) : FrameLayout(context) {
                 .setDuration(motionDuration(200L))
                 .setInterpolator(DecelerateInterpolator())
                 .start()
-            // Co dần về chính cạnh dưới của thẻ (pivotY = chiều cao thẻ), đồng
-            // thời trượt lại vị trí cũ để cạnh dưới không bị nhảy khi bỏ tay.
-            card.pivotY = card.height.toFloat()
+            // Tiếp tục co từ chân card theo quãng đã kéo cho tới khi scaleY = 0.
+            card.pivotY = cardHeight().toFloat()
+            val remaining = (260L * card.scaleY).toLong().coerceAtLeast(80L)
             card.animate()
-                .translationY(0f)
-                .scaleX(0.86f)
                 .scaleY(0f)
                 .alpha(0f)
-                .setDuration(motionDuration(280L))
+                .setDuration(motionDuration(remaining))
                 .setInterpolator(DecelerateInterpolator())
                 .withEndAction {
                     finishHide()
@@ -297,14 +307,17 @@ class PlayerSettingsCardView(context: Context) : FrameLayout(context) {
     private fun restorePosition() {
         card.animate().cancel()
         scrim.animate().cancel()
-        card.animate().translationY(0f).setDuration(motionDuration(160L)).start()
-        scrim.animate().alpha(BaseScrimAlpha).setDuration(motionDuration(160L)).start()
+        // Bỏ tay trước ngưỡng: card bật lại đúng chiều cao cũ, chân vẫn đứng yên.
+        card.animate().scaleY(1f).alpha(1f)
+            .setDuration(motionDuration(220L))
+            .setInterpolator(DecelerateInterpolator())
+            .start()
     }
 
-    private fun dismissDistance(): Float {
-        val height = card.height.takeIf { it > 0 } ?: context.dp(240f)
-        return (height * 0.3f).coerceIn(context.dp(72f).toFloat(), context.dp(150f).toFloat())
-    }
+    private fun cardHeight(): Int = card.height.takeIf { it > 0 } ?: context.dp(240f)
+
+    private fun dismissDistance(): Float =
+        (cardHeight() * 0.35f).coerceIn(context.dp(64f).toFloat(), context.dp(160f).toFloat())
 
     private fun motionDuration(baseMs: Long): Long {
         val scale = Settings.Global.getFloat(

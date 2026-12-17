@@ -78,9 +78,23 @@ class PlayerNativeViewSettingsCardTest {
         assertEquals(context.getString(R.string.player_settings), title.text.toString())
         assertNull(ShadowDialog.getLatestDialog())
 
-        // Kéo tay nắm xuống đủ xa thì thẻ tự ẩn.
+        // Kéo một đoạn ngắn: thẻ co theo chiều dọc, chân cố định (không dịch).
         val handle = card.findViewById<View>(R.id.player_settings_drag_handle)
         assertNotNull(handle)
+        handle.onTouchEvent(
+            MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, 0f, 0f, 0).apply { setLocation(8f, 8f) }
+        )
+        handle.onTouchEvent(
+            MotionEvent.obtain(0, 16, MotionEvent.ACTION_MOVE, 0f, 0f, 0).apply { setLocation(8f, 28f) }
+        )
+        assertTrue(card.scaleY < 1f)
+        assertEquals(0f, card.translationY, 0f)
+        handle.onTouchEvent(
+            MotionEvent.obtain(0, 32, MotionEvent.ACTION_UP, 0f, 0f, 0).apply { setLocation(8f, 28f) }
+        )
+        ShadowLooper.idleMainLooper()
+
+        // Kéo đủ xa thì thẻ tự ẩn.
         // setLocation đặt cả local lẫn raw coords; kéo dùng rawY để không giật.
         handle.onTouchEvent(
             MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, 0f, 0f, 0).apply { setLocation(8f, 8f) }
