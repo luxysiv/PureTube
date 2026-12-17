@@ -175,6 +175,9 @@ class PlayerHudView @JvmOverloads constructor(
     private var mixThumbnailLoadedUrl: String? = null
     private var mixThumbnailFailed = false
 
+    /** Khi mở playlist, tên danh sách thay tiêu đề video và grid thay bộ điều khiển. */
+    private var playlistOverlayTitle: String? = null
+
     private var controlsVisible = true
     private var isLocked = false
     private var settingsOpen = false
@@ -744,10 +747,7 @@ class PlayerHudView @JvmOverloads constructor(
         this.playbackFailed = failure != null
         this.mixThumbnailUrl = queueThumbnailUrl
 
-        titleView.text = state.currentVideo?.title ?: getString(R.string.player_now_playing)
-        channelView.text = state.currentVideo?.channelTitle.orEmpty()
-        channelView.visibility =
-            if (channelView.text.isNullOrBlank() || compact) View.GONE else View.VISIBLE
+        updateTitleViews()
 
         updatePlayPauseButtons(state.isPlaying)
         updateFullscreenButton(state.isFullscreen)
@@ -815,6 +815,37 @@ class PlayerHudView @JvmOverloads constructor(
         else updateBufferedProgress(position)
     }
 
+    /**
+     * Mở/đóng lớp playlist: grid thumbnail chiếm chỗ bộ điều khiển, còn tên
+     * danh sách lên thẳng thanh trên thay cho tiêu đề video.
+     */
+    fun setPlaylistOverlay(title: String?) {
+        if (playlistOverlayTitle == title) return
+        playlistOverlayTitle = title
+        if (title != null) {
+            controlsVisible = true
+            removeCallbacks(hideRunnable)
+        } else {
+            scheduleAutoHide()
+        }
+        updateTitleViews()
+        applyControlsVisibility(animate = false)
+    }
+
+    private fun updateTitleViews() {
+        val overlay = playlistOverlayTitle
+        val fullscreen = state?.isFullscreen == true
+        titleView.text = overlay ?: state?.currentVideo?.title ?: getString(R.string.player_now_playing)
+        // Fullscreen không còn tiêu đề video; khi mở playlist thì hiện tên danh sách.
+        titleView.visibility = if (fullscreen && overlay == null) View.GONE else View.VISIBLE
+        channelView.text = state?.currentVideo?.channelTitle.orEmpty()
+        channelView.visibility = if (overlay != null || fullscreen || compact ||
+            channelView.text.isNullOrBlank()
+        ) View.GONE else View.VISIBLE
+        // Chevron xuống chỉ dùng ở chế độ nhúng để thu nhỏ trình phát.
+        closeButton.visibility = if (fullscreen) View.GONE else View.VISIBLE
+    }
+
     fun setSettingsOpen(open: Boolean) {
         settingsOpen = open
         if (open) {
@@ -869,8 +900,7 @@ class PlayerHudView @JvmOverloads constructor(
         if (this.compact == compact) return
         this.compact = compact
         applyCompactMetrics()
-        channelView.visibility =
-            if (compact || channelView.text.isNullOrBlank()) View.GONE else View.VISIBLE
+        updateTitleViews()
         val showTransport = !isLive
         previousButton.visibility = if (showTransport) View.VISIBLE else View.GONE
         nextButton.visibility = if (showTransport) View.VISIBLE else View.GONE
@@ -1197,19 +1227,25 @@ class PlayerHudView @JvmOverloads constructor(
     }
 
     private fun applyControlsVisibility(animate: Boolean = true) {
-        val visible = controlsVisible && !isLocked && !playbackFailed
-        animateHudVisibility(
-            listOf(topScrim, bottomScrim, topBar, centerControls, bottomControls),
-            visible,
-            animate
-        )
+        val overlayOpen = playlistOverlayTitle != null
+        val visible = controlsVisible && !isLocked && !playbackFailed && !overlayOpen
+        val hudViews = mutableListOf<View>(topScrim, bottomScrim, centerControls, bottomControls)
+        if (overlayOpen) {
+            // Grid playlist thay hàng nút/thanh tua, nhưng thanh trên vẫn giữ
+            // tên danh sách nên luôn hiện.
+            topBar.visibility = View.VISIBLE
+            topBar.alpha = 1f
+        } else {
+            hudViews.add(topBar)
+        }
+        animateHudVisibility(hudViews, visible, animate)
         lockButton.visibility =
-            if (state?.isFullscreen == true && visible) View.VISIBLE else View.GONE
-        unlockButton.visibility = if (isLocked) View.VISIBLE else View.GONE
+            if (!overlayOpen && state?.isFullscreen == true && visible) View.VISIBLE else View.GONE
+        unlockButton.visibility = if (!overlayOpen && isLocked) View.VISIBLE else View.GONE
         // Không return sớm: bố cục phụ đề bên dưới vẫn phải cập nhật kể cả khi
         // HUD chưa có trạng thái (lần render đầu tiên).
-        state?.let { updateSponsorButton(it) }
-        if (isLocked) sponsorSkipButton.visibility = View.GONE
+        if (!overlayOpen) state?.let { updateSponsorButton(it) }
+        if (overlayOpen || isLocked) sponsorSkipButton.visibility = View.GONE
         // Phụ đề phải nhường chỗ cho thanh điều khiển khi chúng đang hiện.
         if (subtitleWidth > 0 && subtitleHeight > 0) {
             updateSubtitleLayout(subtitleWidth, subtitleHeight)

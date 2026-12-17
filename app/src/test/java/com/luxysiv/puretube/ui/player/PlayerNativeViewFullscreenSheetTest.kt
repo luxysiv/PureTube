@@ -68,6 +68,13 @@ class PlayerNativeViewFullscreenSheetTest {
             assertTrue(panel.isShowing)
             assertEquals(View.VISIBLE, panel.visibility)
             assertTrue(panel.content.childCount > 0)
+            // Fullscreen: không còn tiêu đề video/chevron; khi mở playlist thì
+            // thanh trên chỉ giữ tên danh sách.
+            assertEquals(View.GONE, playerView.findViewById<View>(R.id.hud_close).visibility)
+            assertEquals(
+                if (buttonId == R.id.hud_mix) View.VISIBLE else View.GONE,
+                playerView.findViewById<View>(R.id.hud_title).visibility
+            )
             if (buttonId == R.id.hud_mix) {
                 assertTrue(
                     panel.content.children.filterIsInstance<HorizontalScrollView>().any()

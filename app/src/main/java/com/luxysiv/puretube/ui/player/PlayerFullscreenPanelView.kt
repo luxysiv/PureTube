@@ -94,6 +94,9 @@ class PlayerFullscreenPanelView(context: Context) : FrameLayout(context) {
     private var collapsedX = 0f
     private var collapsedY = 0f
 
+    private var queueStrip = false
+    private var queueStripContentHeight = 0
+
     private val isPortrait: Boolean
         get() = resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
 
@@ -166,9 +169,25 @@ class PlayerFullscreenPanelView(context: Context) : FrameLayout(context) {
         return if (scale <= 0f) 0L else (baseMs * scale).toLong()
     }
 
+    /** Chế độ thanh playlist: một hàng thumbnail trong suốt thay cho HUD controls. */
+    fun setPanelMode(isQueueStrip: Boolean, contentHeightPx: Int = 0) {
+        queueStrip = isQueueStrip
+        queueStripContentHeight = contentHeightPx.coerceAtLeast(1)
+    }
+
+    private fun measuredHeaderHeight(panelWidth: Int): Int {
+        if (header.visibility != View.VISIBLE) return 0
+        if (header.height > 0) return header.height
+        header.measure(
+            MeasureSpec.makeMeasureSpec(panelWidth, MeasureSpec.EXACTLY),
+            MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+        )
+        return header.measuredHeight
+    }
+
     private fun computedPanelWidth(): Int {
         val metrics = resources.displayMetrics
-        if (isPortrait) return metrics.widthPixels.coerceAtLeast(1)
+        if (queueStrip || isPortrait) return metrics.widthPixels.coerceAtLeast(1)
         val margin = context.dp(12f).toInt()
         val fraction = 0.42f
         val maxWidth = context.dp(420f).toInt()
@@ -179,6 +198,16 @@ class PlayerFullscreenPanelView(context: Context) : FrameLayout(context) {
 
     private fun computedPanelHeight(): Int {
         val metrics = resources.displayMetrics
+        if (queueStrip) {
+            val headerHeight = measuredHeaderHeight(computedPanelWidth())
+            val divider = if (divider.visibility == View.VISIBLE) {
+                context.dp(9f).toInt()
+            } else {
+                0
+            }
+            return (headerHeight + divider + queueStripContentHeight + content.paddingBottom)
+                .coerceAtLeast(context.dp(88f))
+        }
         if (isPortrait) {
             // Chỉ chiếm phần đáy để video vẫn lộ ra phía trên: đủ cho 2 hàng
             // thumbnail nhưng không phủ kín màn hình dọc.
@@ -197,20 +226,8 @@ class PlayerFullscreenPanelView(context: Context) : FrameLayout(context) {
 
     /** Chiều cao khả dụng của nội dung sau header, đường phân cách và padding dưới. */
     fun contentHeightPx(): Int {
-        val panelWidth = computedPanelWidth()
-        val headerHeight = if (header.visibility == View.VISIBLE) {
-            if (header.height > 0) {
-                header.height
-            } else {
-                header.measure(
-                    MeasureSpec.makeMeasureSpec(panelWidth, MeasureSpec.EXACTLY),
-                    MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
-                )
-                header.measuredHeight
-            }
-        } else {
-            0
-        }
+        if (queueStrip) return queueStripContentHeight
+        val headerHeight = measuredHeaderHeight(computedPanelWidth())
         val dividerHeight = context.dp(9f).toInt()
         return (computedPanelHeight() - headerHeight - dividerHeight - content.paddingBottom)
             .coerceAtLeast(1)
@@ -218,48 +235,52 @@ class PlayerFullscreenPanelView(context: Context) : FrameLayout(context) {
 
     /** Tính lại kích thước khi xoay màn hình: dọc thì dính đáy, ngang thì nổi bên phải. */
     fun updateWidth() {
+        val portrait = isPortrait
+        val bottomDocked = queueStrip || portrait
+        val transparent = queueStrip || portrait
+        divider.visibility = if (queueStrip) View.GONE else View.VISIBLE
+
         val margin = context.dp(12f).toInt()
         val width = computedPanelWidth()
         val height = computedPanelHeight()
-        val portrait = isPortrait
         (panel.layoutParams as LayoutParams).apply {
             this.width = width
             this.height = height
-            gravity = if (portrait) {
+            gravity = if (bottomDocked) {
                 Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
             } else {
                 Gravity.END or Gravity.CENTER_VERTICAL
             }
             marginStart = 0
-            marginEnd = if (portrait) 0 else margin
-            topMargin = if (portrait) 0 else margin
-            bottomMargin = if (portrait) 0 else margin
+            marginEnd = if (bottomDocked) 0 else margin
+            topMargin = if (bottomDocked) 0 else margin
+            bottomMargin = if (bottomDocked) 0 else margin
             panel.layoutParams = this
         }
 
-        // Nền trong suốt ở màn hình dọc; chỉ có scrim vô hình để bắt tap bên ngoài.
-        panel.background = if (portrait) {
+        // Playlist là thanh trong suốt; panel cài đặt chỉ trong suốt ở dọc.
+        panel.background = if (transparent) {
             null
         } else {
             ContextCompat.getDrawable(context, R.drawable.bg_player_fullscreen_panel)
         }
-        panel.elevation = if (portrait) 0f else context.dp(16f).toFloat()
-        panel.clipToOutline = !portrait
-        scrim.alpha = if (portrait) 0f else 0.72f
+        panel.elevation = if (transparent) 0f else context.dp(16f).toFloat()
+        panel.clipToOutline = !transparent
+        scrim.alpha = if (transparent) 0f else 0.72f
 
         val foreground = ContextCompat.getColor(
             context,
-            if (portrait) R.color.pure_player_on_scrim else R.color.pure_on_surface
+            if (transparent) R.color.pure_player_on_scrim else R.color.pure_on_surface
         )
         titleView.setTextColor(foreground)
         subtitleView.setTextColor(
             ContextCompat.getColor(
                 context,
-                if (portrait) R.color.pure_player_on_scrim else R.color.pure_on_surface_variant
+                if (transparent) R.color.pure_player_on_scrim else R.color.pure_on_surface_variant
             )
         )
         val shadowColor = ContextCompat.getColor(context, R.color.pure_player_scrim_panel)
-        val shadowRadius = if (portrait) 3f else 0f
+        val shadowRadius = if (transparent) 3f else 0f
         titleView.setShadowLayer(shadowRadius, 0f, 1f, shadowColor)
         subtitleView.setShadowLayer(shadowRadius, 0f, 1f, shadowColor)
         ImageViewCompat.setImageTintList(
@@ -267,20 +288,20 @@ class PlayerFullscreenPanelView(context: Context) : FrameLayout(context) {
             ColorStateList.valueOf(
                 ContextCompat.getColor(
                     context,
-                    if (portrait) R.color.pure_player_on_scrim else R.color.pure_on_surface_variant
+                    if (transparent) R.color.pure_player_on_scrim else R.color.pure_on_surface_variant
                 )
             )
         )
         divider.setBackgroundColor(
             ContextCompat.getColor(
                 context,
-                if (portrait) R.color.pure_player_on_scrim else R.color.pure_outline_variant
+                if (transparent) R.color.pure_player_on_scrim else R.color.pure_outline_variant
             )
         )
-        divider.alpha = if (portrait) 0.3f else 1f
+        divider.alpha = if (transparent) 0.3f else 1f
 
-        collapsedX = if (portrait) 0f else (width + margin).toFloat()
-        collapsedY = if (portrait) height.toFloat() else 0f
+        collapsedX = if (bottomDocked) 0f else (width + margin).toFloat()
+        collapsedY = if (bottomDocked) height.toFloat() else 0f
     }
 
     fun setHeader(title: String, subtitle: String? = null) {
@@ -297,7 +318,7 @@ class PlayerFullscreenPanelView(context: Context) : FrameLayout(context) {
         alpha = 1f
         scrim.alpha = 0f
         scrim.animate().cancel()
-        scrim.animate().alpha(if (isPortrait) 0f else 0.72f)
+        scrim.animate().alpha(if (queueStrip || isPortrait) 0f else 0.72f)
             .setDuration(motionDuration(180L)).start()
         panel.animate().cancel()
         panel.translationX = collapsedX
