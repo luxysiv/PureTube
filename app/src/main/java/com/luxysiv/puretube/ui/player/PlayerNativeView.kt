@@ -655,7 +655,7 @@ class PlayerNativeView @JvmOverloads constructor(
         fullscreenPanelVideoId = state.currentVideo?.id
         fullscreenPanel.content.removeAllViews()
         buildContent(fullscreenPanel.content)
-        fullscreenPanel.show(title)
+        fullscreenPanel.show(title, showHeader = false)
         playerHud.setSettingsOpen(mode == FullscreenPanelMode.SETTINGS)
     }
 

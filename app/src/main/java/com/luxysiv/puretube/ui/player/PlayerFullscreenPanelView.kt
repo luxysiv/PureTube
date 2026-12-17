@@ -45,6 +45,12 @@ class PlayerFullscreenPanelView(context: Context) : FrameLayout(context) {
         isClickable = true
     }
 
+    private val header = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(context.dp(16f).toInt(), context.dp(12f).toInt(), context.dp(8f).toInt(), context.dp(12f).toInt())
+    }
+
     /** Nơi [PlayerNativeView] dựng nội dung cài đặt hoặc danh sách phát. */
     val content = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
@@ -57,11 +63,6 @@ class PlayerFullscreenPanelView(context: Context) : FrameLayout(context) {
         visibility = View.GONE
         addView(scrim, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
 
-        val header = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(context.dp(16f).toInt(), context.dp(12f).toInt(), context.dp(8f).toInt(), context.dp(12f).toInt())
-        }
         header.addView(
             titleView,
             LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
@@ -126,8 +127,9 @@ class PlayerFullscreenPanelView(context: Context) : FrameLayout(context) {
         collapsedTranslationX = width.toFloat()
     }
 
-    fun show(title: String) {
+    fun show(title: String, showHeader: Boolean = true) {
         titleView.text = title
+        header.visibility = if (showHeader) View.VISIBLE else View.GONE
         updateWidth()
         visibility = View.VISIBLE
         alpha = 1f
