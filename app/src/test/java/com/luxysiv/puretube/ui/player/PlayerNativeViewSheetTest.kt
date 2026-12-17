@@ -4,14 +4,22 @@ import android.content.Context
 import android.view.ContextThemeWrapper
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
+import android.widget.HorizontalScrollView
+import android.widget.ScrollView
+import android.widget.TextView
+import androidx.core.view.children
 import androidx.test.core.app.ApplicationProvider
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.luxysiv.puretube.R
+import com.luxysiv.puretube.data.model.MixPlaylist
 import com.luxysiv.puretube.data.model.VideoItem
 import com.luxysiv.puretube.player.PlaybackPosition
 import com.luxysiv.puretube.player.PurePlayerState
+import com.luxysiv.puretube.player.QueueUiState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -62,5 +70,77 @@ class PlayerNativeViewSheetTest {
         assertEquals(expectedVideoWidth, commentsAttrs.x)
         assertEquals(expectedContentWidth, commentsAttrs.width)
         commentsDialog.dismiss()
+    }
+
+    private fun View.descendants(): List<View> {
+        val result = mutableListOf<View>()
+        fun walk(view: View) {
+            result.add(view)
+            if (view is ViewGroup) view.children.forEach(::walk)
+        }
+        walk(this)
+        return result
+    }
+
+    /**
+     * Khi chưa vào fullscreen, playlist vẫn là BottomSheetDialog như cũ: HUD giữ
+     * tiêu đề video, chevron và bộ điều khiển; fullscreen mới dùng thanh grid.
+     */
+    private fun assertEmbeddedPlaylistSheet(portraitGrid: Boolean) {
+        ShadowDialog.reset()
+        val baseContext = ApplicationProvider.getApplicationContext<Context>()
+        val context = ContextThemeWrapper(baseContext, R.style.Theme_MyApplication)
+        val playerView = PlayerNativeView(context)
+        val video = VideoItem(
+            id = "dQw4w9WgXcQ",
+            title = "Video kiểm thử",
+            channelTitle = "PureTube"
+        )
+        playerView.updateQueue(
+            queue = QueueUiState(mix = MixPlaylist(id = "RDtest", videos = listOf(video))),
+            favoriteIds = emptySet(),
+            watchLaterIds = emptySet(),
+            watchProgress = emptyMap()
+        )
+        playerView.updatePlayerState(
+            state = PurePlayerState(currentVideo = video),
+            position = PlaybackPosition(),
+            plan = null,
+            failure = null
+        )
+
+        val title = playerView.findViewById<TextView>(R.id.hud_title)
+        assertEquals("Video kiểm thử", title.text.toString())
+        assertEquals(View.VISIBLE, playerView.findViewById<View>(R.id.hud_close).visibility)
+
+        playerView.findViewById<View>(R.id.hud_mix).performClick()
+        val dialog = ShadowDialog.getLatestDialog() as? BottomSheetDialog
+        assertNotNull(dialog)
+        // HUD không bị lớp playlist chiếm chỗ khi chưa fullscreen.
+        assertEquals("Video kiểm thử", title.text.toString())
+        assertEquals(View.VISIBLE, playerView.findViewById<View>(R.id.hud_close).visibility)
+        assertEquals(
+            View.VISIBLE,
+            playerView.findViewById<View>(R.id.hud_bottom_controls).visibility
+        )
+
+        val views = dialog!!.window!!.decorView.descendants()
+        assertEquals(
+            portraitGrid,
+            views.any { it is HorizontalScrollView }
+        )
+        assertTrue(views.any { it is ScrollView })
+        dialog.dismiss()
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w412dp-h915dp-port")
+    fun `embedded portrait playlist keeps old sheet with horizontal grid`() {
+        assertEmbeddedPlaylistSheet(portraitGrid = true)
+    }
+
+    @Test
+    fun `embedded landscape playlist keeps old vertical list sheet`() {
+        assertEmbeddedPlaylistSheet(portraitGrid = false)
     }
 }

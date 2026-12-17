@@ -284,15 +284,15 @@
 
                 <com.google.android.material.imageview.ShapeableImageView
                     android:id="@+id/hud_mix_icon"
-                    android:layout_width="38dp"
-                    android:layout_height="38dp"
+                    android:layout_width="40dp"
+                    android:layout_height="28dp"
                     android:layout_gravity="center"
                     android:importantForAccessibility="no"
-                    android:padding="7dp"
+                    android:padding="2dp"
                     android:scaleType="centerInside"
-                    android:src="@drawable/ic_playlist_play"
+                    android:src="@drawable/ic_video_library"
                     android:tint="@color/pure_player_on_scrim"
-                    app:shapeAppearanceOverlay="@style/ShapeAppearance.PureTube.ThumbButton" />
+                    app:shapeAppearanceOverlay="@style/ShapeAppearance.PureTube.ThumbStrip" />
             </FrameLayout>
 
             <Space

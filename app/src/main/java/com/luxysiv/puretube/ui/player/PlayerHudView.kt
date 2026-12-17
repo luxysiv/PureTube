@@ -175,8 +175,11 @@ class PlayerHudView @JvmOverloads constructor(
     private var mixThumbnailLoadedUrl: String? = null
     private var mixThumbnailFailed = false
 
-    /** Khi mở playlist, tên danh sách thay tiêu đề video và grid thay bộ điều khiển. */
+    /** Chỉ ở fullscreen: tên danh sách thay tiêu đề và grid thay bộ điều khiển. */
     private var playlistOverlayTitle: String? = null
+
+    private val playlistOverlayActive: Boolean
+        get() = playlistOverlayTitle != null && state?.isFullscreen == true
 
     private var controlsVisible = true
     private var isLocked = false
@@ -816,16 +819,19 @@ class PlayerHudView @JvmOverloads constructor(
     }
 
     /**
-     * Mở/đóng lớp playlist: grid thumbnail chiếm chỗ bộ điều khiển, còn tên
-     * danh sách lên thẳng thanh trên thay cho tiêu đề video.
+     * Lớp playlist chỉ có hiệu lực ở fullscreen. Khi chưa vào fullscreen, sheet
+     * danh sách vẫn là BottomSheetDialog như cũ và HUD giữ nguyên tiêu đề/điều
+     * khiển.
      */
     fun setPlaylistOverlay(title: String?) {
         if (playlistOverlayTitle == title) return
+        val wasActive = playlistOverlayActive
         playlistOverlayTitle = title
-        if (title != null) {
+        val active = playlistOverlayActive
+        if (active) {
             controlsVisible = true
             removeCallbacks(hideRunnable)
-        } else {
+        } else if (wasActive) {
             scheduleAutoHide()
         }
         updateTitleViews()
@@ -833,15 +839,17 @@ class PlayerHudView @JvmOverloads constructor(
     }
 
     private fun updateTitleViews() {
-        val overlay = playlistOverlayTitle
         val fullscreen = state?.isFullscreen == true
+        val overlay = playlistOverlayTitle?.takeIf { fullscreen }
         titleView.text = overlay ?: state?.currentVideo?.title ?: getString(R.string.player_now_playing)
         // Fullscreen không còn tiêu đề video; khi mở playlist thì hiện tên danh sách.
         titleView.visibility = if (fullscreen && overlay == null) View.GONE else View.VISIBLE
         channelView.text = state?.currentVideo?.channelTitle.orEmpty()
-        channelView.visibility = if (overlay != null || fullscreen || compact ||
-            channelView.text.isNullOrBlank()
-        ) View.GONE else View.VISIBLE
+        channelView.visibility = if (fullscreen || compact || channelView.text.isNullOrBlank()) {
+            View.GONE
+        } else {
+            View.VISIBLE
+        }
         // Chevron xuống chỉ dùng ở chế độ nhúng để thu nhỏ trình phát.
         closeButton.visibility = if (fullscreen) View.GONE else View.VISIBLE
     }
@@ -1016,12 +1024,13 @@ class PlayerHudView @JvmOverloads constructor(
 
     private fun showMixFallbackIcon() {
         mixIcon.scaleType = ImageView.ScaleType.CENTER_INSIDE
-        mixIcon.setImageResource(R.drawable.ic_playlist_play)
+        // Icon chữ nhật cùng bộ Hugeicons với các nút khác trên HUD.
+        mixIcon.setImageResource(R.drawable.ic_video_library)
         ImageViewCompat.setImageTintList(
             mixIcon,
             ColorStateList.valueOf(ContextCompat.getColor(context, R.color.pure_player_on_scrim))
         )
-        val pad = context.dp(7f)
+        val pad = context.dp(2f)
         mixIcon.setPadding(pad, pad, pad, pad)
     }
 
@@ -1227,7 +1236,7 @@ class PlayerHudView @JvmOverloads constructor(
     }
 
     private fun applyControlsVisibility(animate: Boolean = true) {
-        val overlayOpen = playlistOverlayTitle != null
+        val overlayOpen = playlistOverlayActive
         val visible = controlsVisible && !isLocked && !playbackFailed && !overlayOpen
         val hudViews = mutableListOf<View>(topScrim, bottomScrim, centerControls, bottomControls)
         if (overlayOpen) {

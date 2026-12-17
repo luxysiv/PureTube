@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.content.res.ColorStateList
+import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Outline
 import android.graphics.Rect
@@ -66,6 +67,7 @@ import com.luxysiv.puretube.ui.adaptive.FoldLayoutState
 import com.luxysiv.puretube.ui.components.mixDisplayTitle
 import com.luxysiv.puretube.ui.views.ChannelAvatarView
 import com.luxysiv.puretube.ui.views.CompactVideoCardView
+import com.luxysiv.puretube.ui.views.MixCoverView
 import com.luxysiv.puretube.ui.views.videoCardActions
 import com.luxysiv.puretube.ui.views.applyBold
 import com.luxysiv.puretube.ui.views.dp
@@ -373,6 +375,10 @@ class PlayerNativeView @JvmOverloads constructor(
     )
 
     private enum class FullscreenPanelMode { SETTINGS, PLAYLIST }
+
+    /** Chưa vào fullscreen thì sheet danh sách giữ nguyên thiết kế cũ theo hướng màn hình. */
+    private val isPortraitScreen: Boolean
+        get() = resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
 
     private var commentsDialog: BottomSheetDialog? = null
     private var commentsAdapter: CommentSheetAdapter? = null
@@ -2252,7 +2258,8 @@ class PlayerNativeView @JvmOverloads constructor(
         val sheet = createSheet()
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            // Playlist là grid trong suốt đặt đáy, không dùng nền sheet đặc.
+            // Sheet thường giữ thiết kế cũ: dọc trong suốt, ngang có nền card.
+            if (!isPortraitScreen) setBackgroundResource(R.drawable.bg_player_sheet)
         }
         addSheetHandle(root)
         val scroll = ScrollView(context).apply {
@@ -2279,13 +2286,11 @@ class PlayerNativeView @JvmOverloads constructor(
             mixDialog = null
             mixSheetContainer = null
             mixSheetVideoId = null
-            playerHud.setPlaylistOverlay(null)
         }
         mixDialog = sheet
         mixSheetContainer = container
         mixSheetVideoId = state.currentVideo?.id
         buildQueueSheetContent(container, sheetContent, inFullscreenPanel = false) { sheet.dismiss() }
-        playerHud.setPlaylistOverlay(sheetContent.title)
         sheet.show()
     }
 
@@ -2327,61 +2332,92 @@ class PlayerNativeView @JvmOverloads constructor(
         dismiss: () -> Unit
     ) {
         container.removeAllViews()
-        val metrics = resources.displayMetrics
-        // Mọi hướng đều dùng một hàng thumbnail trong suốt; chỉ khác chiều rộng
-        // tính từ panel fullscreen hay từ cửa sổ sheet thường.
-        val availableWidth = if (inFullscreenPanel) {
-            fullscreenPanel.contentWidthPx()
-        } else {
-            (metrics.widthPixels - context.dp(32f)).coerceAtLeast(1)
-        }
-        val grid = buildHorizontalQueueGrid(
-            queueContent = content,
-            currentVideo = state.currentVideo,
-            availableWidthPx = availableWidth,
-            lightText = true,
-            dismiss = { dismiss() }
-        )
-        if (inFullscreenPanel) fullscreenPanel.setQueueStripContentHeight(grid.heightPx)
-        container.addView(
-            grid.view,
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
+        val video = state.currentVideo
+
+        if (inFullscreenPanel) {
+            // Fullscreen: đúng một hàng thumbnail trong suốt thay cho HUD controls.
+            val grid = buildHorizontalQueueGrid(
+                queueContent = content,
+                currentVideo = video,
+                availableWidthPx = fullscreenPanel.contentWidthPx(),
+                availableHeightPx = null,
+                lightText = true,
+                dismiss = { dismiss() }
             )
+            fullscreenPanel.setQueueStripContentHeight(grid.heightPx)
+            container.addView(
+                grid.view,
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+            )
+            return
+        }
+
+        // Chưa vào fullscreen vẫn là sheet cũ: dọc dùng lưới ngang nhiều hàng,
+        // ngang dùng danh sách thẻ dọc có cover, tiêu đề và nút đóng.
+        if (isPortraitScreen) {
+            val metrics = resources.displayMetrics
+            val width = (metrics.widthPixels - context.dp(32f)).coerceAtLeast(1)
+            val height = (metrics.heightPixels * 0.34f).toInt()
+                .coerceAtLeast(context.dp(160f))
+            val grid = buildHorizontalQueueGrid(
+                queueContent = content,
+                currentVideo = video,
+                availableWidthPx = width,
+                availableHeightPx = height,
+                lightText = true,
+                dismiss = { dismiss() }
+            )
+            container.addView(
+                grid.view,
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+            )
+            return
+        }
+
+        val header = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val cover = MixCoverView(context)
+        header.addView(
+            cover,
+            LinearLayout.LayoutParams(context.dp(104f), context.dp(58f))
         )
-    }
+        cover.bind(content.videos.take(4))
 
-    /**
-     * Playlist luôn là đúng một hàng thumbnail cuộn ngang. Chiều rộng thẻ bị
-     * giới hạn để trên màn hình ngang vẫn lộ nhiều video, còn các cạnh được để
-     * trống cho phần thumbnail kế tiếp gợi ý vuốt.
-     */
-    private fun buildHorizontalQueueGrid(
-        queueContent: QueueSheetContent,
-        currentVideo: VideoItem?,
-        availableWidthPx: Int,
-        lightText: Boolean,
-        dismiss: () -> Unit
-    ): QueueGrid {
-        val gap = context.dp(10f)
-        val cardWidth = minOf(
-            ((availableWidthPx - gap) / 2.15f).toInt(),
-            context.dp(180f)
-        ).coerceAtLeast(context.dp(112f))
-        val thumbnailHeight = (cardWidth * 9f / 16f).toInt()
-        val cardHeight = thumbnailHeight + context.dp(4f) + context.dp(34f)
+        val titles = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        titles.addView(TextView(context).apply {
+            text = content.title
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setTextColor(ContextCompat.getColor(context, R.color.pure_on_surface))
+        })
+        titles.addView(TextView(context).apply {
+            text = content.countText
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTextColor(ContextCompat.getColor(context, R.color.pure_on_surface_variant))
+        })
+        header.addView(titles, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply {
+            marginStart = context.dp(12f)
+        })
+        header.addView(closeButton { dismiss() })
+        container.addView(header)
+        container.addView(divider(), matchWrap(top = 8))
 
-        val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
-        queueContent.videos.forEachIndexed { index, listVideo ->
-            val card = QueueGridCardView(context)
+        content.videos.forEach { listVideo ->
+            val card = CompactVideoCardView(context)
             card.bind(
                 video = listVideo,
                 isFavorite = favoriteIds.contains(listVideo.id),
                 isWatchLater = watchLaterIds.contains(listVideo.id),
                 progressFraction = watchProgress[listVideo.id] ?: 0f,
-                isCurrent = listVideo.id == currentVideo?.id,
-                lightText = lightText,
+                isCurrent = listVideo.id == video?.id,
                 actions = videoCardActions(
                     onClick = {
                         dismiss()
@@ -2390,14 +2426,76 @@ class PlayerNativeView @JvmOverloads constructor(
                     onToggleFavorite = onToggleFavorite,
                     onToggleWatchLater = onToggleWatchLater,
                     onShare = { shareVideo(context, it) },
-                    currentVideoId = currentVideo?.id,
+                    currentVideoId = video?.id,
                     onPlayNext = onPlayNext,
                     onAddToQueue = onAddToQueue
                 )
             )
-            val params = LinearLayout.LayoutParams(cardWidth, cardHeight)
-            if (index > 0) params.marginStart = gap
-            row.addView(card, params)
+            container.addView(card)
+        }
+    }
+
+    /**
+     * Lưới thumbnail cuộn ngang. [availableHeightPx] = null tạo đúng một hàng
+     * (dùng ở fullscreen); ngược lại xếp thành nhiều cột dọc để tận dụng chiều
+     * cao của sheet thường trên màn hình dọc.
+     */
+    private fun buildHorizontalQueueGrid(
+        queueContent: QueueSheetContent,
+        currentVideo: VideoItem?,
+        availableWidthPx: Int,
+        availableHeightPx: Int?,
+        lightText: Boolean,
+        dismiss: () -> Unit
+    ): QueueGrid {
+        val gap = context.dp(10f)
+        val singleRow = availableHeightPx == null
+        val cardWidth = minOf(
+            ((availableWidthPx - gap) / 2.15f).toInt(),
+            if (singleRow) context.dp(180f) else Int.MAX_VALUE
+        ).coerceAtLeast(context.dp(112f))
+        val thumbnailHeight = (cardWidth * 9f / 16f).toInt()
+        val cardHeight = thumbnailHeight + context.dp(4f) + context.dp(34f)
+        val rows = availableHeightPx?.let { height ->
+            ((height + gap) / (cardHeight + gap)).toInt().coerceIn(1, 4)
+        } ?: 1
+
+        val columns = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        queueContent.videos.chunked(rows).forEachIndexed { columnIndex, columnVideos ->
+            val column = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+            }
+            columnVideos.forEachIndexed { rowIndex, listVideo ->
+                val card = QueueGridCardView(context)
+                card.bind(
+                    video = listVideo,
+                    isFavorite = favoriteIds.contains(listVideo.id),
+                    isWatchLater = watchLaterIds.contains(listVideo.id),
+                    progressFraction = watchProgress[listVideo.id] ?: 0f,
+                    isCurrent = listVideo.id == currentVideo?.id,
+                    lightText = lightText,
+                    actions = videoCardActions(
+                        onClick = {
+                            dismiss()
+                            onSelectVideo(it)
+                        },
+                        onToggleFavorite = onToggleFavorite,
+                        onToggleWatchLater = onToggleWatchLater,
+                        onShare = { shareVideo(context, it) },
+                        currentVideoId = currentVideo?.id,
+                        onPlayNext = onPlayNext,
+                        onAddToQueue = onAddToQueue
+                    )
+                )
+                val params = LinearLayout.LayoutParams(cardWidth, cardHeight)
+                if (rowIndex > 0) params.topMargin = gap
+                column.addView(card, params)
+            }
+            val params = LinearLayout.LayoutParams(cardWidth, LinearLayout.LayoutParams.WRAP_CONTENT)
+            if (columnIndex > 0) params.marginStart = gap
+            columns.addView(column, params)
         }
 
         val scroll = HorizontalScrollView(context).apply {
@@ -2405,7 +2503,7 @@ class PlayerNativeView @JvmOverloads constructor(
             overScrollMode = View.OVER_SCROLL_NEVER
             clipToPadding = false
             addView(
-                row,
+                columns,
                 FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.WRAP_CONTENT,
                     FrameLayout.LayoutParams.WRAP_CONTENT
@@ -2424,7 +2522,6 @@ class PlayerNativeView @JvmOverloads constructor(
             fullscreenPanelVideoId = videoId
             fullscreenPanel.setHeader(content.title, content.countText)
             buildQueueSheetContent(fullscreenPanel.content, content, inFullscreenPanel = true) { dismissFullscreenPanel() }
-            playerHud.setPlaylistOverlay(content.title)
             return
         }
         val container = mixSheetContainer ?: return
@@ -2433,7 +2530,6 @@ class PlayerNativeView @JvmOverloads constructor(
         mixSheetVideoId = videoId
         val content = queueSheetContent() ?: return
         buildQueueSheetContent(container, content, inFullscreenPanel = false) { mixDialog?.dismiss() }
-        playerHud.setPlaylistOverlay(content.title)
     }
 
     // ------------------------------------------------------------------
