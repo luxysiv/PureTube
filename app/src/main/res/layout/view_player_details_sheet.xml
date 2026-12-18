@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Thành phần sheet của trang xem (dưới player). Cùng ngôn ngữ với các sheet
+    bình luận/mô tả/danh sách: nền bg_player_sheet (bo góc trên) + tay nắm.
+    Nội dung được bơm bởi PlayerNativeView (info, bình luận, liên quan).
+-->
+<com.luxysiv.puretube.ui.player.PlayerDetailsSheetView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/player_details_sheet"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/bg_player_sheet">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical">
+
+        <FrameLayout
+            android:id="@+id/player_details_header"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:clickable="true"
+            android:contentDescription="@string/player_swipe_down_fullscreen"
+            android:focusable="true">
+
+            <include layout="@layout/view_player_sheet_handle" />
+        </FrameLayout>
+
+        <ScrollView
+            android:id="@+id/player_details_scroll"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:background="@null"
+            android:clipToPadding="false"
+            android:fillViewport="true"
+            android:scrollbars="none">
+
+            <LinearLayout
+                android:id="@+id/player_details_container"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingStart="16dp"
+                android:paddingTop="4dp"
+                android:paddingEnd="16dp"
+                android:paddingBottom="32dp" />
+        </ScrollView>
+    </LinearLayout>
+</com.luxysiv.puretube.ui.player.PlayerDetailsSheetView>

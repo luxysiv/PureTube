@@ -1741,20 +1741,6 @@ class PlayerNativeView @JvmOverloads constructor(
         (content.parent as? View)?.background = ColorDrawable(Color.TRANSPARENT)
     }
 
-    /** Tay nắm chung cho các sheet dựng bằng code, khớp với sheet XML. */
-    private fun addSheetHandle(container: LinearLayout) {
-        val handle = View(context).apply {
-            setBackgroundResource(R.drawable.bg_sheet_handle)
-        }
-        container.addView(
-            handle,
-            LinearLayout.LayoutParams(context.dp(36f), context.dp(4f)).apply {
-                gravity = Gravity.CENTER_HORIZONTAL
-                topMargin = context.dp(12f)
-            }
-        )
-    }
-
     /**
      * Chiều cao của cửa sổ chứa sheet. Ở bố cục 2 cột, cửa sổ được dịch xuống
      * dưới thanh trạng thái nên không còn chứa vùng đó nữa.
@@ -2260,28 +2246,9 @@ class PlayerNativeView @JvmOverloads constructor(
         }
         mixDialog?.dismiss()
         val sheet = createSheet()
-        val root = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundResource(R.drawable.bg_player_sheet)
-        }
-        addSheetHandle(root)
-        val scroll = ScrollView(context).apply {
-            isVerticalScrollBarEnabled = false
-            overScrollMode = View.OVER_SCROLL_NEVER
-        }
-        val container = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(context.dp(16f), context.dp(4f), context.dp(16f), context.dp(24f))
-        }
-        scroll.addView(container)
-        root.addView(
-            scroll,
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                0,
-                1f
-            )
-        )
+        val root = LayoutInflater.from(context)
+            .inflate(R.layout.view_player_list_sheet, null, false)
+        val container = root.findViewById<LinearLayout>(R.id.player_list_sheet_container)
         sheet.setContentView(root)
         applySheetCorners(root)
         configureSheet(sheet)

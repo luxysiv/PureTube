@@ -6,12 +6,7 @@
     android:background="@drawable/bg_player_sheet"
     android:orientation="vertical">
 
-    <View
-        android:layout_width="36dp"
-        android:layout_height="4dp"
-        android:layout_gravity="center_horizontal"
-        android:layout_marginTop="12dp"
-        android:background="@drawable/bg_sheet_handle" />
+    <include layout="@layout/view_player_sheet_handle" />
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -52,8 +47,9 @@
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:overScrollMode="never"
-        android:scrollbars="vertical">
+        android:clipToPadding="false"
+        android:fillViewport="true"
+        android:scrollbars="none">
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -62,226 +58,165 @@
             android:paddingStart="16dp"
             android:paddingTop="16dp"
             android:paddingEnd="16dp"
-            android:paddingBottom="32dp">
+            android:paddingBottom="28dp">
 
             <TextView
                 android:id="@+id/description_sheet_title"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:fontFamily="@font/plus_jakarta_sans"
-                android:lineSpacingExtra="2dp"
                 android:textColor="@color/pure_on_surface"
                 android:textSize="18sp"
                 android:textStyle="bold" />
 
-            <TextView
-                android:id="@+id/description_sheet_meta"
+            <LinearLayout
+                android:id="@+id/description_sheet_stats"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:textColor="@color/pure_on_surface_variant"
-                android:textSize="12sp" />
+                android:layout_marginTop="10dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/description_sheet_views"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:fontFamily="@font/plus_jakarta_sans"
+                    android:textColor="@color/pure_on_surface"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/description_sheet_likes"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:fontFamily="@font/plus_jakarta_sans"
+                    android:textColor="@color/pure_on_surface"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/description_sheet_published"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:fontFamily="@font/plus_jakarta_sans"
+                    android:textColor="@color/pure_on_surface"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
 
             <LinearLayout
                 android:id="@+id/description_sheet_channel_row"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
-                android:background="@drawable/bg_hero_card"
                 android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:padding="12dp">
+                android:orientation="horizontal">
 
                 <com.luxysiv.puretube.ui.views.ChannelAvatarView
                     android:id="@+id/description_sheet_avatar"
-                    android:layout_width="44dp"
-                    android:layout_height="44dp" />
+                    android:layout_width="36dp"
+                    android:layout_height="36dp" />
 
-                <LinearLayout
+                <TextView
+                    android:id="@+id/description_sheet_channel"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="12dp"
                     android:layout_weight="1"
-                    android:orientation="vertical">
-
-                    <TextView
-                        android:id="@+id/description_sheet_channel"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:ellipsize="end"
-                        android:fontFamily="@font/plus_jakarta_sans"
-                        android:maxLines="1"
-                        android:textColor="@color/pure_on_surface"
-                        android:textSize="16sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:id="@+id/description_sheet_subscribers"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:ellipsize="end"
-                        android:maxLines="1"
-                        android:textColor="@color/pure_on_surface_variant"
-                        android:textSize="12sp" />
-                </LinearLayout>
+                    android:ellipsize="end"
+                    android:fontFamily="@font/plus_jakarta_sans"
+                    android:maxLines="1"
+                    android:textColor="@color/pure_on_surface"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/description_sheet_subscribe"
+                    style="@style/Widget.MaterialComponents.Button.UnelevatedButton"
                     android:layout_width="wrap_content"
-                    android:layout_height="48dp"
-                    android:layout_marginStart="8dp"
-                    android:backgroundTint="@color/pure_on_surface"
-                    android:fontFamily="@font/plus_jakarta_sans"
+                    android:layout_height="40dp"
                     android:insetTop="0dp"
                     android:insetBottom="0dp"
                     android:minWidth="0dp"
-                    android:paddingStart="16dp"
-                    android:paddingEnd="16dp"
-                    android:text="@string/player_subscribe"
                     android:textAllCaps="false"
-                    android:textColor="@color/pure_surface"
-                    android:textSize="14sp"
-                    app:cornerRadius="24dp"
-                    app:elevation="0dp" />
+                    android:textSize="13sp"
+                    android:textStyle="bold"
+                    app:cornerRadius="20dp" />
             </LinearLayout>
 
             <HorizontalScrollView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
+                android:layout_marginTop="16dp"
+                android:overScrollMode="never"
                 android:scrollbars="none">
 
                 <LinearLayout
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:gravity="center_vertical"
                     android:orientation="horizontal">
 
                     <LinearLayout
                         android:id="@+id/description_sheet_like"
-                        android:layout_width="wrap_content"
-                        android:layout_height="48dp"
-                        android:background="@drawable/bg_player_pill"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal"
-                        android:paddingStart="16dp"
-                        android:paddingEnd="16dp">
+                        style="@style/PlayerSheetActionPill">
 
                         <ImageView
                             android:id="@+id/description_sheet_like_icon"
-                            android:layout_width="18dp"
-                            android:layout_height="18dp"
-                            android:contentDescription="@string/player_like"
-                            android:src="@drawable/ic_thumb_up"
-                            android:tint="@color/pure_on_surface" />
+                            style="@style/PlayerSheetActionIcon"
+                            android:src="@drawable/ic_thumb_up" />
 
                         <TextView
-                            android:id="@+id/description_sheet_like_text"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="8dp"
-                            android:fontFamily="@font/plus_jakarta_sans"
-                            android:maxLines="1"
-                            android:text="@string/player_like"
-                            android:textColor="@color/pure_on_surface"
-                            android:textSize="14sp"
-                            android:textStyle="bold" />
+                            android:id="@+id/description_sheet_like_label"
+                            style="@style/PlayerSheetActionLabel"
+                            android:text="@string/player_like" />
                     </LinearLayout>
 
                     <LinearLayout
                         android:id="@+id/description_sheet_dislike"
-                        android:layout_width="48dp"
-                        android:layout_height="48dp"
-                        android:layout_marginStart="8dp"
-                        android:background="@drawable/bg_player_pill"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:gravity="center"
-                        android:orientation="horizontal">
+                        style="@style/PlayerSheetActionPill">
 
                         <ImageView
-                            android:layout_width="18dp"
-                            android:layout_height="18dp"
-                            android:contentDescription="@string/player_dislike"
-                            android:src="@drawable/ic_thumb_down"
-                            android:tint="@color/pure_on_surface" />
+                            style="@style/PlayerSheetActionIcon"
+                            android:src="@drawable/ic_thumb_down" />
+
+                        <TextView
+                            style="@style/PlayerSheetActionLabel"
+                            android:text="@string/player_dislike" />
                     </LinearLayout>
 
                     <LinearLayout
                         android:id="@+id/description_sheet_share"
-                        android:layout_width="wrap_content"
-                        android:layout_height="48dp"
-                        android:layout_marginStart="8dp"
-                        android:background="@drawable/bg_player_pill"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal"
-                        android:paddingStart="16dp"
-                        android:paddingEnd="16dp">
+                        style="@style/PlayerSheetActionPill">
 
                         <ImageView
-                            android:layout_width="18dp"
-                            android:layout_height="18dp"
-                            android:contentDescription="@null"
-                            android:src="@drawable/ic_share"
-                            android:tint="@color/pure_on_surface" />
+                            style="@style/PlayerSheetActionIcon"
+                            android:src="@drawable/ic_share" />
 
                         <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="8dp"
-                            android:fontFamily="@font/plus_jakarta_sans"
-                            android:maxLines="1"
-                            android:text="@string/player_share"
-                            android:textColor="@color/pure_on_surface"
-                            android:textSize="14sp"
-                            android:textStyle="bold" />
+                            style="@style/PlayerSheetActionLabel"
+                            android:text="@string/player_share" />
                     </LinearLayout>
 
                     <LinearLayout
                         android:id="@+id/description_sheet_save"
-                        android:layout_width="wrap_content"
-                        android:layout_height="48dp"
-                        android:layout_marginStart="8dp"
-                        android:background="@drawable/bg_player_pill"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal"
-                        android:paddingStart="16dp"
-                        android:paddingEnd="16dp">
+                        style="@style/PlayerSheetActionPill">
 
                         <ImageView
                             android:id="@+id/description_sheet_save_icon"
-                            android:layout_width="18dp"
-                            android:layout_height="18dp"
-                            android:contentDescription="@null"
-                            android:src="@drawable/ic_bookmark_border"
-                            android:tint="@color/pure_on_surface" />
+                            style="@style/PlayerSheetActionIcon"
+                            android:src="@drawable/ic_add" />
 
                         <TextView
-                            android:id="@+id/description_sheet_save_text"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="8dp"
-                            android:fontFamily="@font/plus_jakarta_sans"
-                            android:maxLines="1"
-                            android:text="@string/player_save"
-                            android:textColor="@color/pure_on_surface"
-                            android:textSize="14sp"
-                            android:textStyle="bold" />
+                            android:id="@+id/description_sheet_save_label"
+                            style="@style/PlayerSheetActionLabel"
+                            android:text="@string/player_save" />
                     </LinearLayout>
                 </LinearLayout>
             </HorizontalScrollView>
-
-            <View
-                android:layout_width="match_parent"
-                android:layout_height="1dp"
-                android:layout_marginTop="16dp"
-                android:background="@color/pure_outline_variant" />
 
             <TextView
                 android:id="@+id/description_sheet_body"
@@ -289,9 +224,12 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
                 android:autoLink="web"
-                android:lineSpacingExtra="4dp"
+                android:fontFamily="@font/plus_jakarta_sans"
+                android:lineSpacingExtra="3dp"
                 android:linksClickable="true"
-                android:textColor="@color/pure_on_surface"
+                android:textColor="@color/pure_on_surface_variant"
+                android:textColorLink="@color/pure_primary"
+                android:textIsSelectable="true"
                 android:textSize="14sp" />
         </LinearLayout>
     </ScrollView>

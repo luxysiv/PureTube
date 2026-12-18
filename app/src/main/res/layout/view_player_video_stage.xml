@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Thành phần 1: khung video/HUD của trang xem. PlayerHudView được gắn vào đây từ code. -->
+<com.luxysiv.puretube.ui.player.PlayerVideoStageView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/player_video_container"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content" />

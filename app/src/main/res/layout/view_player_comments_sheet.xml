@@ -5,12 +5,7 @@
     android:background="@drawable/bg_player_sheet"
     android:orientation="vertical">
 
-    <View
-        android:layout_width="36dp"
-        android:layout_height="4dp"
-        android:layout_gravity="center_horizontal"
-        android:layout_marginTop="12dp"
-        android:background="@drawable/bg_sheet_handle" />
+    <include layout="@layout/view_player_sheet_handle" />
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -74,6 +69,9 @@
         android:layout_height="0dp"
         android:layout_weight="1"
         android:clipToPadding="false"
-        android:paddingBottom="24dp"
-        android:scrollbars="vertical" />
+        android:overScrollMode="never"
+        android:paddingStart="16dp"
+        android:paddingTop="8dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="20dp" />
 </LinearLayout>

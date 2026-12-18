@@ -26,72 +26,18 @@
             android:background="@color/pure_background">
 
             <!--
-                Sheet duy nhất của trang xem: nằm sát đáy video, bo góc hai bên.
-                Tay cầm được giữ cố định ở đầu sheet; phải vuốt xuống trên tay
-                cầm (hoặc tiêu đề "Video liên quan") mới vào toàn màn hình —
-                chạm vào tay cầm không có tác dụng. Tay cầm vẫn phải giữ
-                clickable/focusable để nhận ACTION_MOVE của cú vuốt. Ở fullscreen,
-                vuốt lên trên vùng video/HUD để quay lại chế độ thường.
+                Thành phần 2: sheet thông tin/nội dung (dưới player). Tách riêng
+                với player nhưng cùng ngôn ngữ với các sheet bình luận/mô tả/
+                danh sách (bo góc + tay nắm). PlayerNativeView điều khiển layout/
+                animation của cả khối player + sheet này.
             -->
-            <!-- Thành phần 2: sheet thông tin/nội dung (dưới player) -->
-            <FrameLayout
-                android:id="@+id/player_details_sheet"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:background="@drawable/bg_player_sheet">
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:orientation="vertical">
-
-                    <FrameLayout
-                        android:id="@+id/player_details_header"
-                        android:layout_width="match_parent"
-                        android:layout_height="48dp"
-                        android:clickable="true"
-                        android:contentDescription="@string/player_swipe_down_fullscreen"
-                        android:focusable="true">
-
-                        <View
-                            android:layout_width="36dp"
-                            android:layout_height="4dp"
-                            android:layout_gravity="center_horizontal|top"
-                            android:layout_marginTop="12dp"
-                            android:background="@drawable/bg_sheet_handle" />
-                    </FrameLayout>
-
-                    <ScrollView
-                        android:id="@+id/player_details_scroll"
-                        android:layout_width="match_parent"
-                        android:layout_height="0dp"
-                        android:layout_weight="1"
-                        android:background="@null"
-                        android:clipToPadding="false"
-                        android:fillViewport="true"
-                        android:scrollbars="none">
-
-                        <LinearLayout
-                            android:id="@+id/player_details_container"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:orientation="vertical"
-                            android:paddingStart="16dp"
-                            android:paddingTop="4dp"
-                            android:paddingEnd="16dp"
-                            android:paddingBottom="32dp" />
-                    </ScrollView>
-                </LinearLayout>
-            </FrameLayout>
+            <include layout="@layout/view_player_details_sheet" />
 
             <!--
-                Khung video được vẽ sau cùng để luôn nằm trên sheet khi thu nhỏ:
-                nếu bị nội dung che sẽ trông như video biến mất giữa hiệu ứng.
+                Thành phần 1: khung video (vẽ sau để luôn nằm trên sheet khi
+                thu nhỏ, tránh bị nội dung che trong hiệu ứng).
             -->
-            <FrameLayout
-                android:id="@+id/player_video_container"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content" />
+            <include layout="@layout/view_player_video_stage" />
         </FrameLayout>
     </com.luxysiv.puretube.ui.player.MinimizeClipLayout>
 </FrameLayout>
