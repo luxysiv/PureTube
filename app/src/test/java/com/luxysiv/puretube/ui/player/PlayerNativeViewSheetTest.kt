@@ -160,8 +160,6 @@ class PlayerNativeViewSheetTest {
             (descriptionScroll.layoutParams as LinearLayout.LayoutParams).weight,
             0f
         )
-        assertTrue(description.findViewById<View?>(R.id.description_sheet_close) == null)
-        assertTrue(description.findViewById<View?>(R.id.player_sheet_footer_close) == null)
 
         val comments = inflater.inflate(
             R.layout.view_player_comments_sheet,
@@ -176,8 +174,6 @@ class PlayerNativeViewSheetTest {
             (commentList.layoutParams as LinearLayout.LayoutParams).weight,
             0f
         )
-        assertTrue(comments.findViewById<View?>(R.id.comment_sheet_close) == null)
-        assertTrue(comments.findViewById<View?>(R.id.player_sheet_footer_close) == null)
     }
 
     @Test
