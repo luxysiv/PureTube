@@ -1683,6 +1683,8 @@ class PlayerNativeView @JvmOverloads constructor(
         }
         content.findViewById<View>(R.id.comment_sheet_close)
             .setOnClickListener { sheet.dismiss() }
+        content.findViewById<View>(R.id.player_sheet_footer_close)
+            .setOnClickListener { sheet.dismiss() }
 
         // Header và hàng sắp xếp nằm ngoài RecyclerView nên đứng yên khi cuộn,
         // đồng thời không bị dựng lại mỗi lần đổi thứ tự bình luận.
@@ -1819,7 +1821,26 @@ class PlayerNativeView @JvmOverloads constructor(
         applySheetBehaviorMetrics(sheet)
         sheet.setOnShowListener {
             configureSheetWindow(sheet)
+            applySheetContainerHeight(sheet)
             sheet.behavior.state = BottomSheetBehavior.STATE_EXPANDED
+        }
+    }
+
+    /**
+     * BottomSheetDialog mặc định đo chiều cao theo nội dung, nên nội dung ngắn
+     * làm sheet bị lùn và nội dung dài bị đẩy quá đáy màn hình. Ép khung sheet
+     * luôn đầy vùng từ mép dưới video tới đáy màn hình; phần cuộn nằm trên
+     * chân dùng chung [@layout/view_player_sheet_footer] cố định ở đáy.
+     */
+    private fun applySheetContainerHeight(sheet: BottomSheetDialog) {
+        val container = sheet.findViewById<FrameLayout>(
+            com.google.android.material.R.id.design_bottom_sheet
+        ) ?: return
+        val params = container.layoutParams ?: return
+        val height = (sheetWindowHeightPx() - sheetTopOffsetPx()).coerceAtLeast(1)
+        if (params.height != height) {
+            params.height = height
+            container.layoutParams = params
         }
     }
 
@@ -1846,6 +1867,7 @@ class PlayerNativeView @JvmOverloads constructor(
             .filter { it.isShowing }
             .forEach { dialog ->
                 configureSheetWindow(dialog)
+                applySheetContainerHeight(dialog)
                 applySheetBehaviorMetrics(dialog, forceExpanded = false)
             }
     }
@@ -2077,6 +2099,8 @@ class PlayerNativeView @JvmOverloads constructor(
             .inflate(R.layout.view_player_description_sheet, null, false)
 
         content.findViewById<View>(R.id.description_sheet_close)
+            .setOnClickListener { sheet.dismiss() }
+        content.findViewById<View>(R.id.player_sheet_footer_close)
             .setOnClickListener { sheet.dismiss() }
         content.findViewById<View>(R.id.description_sheet_channel_row)
             .setOnClickListener { openCurrentChannel() }

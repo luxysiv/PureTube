@@ -3,6 +3,7 @@ package com.luxysiv.puretube.ui.player
 import android.content.Context
 import android.view.ContextThemeWrapper
 import android.view.Gravity
+import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.HorizontalScrollView
@@ -133,6 +134,47 @@ class PlayerNativeViewSheetTest {
                 .any { it.background != null }
         )
         dialog.dismiss()
+    }
+
+    /**
+     * Giới thiệu và bình luận dùng cùng form với sheet thông tin chung: khung
+     * đầy chiều cao, thân cuộn chiếm phần còn lại và chân cố định ở đáy. Nội
+     * dung ngắn không làm card lùn, nội dung dài vẫn có mép dưới nhìn thấy.
+     */
+    @Test
+    fun `description and comments sheets use full height form with fixed footer`() {
+        val baseContext = ApplicationProvider.getApplicationContext<Context>()
+        val context = ContextThemeWrapper(baseContext, R.style.Theme_MyApplication)
+        val inflater = LayoutInflater.from(context)
+
+        val description = inflater.inflate(
+            R.layout.view_player_description_sheet,
+            null,
+            false
+        ) as ViewGroup
+        assertNotNull(description.findViewById<View>(R.id.player_sheet_footer_close))
+        val descriptionScroll = description.descendants().filterIsInstance<ScrollView>().single()
+        assertEquals(0, descriptionScroll.layoutParams.height)
+        assertEquals(
+            1f,
+            (descriptionScroll.layoutParams as LinearLayout.LayoutParams).weight,
+            0f
+        )
+
+        val comments = inflater.inflate(
+            R.layout.view_player_comments_sheet,
+            null,
+            false
+        ) as ViewGroup
+        assertNotNull(comments.findViewById<View>(R.id.player_sheet_footer_close))
+        val commentList = comments.findViewById<View>(R.id.comment_sheet_list)
+        assertNotNull(commentList)
+        assertEquals(0, commentList.layoutParams.height)
+        assertEquals(
+            1f,
+            (commentList.layoutParams as LinearLayout.LayoutParams).weight,
+            0f
+        )
     }
 
     @Test

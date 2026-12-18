@@ -290,4 +290,6 @@
                 android:textSize="14sp" />
         </LinearLayout>
     </ScrollView>
+
+    <include layout="@layout/view_player_sheet_footer" />
 </LinearLayout>
