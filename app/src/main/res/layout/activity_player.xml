@@ -16,14 +16,14 @@
         android:layout_height="match_parent">
 
         <!--
-            Nền đục để khi cả trang thu nhỏ, khối nhìn thấy là một tấm thẻ liền
-            mạch thay vì lộ nền tối của cửa sổ qua các khe trong suốt.
+            Nền đen để phần hở ở 2 góc bo trên của sheet (tiếp giáp player)
+            nổi bật sạch, không lộ nền sáng.
         -->
         <FrameLayout
             android:id="@+id/player_page_root"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:background="@color/pure_background">
+            android:background="@android:color/black">
 
             <!--
                 Thành phần 2: sheet thông tin/nội dung (dưới player). Tách riêng
