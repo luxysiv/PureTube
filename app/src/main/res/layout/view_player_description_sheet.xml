@@ -15,27 +15,17 @@
         android:orientation="horizontal"
         android:paddingStart="16dp"
         android:paddingTop="4dp"
-        android:paddingEnd="8dp">
+        android:paddingEnd="16dp"
+        android:paddingBottom="12dp">
 
         <TextView
-            android:layout_width="0dp"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
             android:fontFamily="@font/plus_jakarta_sans"
             android:text="@string/player_description"
             android:textColor="@color/pure_on_surface"
             android:textSize="18sp"
             android:textStyle="bold" />
-
-        <ImageView
-            android:id="@+id/description_sheet_close"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="@string/player_close"
-            android:padding="12dp"
-            android:src="@drawable/ic_close"
-            android:tint="@color/pure_on_surface_variant" />
     </LinearLayout>
 
     <View
@@ -47,8 +37,9 @@
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
+        android:clipToPadding="false"
         android:overScrollMode="never"
-        android:scrollbars="vertical">
+        android:scrollbars="none">
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -290,6 +281,4 @@
                 android:textSize="14sp" />
         </LinearLayout>
     </ScrollView>
-
-    <include layout="@layout/view_player_sheet_footer" />
 </LinearLayout>

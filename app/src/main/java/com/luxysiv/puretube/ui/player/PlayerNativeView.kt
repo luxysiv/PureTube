@@ -1681,11 +1681,6 @@ class PlayerNativeView @JvmOverloads constructor(
             layoutManager = LinearLayoutManager(context)
             itemAnimator = null
         }
-        content.findViewById<View>(R.id.comment_sheet_close)
-            .setOnClickListener { sheet.dismiss() }
-        content.findViewById<View>(R.id.player_sheet_footer_close)
-            .setOnClickListener { sheet.dismiss() }
-
         // Header và hàng sắp xếp nằm ngoài RecyclerView nên đứng yên khi cuộn,
         // đồng thời không bị dựng lại mỗi lần đổi thứ tự bình luận.
         val sortRow = content.findViewById<LinearLayout>(R.id.comment_sheet_sort)
@@ -1829,8 +1824,8 @@ class PlayerNativeView @JvmOverloads constructor(
     /**
      * BottomSheetDialog mặc định đo chiều cao theo nội dung, nên nội dung ngắn
      * làm sheet bị lùn và nội dung dài bị đẩy quá đáy màn hình. Ép khung sheet
-     * luôn đầy vùng từ mép dưới video tới đáy màn hình; phần cuộn nằm trên
-     * chân dùng chung [@layout/view_player_sheet_footer] cố định ở đáy.
+     * luôn đầy vùng từ mép dưới video tới đáy màn hình; phần thân cuộn chiếm
+     * hết phần còn lại và giữ khoảng đệm đáy như trang player.
      */
     private fun applySheetContainerHeight(sheet: BottomSheetDialog) {
         val container = sheet.findViewById<FrameLayout>(
@@ -2098,10 +2093,6 @@ class PlayerNativeView @JvmOverloads constructor(
         val content = LayoutInflater.from(context)
             .inflate(R.layout.view_player_description_sheet, null, false)
 
-        content.findViewById<View>(R.id.description_sheet_close)
-            .setOnClickListener { sheet.dismiss() }
-        content.findViewById<View>(R.id.player_sheet_footer_close)
-            .setOnClickListener { sheet.dismiss() }
         content.findViewById<View>(R.id.description_sheet_channel_row)
             .setOnClickListener { openCurrentChannel() }
         content.findViewById<View>(R.id.description_sheet_subscribe)

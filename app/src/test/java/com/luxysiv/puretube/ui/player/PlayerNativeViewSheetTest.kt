@@ -139,11 +139,11 @@ class PlayerNativeViewSheetTest {
 
     /**
      * Giới thiệu và bình luận dùng cùng form với sheet thông tin chung: khung
-     * đầy chiều cao, thân cuộn chiếm phần còn lại và chân cố định ở đáy. Nội
-     * dung ngắn không làm card lùn, nội dung dài vẫn có mép dưới nhìn thấy.
+     * đầy chiều cao, thân cuộn chiếm phần còn lại và chừa khoảng đáy như trang
+     * player. Nội dung ngắn không làm card lùn, nội dung dài vẫn cuộn hết.
      */
     @Test
-    fun `description and comments sheets use full height form with fixed footer`() {
+    fun `description and comments sheets use full height scroll body`() {
         val baseContext = ApplicationProvider.getApplicationContext<Context>()
         val context = ContextThemeWrapper(baseContext, R.style.Theme_MyApplication)
         val inflater = LayoutInflater.from(context)
@@ -153,7 +153,6 @@ class PlayerNativeViewSheetTest {
             null,
             false
         ) as ViewGroup
-        assertNotNull(description.findViewById<View>(R.id.player_sheet_footer_close))
         val descriptionScroll = description.descendants().filterIsInstance<ScrollView>().single()
         assertEquals(0, descriptionScroll.layoutParams.height)
         assertEquals(
@@ -161,13 +160,14 @@ class PlayerNativeViewSheetTest {
             (descriptionScroll.layoutParams as LinearLayout.LayoutParams).weight,
             0f
         )
+        assertTrue(description.findViewById<View?>(R.id.description_sheet_close) == null)
+        assertTrue(description.findViewById<View?>(R.id.player_sheet_footer_close) == null)
 
         val comments = inflater.inflate(
             R.layout.view_player_comments_sheet,
             null,
             false
         ) as ViewGroup
-        assertNotNull(comments.findViewById<View>(R.id.player_sheet_footer_close))
         val commentList = comments.findViewById<View>(R.id.comment_sheet_list)
         assertNotNull(commentList)
         assertEquals(0, commentList.layoutParams.height)
@@ -176,6 +176,8 @@ class PlayerNativeViewSheetTest {
             (commentList.layoutParams as LinearLayout.LayoutParams).weight,
             0f
         )
+        assertTrue(comments.findViewById<View?>(R.id.comment_sheet_close) == null)
+        assertTrue(comments.findViewById<View?>(R.id.player_sheet_footer_close) == null)
     }
 
     @Test
