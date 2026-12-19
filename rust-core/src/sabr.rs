@@ -784,7 +784,7 @@ fn pb_buffered_range(out: &mut Vec<u8>, format: &Format, track: &Track) {
 }
 
 fn pb_varint_field(out: &mut Vec<u8>, field: u64, value: u64) {
-    write_pb_varint(out, (field << 3) | 0);
+    write_pb_varint(out, field << 3);
     write_pb_varint(out, value);
 }
 
