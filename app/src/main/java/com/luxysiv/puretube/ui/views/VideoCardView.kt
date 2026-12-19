@@ -3,6 +3,7 @@ package com.luxysiv.puretube.ui.views
 import android.content.Context
 import android.util.AttributeSet
 import android.view.LayoutInflater
+import android.view.MotionEvent
 import android.view.View
 import android.widget.ImageButton
 import android.widget.ImageView
@@ -12,6 +13,7 @@ import android.widget.TextView
 import coil.load
 import com.luxysiv.puretube.R
 import com.luxysiv.puretube.data.model.VideoItem
+import com.luxysiv.puretube.data.repository.YouTubeDataRepository
 
 /**
  * Thẻ video đầy đủ native (thumbnail 16:9 phía trên, thông tin kênh bên dưới).
@@ -63,6 +65,12 @@ class VideoCardView @JvmOverloads constructor(
 
         setOnClickListener {
             video?.let { actions?.onClick?.invoke(it) }
+        }
+        setOnTouchListener { _, event ->
+            if (event.action == MotionEvent.ACTION_DOWN) {
+                video?.id?.let { YouTubeDataRepository.warmUp(it) }
+            }
+            false
         }
         menuButton.setOnClickListener {
             val current = video ?: return@setOnClickListener

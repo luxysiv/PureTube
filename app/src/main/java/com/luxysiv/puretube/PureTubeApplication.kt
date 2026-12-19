@@ -5,6 +5,7 @@ import android.app.Application
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import com.luxysiv.puretube.core.JavaScriptBridge
 import com.luxysiv.puretube.player.PlaybackControllerProvider
 import com.luxysiv.puretube.ui.base.PageActivity
 import com.luxysiv.puretube.ui.home.HomeActivity
@@ -32,6 +33,8 @@ class PureTubeApplication : Application(), Application.ActivityLifecycleCallback
 
     override fun onCreate() {
         super.onCreate()
+        // Warm WebView sớm để PO token/visitorData có sẵn khi bấm play; không block.
+        JavaScriptBridge.initialize(this)
         registerActivityLifecycleCallbacks(this)
     }
 
