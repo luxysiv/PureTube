@@ -33,6 +33,7 @@ pub fn playback(
     video_id: &str,
     po_token: Option<&str>,
     visitor_data: Option<&str>,
+    sabr_po_token: Option<&str>,
 ) -> Option<PlayerResult> {
     if video_id.trim().is_empty() {
         return None;
@@ -65,6 +66,10 @@ pub fn playback(
         .map(str::to_owned)
         .or_else(|| ytcfg_string(&watch, "VISITOR_DATA"));
 
+    // Trang watch đã nhúng sẵn player response cho chính visitor/IP này. Giữ lại
+    // làm fallback khi /player từ chối vì token/WebView chưa sẵn sàng.
+    let watch_root = initial_player_response(&watch).filter(is_playable);
+
     let cpn = http::content_playback_nonce();
     let endpoint = format!("{PLAYER_URL}&key={api_key}");
     let payload = build_player_payload(
@@ -80,17 +85,13 @@ pub fn playback(
         http::DESKTOP_USER_AGENT,
         &[],
         true,
-    )?;
-    let mut root = json::parse_object(Some(raw.as_str()))?;
-
-    let status = root
-        .get("playabilityStatus")
-        .and_then(|s| s.get("status"))
-        .and_then(Value::as_str)
-        .unwrap_or("");
-    if !status.is_empty() && status != "OK" {
-        return None;
-    }
+    )
+    .ok();
+    let mut root = raw
+        .as_deref()
+        .and_then(json::parse_object)
+        .filter(is_playable)
+        .or(watch_root)?;
 
     let player_js = player_js.or_else(|| player_js_url.as_deref().and_then(fetch_player_js));
     let cipher = Cipher::from_js(player_js);
@@ -101,7 +102,7 @@ pub fn playback(
     let mut result = player::build_result(&root, Some(cpn.as_str())).or_else(|| {
         crate::sabr::resolve_playback(
             &root,
-            po_token,
+            sabr_po_token.or(po_token),
             visitor.as_deref(),
             Some(cpn.as_str()),
             &client_version,
@@ -349,6 +350,22 @@ fn set_query_param(url: &str, key: &str, value: &str) -> String {
     format!("{base}?{}", pairs.join("&"))
 }
 
+/// Đọc `ytInitialPlayerResponse` được nhúng trong HTML trang watch.
+/// Dùng stream parser của serde_json để cắt đúng object đầu tiên sau marker.
+fn initial_player_response(watch: &str) -> Option<Value> {
+    const MARKER: &str = "var ytInitialPlayerResponse = ";
+    let start = watch.find(MARKER)? + MARKER.len();
+    serde_json::Deserializer::from_str(&watch[start..])
+        .into_iter::<Value>()
+        .next()?
+        .ok()
+}
+
+fn is_playable(root: &Value) -> bool {
+    let status = json::str_key(root.get("playabilityStatus"), "status");
+    status.is_empty() || status == "OK"
+}
+
 fn ytcfg_string(watch: &str, key: &str) -> Option<String> {
     let pattern = format!(r#""{}"\s*:\s*"([^"]+)""#, regex::escape(key));
     Regex::new(&pattern)
@@ -538,5 +555,22 @@ mod tests {
         let url = json::str_key(Some(&format), "url");
         assert!(url.contains("sig=done"), "{url}");
         assert!(url.contains("n=old"), "{url}");
+    }
+
+    #[test]
+    fn reads_embedded_watch_player_response() {
+        let watch = r#"<script>var ytInitialPlayerResponse = {"playabilityStatus":{"status":"OK"},"streamingData":{"serverAbrStreamingUrl":"https://googlevideo.com/videoplayback"}};</script>"#;
+        let root = initial_player_response(watch).expect("embedded response");
+        assert!(is_playable(&root));
+        assert_eq!(
+            json::str_key(root.get("streamingData"), "serverAbrStreamingUrl"),
+            "https://googlevideo.com/videoplayback"
+        );
+    }
+
+    #[test]
+    fn rejects_unplayable_player_response() {
+        let root = j!({ "playabilityStatus": { "status": "UNPLAYABLE" } });
+        assert!(!is_playable(&root));
     }
 }

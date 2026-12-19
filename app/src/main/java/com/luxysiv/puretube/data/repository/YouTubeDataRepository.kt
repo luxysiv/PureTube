@@ -118,20 +118,25 @@ object YouTubeDataRepository {
      * nạp muộn qua [getPlaybackExtras] để bấm play không chờ phần phụ.
      */
     suspend fun getPlaybackData(video: VideoItem): AppResult<PlaybackData> {
-        // Hai token phía trình duyệt lấy song song, có ngân sách cố định: không để WebView
-        // làm chậm đường phát. Hết giờ thì vẫn resolve client thường.
+        // `/player` cần token gắn videoId; GVS/SABR cần token gắn visitorData.
+        // Lấy visitor và token player song song, rồi mint token GVS ngay khi có
+        // visitor. Có ngân sách cố định: WebView chậm không được chặn đường phát.
         val tokens = withTimeoutOrNull(JS_TOKEN_TIMEOUT_MS) {
             coroutineScope {
-                val po = async { JavaScriptBridge.mint(video.id) }
-                val visitor = async { JavaScriptBridge.visitorData() }
-                po.await() to visitor.await()
+                val visitorDeferred = async { JavaScriptBridge.visitorData() }
+                val playerToken = async { JavaScriptBridge.mint(video.id) }
+                val visitor = visitorDeferred.await()
+                val gvsToken = visitor?.let { JavaScriptBridge.mint(it) }
+                Triple(playerToken.await(), visitor, gvsToken)
             }
         }
         val poToken = tokens?.first
         val visitorData = tokens?.second
+        val sabrPoToken = tokens?.third
         return fetch("playback", {
             put("videoId", video.id)
             put("poToken", poToken)
+            put("sabrPoToken", sabrPoToken)
             put("visitorData", visitorData)
             put("subtitlePoToken", poToken)
         }) { raw -> CoreJson.playbackData(raw) }

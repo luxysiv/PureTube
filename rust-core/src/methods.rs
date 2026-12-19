@@ -166,17 +166,25 @@ fn load_more_feed(category: &str) -> Result<HomeFeedPage, String> {
 fn playback_payload(video_id: &str, request: &Value) -> Result<String, String> {
     let video_id = video_id.to_owned();
     let po = opt_s(request, "poToken");
+    let sabr_po = opt_s(request, "sabrPoToken");
     let visitor = opt_s(request, "visitorData");
     Ok(resolve_cached(
         &video_id.clone(),
-        move || match extractor::playback(&video_id, po.as_deref(), visitor.as_deref()) {
-            Some(result) => serde_json::to_string(&PlaybackData {
-                plan: Some(result.plan),
-                related: Vec::new(),
-                details: Some(result.details),
-            })
-            .unwrap_or_else(|_| json!({ "error": "serialize playback" }).to_string()),
-            None => json!({ "error": "playback unavailable" }).to_string(),
+        move || {
+            match extractor::playback(
+                &video_id,
+                po.as_deref(),
+                visitor.as_deref(),
+                sabr_po.as_deref(),
+            ) {
+                Some(result) => serde_json::to_string(&PlaybackData {
+                    plan: Some(result.plan),
+                    related: Vec::new(),
+                    details: Some(result.details),
+                })
+                .unwrap_or_else(|_| json!({ "error": "serialize playback" }).to_string()),
+                None => json!({ "error": "playback unavailable" }).to_string(),
+            }
         },
     ))
 }
