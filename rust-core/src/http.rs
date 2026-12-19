@@ -8,13 +8,6 @@ use ureq::Agent;
 
 pub const DESKTOP_USER_AGENT: &str =
     "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
-pub const IOS_USER_AGENT: &str =
-    "com.google.ios.youtube/21.03.2 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)";
-pub const ANDROID_USER_AGENT: &str =
-    "com.google.android.youtube/21.03.36 (Linux; U; Android 15; VN) gzip";
-pub const VISIONOS_USER_AGENT: &str =
-    "com.google.visionos.youtube/1.04(RealityDevice17,1; U; CPU visionOS 26_6_0 like Mac OS X; VN)";
-
 const NONCE_ALPHABET: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 
 static AGENT: Lazy<Agent> = Lazy::new(|| {
@@ -24,6 +17,10 @@ static AGENT: Lazy<Agent> = Lazy::new(|| {
         .timeout_write(Duration::from_secs(15))
         .build()
 });
+
+pub fn agent() -> &'static Agent {
+    &AGENT
+}
 
 static NONCE_COUNTER: AtomicU64 = AtomicU64::new(0);
 

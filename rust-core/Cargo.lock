@@ -1058,6 +1058,7 @@ version = "0.1.0"
 dependencies = [
  "base64 0.21.7",
  "boa_engine",
+ "flate2",
  "jni",
  "lru",
  "once_cell",

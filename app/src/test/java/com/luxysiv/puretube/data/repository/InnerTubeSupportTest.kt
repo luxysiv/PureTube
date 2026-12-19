@@ -2,7 +2,6 @@ package com.luxysiv.puretube.data.repository
 
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -11,7 +10,7 @@ import org.robolectric.annotation.Config
 
 /**
  * Kiểm tra các tiện ích InnerTube dùng chung: đọc số kiểu Việt Nam, MIME/codec
- * và tách luồng phát từ response `player`.
+ * và nonce phát an toàn cho URL.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -63,68 +62,6 @@ class InnerTubeSupportTest {
     }
 
     @Test
-    fun `parses adaptive streams, progressive fallback and duration`() {
-        val root = JSONObject(
-            """
-            {
-              "playabilityStatus": { "status": "OK" },
-              "videoDetails": { "lengthSeconds": "213", "isLive": false },
-              "streamingData": {
-                "adaptiveFormats": [
-                  {
-                    "itag": 137,
-                    "url": "https://rr1.googlevideo.com/videoplayback?itag=137",
-                    "mimeType": "video/mp4; codecs=\"avc1.640028\"",
-                    "width": 1920,
-                    "height": 1080,
-                    "fps": 30,
-                    "bitrate": 4000000,
-                    "initRange": { "start": "0", "end": "799" },
-                    "indexRange": { "start": "800", "end": "1999" },
-                    "approxDurationMs": "213000"
-                  },
-                  {
-                    "itag": 140,
-                    "url": "https://rr1.googlevideo.com/videoplayback?itag=140",
-                    "mimeType": "audio/mp4; codecs=\"mp4a.40.2\"",
-                    "bitrate": 128000,
-                    "averageBitrate": 127000,
-                    "audioSampleRate": "48000",
-                    "audioChannels": 2,
-                    "initRange": { "start": "0", "end": "599" },
-                    "indexRange": { "start": "600", "end": "1199" },
-                    "approxDurationMs": "213000"
-                  }
-                ],
-                "formats": [
-                  {
-                    "itag": 18,
-                    "url": "https://rr1.googlevideo.com/videoplayback?itag=18",
-                    "mimeType": "video/mp4; codecs=\"avc1.42001E, mp4a.40.2\"",
-                    "width": 640,
-                    "height": 360
-                  }
-                ],
-                "hlsManifestUrl": "https://manifest.googlevideo.com/api/manifest/hls_variant/id"
-              }
-            }
-            """.trimIndent()
-        )
-
-        val streams = YouTubePlayerDataSource.parseMediaStreams(root)
-
-        assertEquals(1, streams.dashVideos.size)
-        assertEquals(1080, streams.dashVideos[0].height)
-        assertEquals(1, streams.dashAudios.size)
-        assertEquals(48_000, streams.dashAudios[0].sampleRate)
-        assertEquals(1, streams.progressive.size)
-        assertEquals(360, streams.progressive[0].height)
-        assertEquals(213L, streams.durationSeconds)
-        assertFalse(streams.isLive)
-        assertTrue(streams.hlsUrl!!.startsWith("https://manifest.googlevideo.com"))
-    }
-
-    @Test
     fun `generates url safe content playback nonce`() {
         val cpn = InnerTubeHttp.generateContentPlaybackNonce()
 
@@ -133,55 +70,4 @@ class InnerTubeSupportTest {
         assertEquals(12, InnerTubeHttp.generateTParameter().length)
     }
 
-    @Test
-    fun `appends content playback nonce to playable urls only once`() {
-        val root = JSONObject(
-            """
-            {
-              "videoDetails": { "lengthSeconds": "60" },
-              "streamingData": {
-                "adaptiveFormats": [
-                  {
-                    "itag": 137,
-                    "url": "https://rr1.googlevideo.com/videoplayback?itag=137",
-                    "mimeType": "video/mp4; codecs=\"avc1.640028\"",
-                    "width": 1920,
-                    "height": 1080,
-                    "bitrate": 4000000,
-                    "initRange": { "start": "0", "end": "799" },
-                    "indexRange": { "start": "800", "end": "1999" }
-                  },
-                  {
-                    "itag": 140,
-                    "url": "https://rr1.googlevideo.com/videoplayback?itag=140&cpn=OLD",
-                    "mimeType": "audio/mp4; codecs=\"mp4a.40.2\"",
-                    "bitrate": 128000,
-                    "initRange": { "start": "0", "end": "599" },
-                    "indexRange": { "start": "600", "end": "1199" }
-                  }
-                ],
-                "formats": [
-                  {
-                    "itag": 18,
-                    "url": "https://rr1.googlevideo.com/videoplayback?itag=18",
-                    "mimeType": "video/mp4; codecs=\"avc1.42001E, mp4a.40.2\"",
-                    "height": 360
-                  }
-                ],
-                "hlsManifestUrl": "https://manifest.googlevideo.com/api/manifest/hls_variant/id"
-              }
-            }
-            """.trimIndent()
-        )
-
-        val streams = YouTubePlayerDataSource.parseMediaStreams(root, cpn = "TEST_CPN-123456")
-
-        assertTrue(streams.dashVideos[0].url.endsWith("&cpn=TEST_CPN-123456"))
-        assertEquals(
-            "https://rr1.googlevideo.com/videoplayback?itag=140&cpn=OLD",
-            streams.dashAudios[0].url
-        )
-        assertTrue(streams.progressive[0].url.endsWith("&cpn=TEST_CPN-123456"))
-        assertFalse(streams.hlsUrl!!.contains("cpn="))
-    }
 }

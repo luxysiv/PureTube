@@ -1,7 +1,7 @@
 //! Extractor WEB: lấy playability bằng client WEB rồi tự giải mã link phát.
 //!
-//! Đây là đường phát duy nhất của app. Khác với cách cũ (thử lần lượt
-//! VISIONOS → IOS → ANDROID → ANDROID_VR rồi dùng URL có sẵn), extractor:
+//! Đây là đường phát duy nhất của app. Khác với chuỗi multi-client cũ,
+//! extractor chỉ dùng một client WEB cho mọi nguồn phát:
 //!   - đọc watch page để lấy API key / visitorData / signatureTimestamp / jsUrl,
 //!   - gọi InnerTube player với `params=2AMB` và cpn,
 //!   - dùng hàm JS trích từ player.js (chạy bằng Boa) để giải mã `s`/`n`,
@@ -96,16 +96,17 @@ pub fn playback(
     let cipher = Cipher::from_js(player_js);
     decipher_streaming_data(&mut root, &cipher);
 
-    // Một số session YouTube chỉ trả `serverAbrStreamingUrl` (SABR), không có
-    // URL tải cho client WEB. Khi đó dùng client ANDROID trong chính extractor
-    // để lấy URL trực tiếp; không quay lại chuỗi multi-client cũ của Kotlin.
-    let root = if has_playable_formats(&root) {
-        root
-    } else {
-        android_direct_playback(video_id, &api_key, &cipher)?
-    };
-
-    let mut result = player::build_result(&root, Some(cpn.as_str()))?;
+    // WEB-only: ưu tiên URL trực tiếp sau khi decipher. Nếu session chỉ có
+    // serverAbrStreamingUrl (SABR), dùng client SABR thật (protobuf/UMP).
+    let mut result = player::build_result(&root, Some(cpn.as_str())).or_else(|| {
+        crate::sabr::resolve_playback(
+            &root,
+            po_token,
+            visitor.as_deref(),
+            Some(cpn.as_str()),
+            &client_version,
+        )
+    })?;
     if result.plan.subtitles.is_empty() {
         let captions = player::fetch_caption_tracks(video_id);
         if !captions.is_empty() {
@@ -113,75 +114,6 @@ pub fn playback(
         }
     }
     Some(result)
-}
-
-/// Có ít nhất một format có thể tải trực tiếp (URL hoặc signatureCipher cần giải mã).
-fn has_playable_formats(root: &Value) -> bool {
-    root.get("streamingData")
-        .map(|streaming| {
-            ["formats", "adaptiveFormats"].iter().any(|key| {
-                streaming
-                    .get(key)
-                    .and_then(Value::as_array)
-                    .map(|formats| {
-                        formats.iter().any(|format| {
-                            !json::str_key(Some(format), "url").is_empty()
-                                || !json::str_key(Some(format), "signatureCipher").is_empty()
-                        })
-                    })
-                    .unwrap_or(false)
-            })
-        })
-        .unwrap_or(false)
-}
-
-/// Fallback cho session SABR-only: client ANDROID với `params=2AMB` vẫn trả
-/// URL googlevideo có `sig`, không cần decipher hay PO token.
-fn android_direct_playback(video_id: &str, api_key: &str, cipher: &Cipher) -> Option<Value> {
-    let payload = android_player_payload(video_id);
-    let endpoint = format!("{PLAYER_URL}&key={api_key}");
-    let raw = http::post_json(
-        &endpoint,
-        &payload.to_string(),
-        http::ANDROID_USER_AGENT,
-        &[],
-        true,
-    )?;
-    let mut root = json::parse_object(Some(raw.as_str()))?;
-    let status = root
-        .get("playabilityStatus")
-        .and_then(|s| s.get("status"))
-        .and_then(Value::as_str)
-        .unwrap_or("");
-    if !status.is_empty() && status != "OK" {
-        return None;
-    }
-    decipher_streaming_data(&mut root, cipher);
-    has_playable_formats(&root).then_some(root)
-}
-
-fn android_player_payload(video_id: &str) -> Value {
-    j!({
-        "context": {
-            "client": {
-                "clientName": "ANDROID",
-                "clientVersion": "21.03.36",
-                "hl": "vi",
-                "gl": "VN",
-                "utcOffsetMinutes": 0
-            },
-            "request": {
-                "internalExperimentFlags": [],
-                "useSsl": true
-            },
-            "user": {
-                "lockedSafetyMode": false
-            }
-        },
-        "videoId": video_id,
-        "contentCheckOk": true,
-        "racyCheckOk": true
-    })
 }
 
 fn build_player_payload(
@@ -309,6 +241,21 @@ fn decipher_streaming_data(root: &mut Value, cipher: &Cipher) {
             for format in formats {
                 decipher_format(format, cipher);
             }
+        }
+    }
+
+    // serverAbrStreamingUrl có thể mang cùng tham số `s`/`sp` như format thường.
+    // Giữ nguyên URL nếu JS không giải mã được để SABR vẫn có cơ hội chạy.
+    let raw = json::str_key(Some(streaming), "serverAbrStreamingUrl");
+    if raw.is_empty() {
+        return;
+    }
+    let mut wrapper = j!({ "url": raw.clone() });
+    decipher_format(&mut wrapper, cipher);
+    let decoded = json::str_key(Some(&wrapper), "url");
+    if !decoded.is_empty() && decoded != raw {
+        if let Some(obj) = streaming.as_object_mut() {
+            obj.insert("serverAbrStreamingUrl".to_owned(), j!(decoded));
         }
     }
 }
@@ -506,36 +453,28 @@ mod tests {
     }
 
     #[test]
-    fn detects_sabr_only_player_response() {
-        let sabr_only = j!({
-            "streamingData": {
-                "adaptiveFormats": [{ "itag": 137, "mimeType": "video/mp4" }],
-                "serverAbrStreamingUrl": "https://googlevideo.com/videoplayback"
-            }
-        });
-        assert!(!has_playable_formats(&sabr_only));
-
-        let direct = j!({
-            "streamingData": {
-                "adaptiveFormats": [{ "itag": 137, "url": "https://googlevideo.com/videoplayback?sig=x" }]
-            }
-        });
-        assert!(has_playable_formats(&direct));
-    }
-
-    #[test]
-    fn android_fallback_payload_keeps_params_compatible_client() {
-        let payload = android_player_payload("Hc-NN30nj0A");
+    fn web_player_payload_uses_web_client_and_po_token() {
+        let payload = build_player_payload(
+            "Hc-NN30nj0A",
+            "2.20250312.04.00",
+            Some("visitor-1"),
+            Some("po-token"),
+            19940,
+        );
         assert_eq!(
             payload["context"]["client"]["clientName"].as_str(),
-            Some("ANDROID")
+            Some("WEB")
         );
         assert_eq!(
-            payload["context"]["client"]["clientVersion"].as_str(),
-            Some("21.03.36")
+            payload["context"]["client"]["visitorData"].as_str(),
+            Some("visitor-1")
+        );
+        assert_eq!(
+            payload["context"]["serviceIntegrityDimensions"]["poToken"].as_str(),
+            Some("po-token")
         );
         assert_eq!(payload["videoId"].as_str(), Some("Hc-NN30nj0A"));
-        assert!(payload.get("playbackContext").is_none());
+        assert_eq!(payload.as_object().map_or(0, |obj| obj.len()), 5);
     }
 
     #[test]
