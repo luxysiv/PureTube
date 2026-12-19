@@ -88,7 +88,7 @@ pub fn playback(
     );
     let mut root = raw
         .as_deref()
-        .and_then(json::parse_object)
+        .and_then(|text| json::parse_object(Some(text)))
         .filter(is_playable)
         .or(watch_root)?;
 
