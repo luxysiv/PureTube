@@ -16,7 +16,9 @@ use serde_json::json;
 use std::collections::HashMap;
 
 mod dash;
+mod extractor;
 mod http;
+mod js;
 mod json;
 mod methods;
 mod misc;
@@ -88,14 +90,16 @@ pub fn parse_expire_seconds(uri: &str) -> Option<u64> {
 /// TTL cache: `expire - now - 10 phút`, fallback 30 phút khi không đọc được
 /// hoặc khi khoảng cách còn lại không an toàn.
 pub fn playback_ttl_ms(first_uri: &str, now_ms: u64) -> u64 {
-    let ttl = parse_expire_seconds(first_uri).and_then(|expire_sec| {
-        let expire_ms = expire_sec.saturating_mul(1000);
-        expire_ms
-            .checked_sub(now_ms)?
-            .checked_sub(EXPIRE_SAFETY_MARGIN.as_millis() as u64)
-    });
-    ttl.filter(|ms| *ms > 0)
-        .unwrap_or(DEFAULT_PLAYBACK_TTL.as_millis() as u64)
+    expire_ttl_ms(first_uri, now_ms).unwrap_or(DEFAULT_PLAYBACK_TTL.as_millis() as u64)
+}
+
+fn expire_ttl_ms(uri: &str, now_ms: u64) -> Option<u64> {
+    let expire_sec = parse_expire_seconds(uri)?;
+    let expire_ms = expire_sec.saturating_mul(1000);
+    let ttl = expire_ms
+        .checked_sub(now_ms)?
+        .checked_sub(EXPIRE_SAFETY_MARGIN.as_millis() as u64)?;
+    (ttl > 0).then_some(ttl)
 }
 
 fn cache_get(key: &str) -> Option<String> {
@@ -178,22 +182,33 @@ where
 }
 
 fn ttl_from_result(raw: &str) -> u64 {
-    let first_uri = serde_json::from_str::<serde_json::Value>(raw)
+    let now = now_epoch_ms();
+    let uris: Vec<String> = serde_json::from_str::<serde_json::Value>(raw)
         .ok()
         .and_then(|value| {
             value
-                .get("plan")
-                .and_then(|p| p.get("candidates"))
-                .and_then(serde_json::Value::as_array)
-                .and_then(|items| items.first())
-                .and_then(|item| item.get("uri"))
-                .and_then(serde_json::Value::as_str)
-                .map(str::to_owned)
-        });
-    match first_uri {
-        Some(uri) => playback_ttl_ms(&uri, now_epoch_ms()),
-        None => DEFAULT_PLAYBACK_TTL.as_millis() as u64,
+                .get("plan")?
+                .get("candidates")?
+                .as_array()
+                .map(|items| {
+                    items
+                        .iter()
+                        .filter_map(|item| item.get("uri")?.as_str().map(str::to_owned))
+                        .collect()
+                })
+        })
+        .unwrap_or_default();
+
+    // Candidate đầu có thể là data: DASH manifest (không có expire=), nên phải
+    // tìm URL googlevideo đầu tiên có expire= thay vì chỉ đọc candidates[0].
+    for uri in uris {
+        if uri.contains("googlevideo") {
+            if let Some(ttl) = expire_ttl_ms(&uri, now) {
+                return ttl;
+            }
+        }
     }
+    DEFAULT_PLAYBACK_TTL.as_millis() as u64
 }
 
 /// Resolve có cache + coalesce theo `videoId`. TTL được tính từ kết quả thật.
@@ -299,6 +314,17 @@ mod tests {
         let uri = format!("https://x/googlevideo?expire={expire_sec}");
         let ttl = playback_ttl_ms(&uri, now_ms);
         assert_eq!(ttl, 15 * 60 * 1000);
+    }
+
+    #[test]
+    fn ttl_skips_dash_data_uri_and_reads_googlevideo_candidate() {
+        let now_sec = now_epoch_ms() / 1000;
+        let expire = now_sec + 25 * 60;
+        let raw = format!(
+            r#"{{"plan":{{"candidates":[{{"uri":"data:application/dash+xml;base64,AAAA"}},{{"uri":"https://rr3---sn.googlevideo.com/videoplayback?expire={expire}&id=x"}}]}}}}"#
+        );
+        let ttl = ttl_from_result(&raw);
+        assert!((14 * 60 * 1000..=15 * 60 * 1000).contains(&ttl), "{ttl}");
     }
 
     #[test]
