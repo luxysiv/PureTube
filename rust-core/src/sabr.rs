@@ -228,9 +228,7 @@ pub fn resolve_playback(
         rebuild_query(&mut session.url, cpn, session.request_number);
     }
 
-    if audio_track.total_bytes() == 0
-        && video_track.as_ref().map_or(0, Track::total_bytes) == 0
-    {
+    if audio_track.total_bytes() == 0 && video_track.as_ref().map_or(0, Track::total_bytes) == 0 {
         return None;
     }
 
@@ -497,12 +495,7 @@ fn pick_audio(formats: &[Format]) -> Option<Format> {
     formats
         .iter()
         .filter(|format| format.is_audio)
-        .max_by_key(|format| {
-            (
-                format.bitrate,
-                i32::from(format.mime_type.contains("mp4")),
-            )
-        })
+        .max_by_key(|format| (format.bitrate, i32::from(format.mime_type.contains("mp4"))))
         .cloned()
 }
 
@@ -886,11 +879,7 @@ fn read_ump_varint(buf: &[u8], pos: usize) -> Option<(u64, usize)> {
     let value = match len {
         1 => u64::from(bytes[0]),
         2 => u64::from(bytes[0] & 0x3f) | (u64::from(bytes[1]) << 6),
-        3 => {
-            u64::from(bytes[0] & 0x1f)
-                | (u64::from(bytes[1]) << 5)
-                | (u64::from(bytes[2]) << 13)
-        }
+        3 => u64::from(bytes[0] & 0x1f) | (u64::from(bytes[1]) << 5) | (u64::from(bytes[2]) << 13),
         4 => {
             u64::from(bytes[0] & 0x0f)
                 | (u64::from(bytes[1]) << 4)
@@ -1045,9 +1034,8 @@ fn handle_connection(mut stream: TcpStream, server: Arc<SabrServer>) {
 }
 
 fn send_not_found(stream: &mut TcpStream) {
-    let _ = stream.write_all(
-        b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
-    );
+    let _ = stream
+        .write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
 }
 
 fn parse_range(request: &str, len: usize) -> (usize, usize) {
@@ -1132,11 +1120,7 @@ fn segment_timeline(track: &Track) -> String {
             cursor
         };
         let duration = segment.duration_ms.max(1);
-        timeline.push_str(&format!(
-            "<S t=\"{}\" d=\"{}\"/>",
-            start.max(0),
-            duration
-        ));
+        timeline.push_str(&format!("<S t=\"{}\" d=\"{}\"/>", start.max(0), duration));
         cursor = start + duration;
     }
     timeline
@@ -1225,7 +1209,17 @@ mod tests {
 
     #[test]
     fn ump_varints_round_trip() {
-        for value in [0, 1, 127, 128, 300, 16_383, 16_384, 1_000_000, u32::MAX as u64] {
+        for value in [
+            0,
+            1,
+            127,
+            128,
+            300,
+            16_383,
+            16_384,
+            1_000_000,
+            u32::MAX as u64,
+        ] {
             let mut bytes = Vec::new();
             write_ump_varint(&mut bytes, value);
             assert_eq!(read_ump_varint(&bytes, 0), Some((value, bytes.len())));
@@ -1308,7 +1302,10 @@ mod tests {
         let outcome = parse_response(&data, "video-1", &mut audio, None);
         assert!(outcome.added_media);
         assert_eq!(
-            audio.segments.get(&1).map(|segment| segment.data.as_slice()),
+            audio
+                .segments
+                .get(&1)
+                .map(|segment| segment.data.as_slice()),
             Some(b"abcd".as_slice())
         );
         assert_eq!(audio.last_end_ms, 5000);
@@ -1327,7 +1324,10 @@ mod tests {
         let mut audio = Track::new(&audio_format());
         let outcome = parse_response(&data, "video-1", &mut audio, None);
         assert_eq!(outcome.backoff_ms, Some(120));
-        assert_eq!(outcome.playback_cookie.as_deref(), Some(b"cookie-1".as_slice()));
+        assert_eq!(
+            outcome.playback_cookie.as_deref(),
+            Some(b"cookie-1".as_slice())
+        );
     }
 
     #[test]
