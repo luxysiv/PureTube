@@ -1,4 +1,4 @@
-//! Port of `YouTubePlayerDataSource.kt` (playback resolution) + stream parsing.
+//! Parser streamingData/caption. Việc resolve và giải mã nằm ở `extractor`.
 
 use crate::dash;
 use crate::http;
@@ -8,12 +8,7 @@ use base64::engine::general_purpose::STANDARD as BASE64_STANDARD;
 use base64::Engine;
 use serde_json::Value;
 
-const PLAYER_URL: &str = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false&params=2AMB";
-const PLAYER_URL_FALLBACK: &str = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false";
-const GAPIS_PLAYER_URL: &str = "https://youtubei.googleapis.com/youtubei/v1/player";
-const VISITOR_ID_URL: &str = "https://www.youtube.com/youtubei/v1/visitor_id?prettyPrint=false";
-const VISIONOS_API_FORMAT_VERSION: &str = "2";
-
+const CAPTION_PLAYER_URL: &str = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false";
 const MIME_DASH: &str = "application/dash+xml";
 const MIME_HLS: &str = "application/x-mpegURL";
 const MIME_MP4: &str = "video/mp4";
@@ -73,264 +68,7 @@ pub struct YouTubeMediaStreams {
     pub is_live: bool,
 }
 
-#[derive(Clone, Debug)]
-struct PlayerClient {
-    name: &'static str,
-    version: &'static str,
-    user_agent: &'static str,
-    extras: Vec<(&'static str, Value)>,
-    is_vision_os: bool,
-}
-
-fn visionos_client() -> PlayerClient {
-    PlayerClient {
-        name: "VISIONOS",
-        version: "1.04",
-        user_agent: http::VISIONOS_USER_AGENT,
-        extras: vec![
-            ("clientScreen", json!("WATCH")),
-            ("platform", json!("MOBILE")),
-            ("deviceMake", json!("Apple")),
-            ("deviceModel", json!("RealityDevice17,1")),
-            ("osName", json!("visionOS")),
-            ("osVersion", json!("26.6.0.23O770")),
-        ],
-        is_vision_os: true,
-    }
-}
-
-fn clients() -> Vec<PlayerClient> {
-    vec![
-        visionos_client(),
-        PlayerClient {
-            name: "IOS",
-            version: "21.03.2",
-            user_agent: http::IOS_USER_AGENT,
-            extras: vec![
-                ("clientScreen", json!("WATCH")),
-                ("platform", json!("MOBILE")),
-                ("deviceMake", json!("Apple")),
-                ("deviceModel", json!("iPhone16,2")),
-                ("osName", json!("iPhone")),
-                ("osVersion", json!("18.3.2.22D82")),
-            ],
-            is_vision_os: false,
-        },
-        PlayerClient {
-            name: "ANDROID",
-            version: "21.03.36",
-            user_agent: http::ANDROID_USER_AGENT,
-            extras: vec![
-                ("clientScreen", json!("WATCH")),
-                ("platform", json!("MOBILE")),
-                ("osName", json!("Android")),
-                ("osVersion", json!("16")),
-                ("androidSdkVersion", json!(36)),
-            ],
-            is_vision_os: false,
-        },
-        PlayerClient {
-            name: "ANDROID_VR",
-            version: "1.60.19",
-            user_agent: http::ANDROID_USER_AGENT,
-            extras: vec![
-                ("clientScreen", json!("WATCH")),
-                ("platform", json!("MOBILE")),
-                ("deviceMake", json!("Oculus")),
-                ("deviceModel", json!("Quest 3")),
-                ("osName", json!("Android")),
-                ("osVersion", json!("12")),
-                ("androidSdkVersion", json!(32)),
-            ],
-            is_vision_os: false,
-        },
-    ]
-}
-
-pub fn playback(
-    video_id: &str,
-    po_token: Option<&str>,
-    visitor_data: Option<&str>,
-) -> Option<PlayerResult> {
-    if video_id.trim().is_empty() {
-        return None;
-    }
-    // Client order must match Kotlin exactly.
-    for client in clients() {
-        let cpn = http::content_playback_nonce();
-        let resolved_visitor = if client.is_vision_os {
-            match visitor_data {
-                Some(v) if !v.trim().is_empty() => Some(v.to_string()),
-                _ => resolve_visitor_data(),
-            }
-        } else {
-            None
-        };
-        // If visionOS needs visitorData and we don't have it, skip visionOS (matches Kotlin behavior).
-        if client.is_vision_os && resolved_visitor.as_deref().unwrap_or("").is_empty() {
-            continue;
-        }
-
-        let urls = player_urls(&client, video_id);
-        let mut root: Option<Value> = None;
-        for url in urls {
-            if let Some(r) = fetch_player_response(
-                video_id,
-                &client,
-                &url,
-                &cpn,
-                resolved_visitor.as_deref(),
-                po_token,
-            ) {
-                root = Some(r);
-                break;
-            }
-        }
-        let root = match root {
-            Some(r) => r,
-            None => continue,
-        };
-
-        let status = root
-            .get("playabilityStatus")
-            .and_then(|s| s.get("status"))
-            .and_then(Value::as_str)
-            .unwrap_or("");
-        if !status.is_empty() && status != "OK" {
-            continue;
-        }
-
-        let mut result = build_result(&root, Some(cpn.as_str()))?;
-        if result.plan.subtitles.is_empty() {
-            let captions = fetch_caption_tracks(video_id);
-            if !captions.is_empty() {
-                result.plan.subtitles = captions;
-            }
-        }
-        return Some(result);
-    }
-    None
-}
-
-fn player_urls(client: &PlayerClient, video_id: &str) -> Vec<String> {
-    if client.is_vision_os {
-        vec![format!(
-            "{GAPIS_PLAYER_URL}?prettyPrint=false&t={}&id={video_id}",
-            http::t_parameter()
-        )]
-    } else {
-        vec![PLAYER_URL.to_string(), PLAYER_URL_FALLBACK.to_string()]
-    }
-}
-
-fn fetch_player_response(
-    video_id: &str,
-    client: &PlayerClient,
-    url: &str,
-    cpn: &str,
-    visitor_data: Option<&str>,
-    po_token: Option<&str>,
-) -> Option<Value> {
-    let payload = build_player_payload(video_id, client, cpn, visitor_data, po_token);
-    let body = payload.to_string();
-    let extra: Vec<(&str, &str)> = if client.is_vision_os {
-        vec![("X-Goog-Api-Format-Version", VISIONOS_API_FORMAT_VERSION)]
-    } else {
-        Vec::new()
-    };
-    let raw = http::post_json(url, &body, client.user_agent, &extra, !client.is_vision_os)?;
-    json::parse_object(Some(raw.as_str()))
-}
-
-fn build_player_payload(
-    video_id: &str,
-    client: &PlayerClient,
-    cpn: &str,
-    visitor_data: Option<&str>,
-    po_token: Option<&str>,
-) -> Value {
-    let mut payload = json!({
-        "context": build_context(client, visitor_data),
-        "videoId": video_id,
-        "contentCheckOk": true,
-        "racyCheckOk": true,
-    });
-
-    // Match Kotlin: cpn in body for visionOS.
-    if client.is_vision_os {
-        if let Some(obj) = payload.as_object_mut() {
-            obj.insert("cpn".to_owned(), json!(cpn));
-        }
-    }
-
-    // Optional PO token / visitorData injection for clients that need it.
-    // Kotlin only injects visitorData in context for visionOS and doesn't pass poToken.
-    // We accept poToken param (for future/other callers) and attach it in serviceIntegrityDimensions if provided.
-    if let Some(token) = po_token.filter(|t| !t.trim().is_empty()) {
-        if let Some(ctx) = payload.get_mut("context").and_then(Value::as_object_mut) {
-            // Non-breaking extra: attach under serviceIntegrityDimensions.poToken if absent.
-            let sid = ctx
-                .entry("serviceIntegrityDimensions")
-                .or_insert_with(|| json!({}));
-            if let Some(sid_obj) = sid.as_object_mut() {
-                sid_obj.entry("poToken".to_owned()).or_insert(json!(token));
-            }
-        }
-    }
-
-    // Some clients benefit from contentPlaybackContext; Kotlin didn't set it except URL params,
-    // but we keep behavior safe and minimal. No signatureTimestamp injection since Kotlin didn't use it.
-    let _ = visitor_data; // already in context for visionOS
-    payload
-}
-
-fn resolve_visitor_data() -> Option<String> {
-    let client = visionos_client();
-    let payload = json!({ "context": build_context(&client, None) }).to_string();
-    let extra = [("X-Goog-Api-Format-Version", VISIONOS_API_FORMAT_VERSION)];
-    let raw = http::post_json(VISITOR_ID_URL, &payload, client.user_agent, &extra, false)?;
-    let root = json::parse_object(Some(raw.as_str()))?;
-    let value = root
-        .get("responseContext")
-        .and_then(|r| r.get("visitorData"))
-        .and_then(Value::as_str)
-        .unwrap_or("")
-        .trim()
-        .to_owned();
-    if value.is_empty() {
-        None
-    } else {
-        Some(value)
-    }
-}
-
-fn build_context(client: &PlayerClient, visitor_data: Option<&str>) -> Value {
-    let mut client_json = serde_json::Map::new();
-    client_json.insert("clientName".to_owned(), json!(client.name));
-    client_json.insert("clientVersion".to_owned(), json!(client.version));
-    client_json.insert("hl".to_owned(), json!("vi"));
-    client_json.insert("gl".to_owned(), json!("VN"));
-    client_json.insert("utcOffsetMinutes".to_owned(), json!(0));
-    if let Some(vd) = visitor_data.filter(|v| !v.trim().is_empty()) {
-        client_json.insert("visitorData".to_owned(), json!(vd));
-    }
-    for (k, v) in &client.extras {
-        client_json.insert((*k).to_owned(), v.clone());
-    }
-
-    json!({
-        "client": Value::Object(client_json),
-        "request": {
-            "internalExperimentFlags": [],
-            "useSsl": true
-        },
-        "user": {
-            "lockedSafetyMode": false
-        }
-    })
-}
-
-fn build_result(root: &Value, cpn: Option<&str>) -> Option<PlayerResult> {
+pub(crate) fn build_result(root: &Value, cpn: Option<&str>) -> Option<PlayerResult> {
     let streams = parse_media_streams(root, cpn);
     let subtitles = subtitle_tracks(root);
     let plan = build_playback_plan(&streams, subtitles)?;
@@ -706,7 +444,7 @@ pub fn subtitle_tracks(root: &Value) -> Vec<PlaybackSubtitle> {
     deduped
 }
 
-fn fetch_caption_tracks(video_id: &str) -> Vec<PlaybackSubtitle> {
+pub(crate) fn fetch_caption_tracks(video_id: &str) -> Vec<PlaybackSubtitle> {
     let payload = json!({
         "context": {
             "client": {
@@ -729,7 +467,7 @@ fn fetch_caption_tracks(video_id: &str) -> Vec<PlaybackSubtitle> {
         "racyCheckOk": true
     });
     let raw = match http::post_json(
-        PLAYER_URL_FALLBACK,
+        CAPTION_PLAYER_URL,
         &payload.to_string(),
         http::DESKTOP_USER_AGENT,
         &[],

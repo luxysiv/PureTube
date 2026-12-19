@@ -1,7 +1,7 @@
 //! Bảng điều phối method JNI. Mọi logic nghiệp vụ nằm trong module Rust thuần.
 
 use crate::model::{CommentSort, HomeFeedPage, PlaybackData, VideoItem};
-use crate::{invalidate, misc, next, playback_ttl_ms, player, resolve_cached, web};
+use crate::{extractor, invalidate, misc, next, playback_ttl_ms, resolve_cached, web};
 use once_cell::sync::Lazy;
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -169,7 +169,7 @@ fn playback_payload(video_id: &str, request: &Value) -> Result<String, String> {
     let visitor = opt_s(request, "visitorData");
     Ok(resolve_cached(
         &video_id.clone(),
-        move || match player::playback(&video_id, po.as_deref(), visitor.as_deref()) {
+        move || match extractor::playback(&video_id, po.as_deref(), visitor.as_deref()) {
             Some(result) => serde_json::to_string(&PlaybackData {
                 plan: Some(result.plan),
                 related: Vec::new(),
