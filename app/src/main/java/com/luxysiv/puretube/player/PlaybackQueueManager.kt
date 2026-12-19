@@ -201,9 +201,12 @@ class PlaybackQueueManager(
         }
 
         if (updatedCurrent != null) {
+            // Giữ nguyên vị trí và trạng thái phát; chỉ prepare khi player đã idle.
             player.seekTo(currentIndex, currentPositionMs)
-            player.prepare()
-            if (wasPlaying) player.play()
+            if (player.playbackState == Player.STATE_IDLE) {
+                player.prepare()
+            }
+            player.playWhenReady = wasPlaying
         }
         return updatedCurrent
     }
