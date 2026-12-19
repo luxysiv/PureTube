@@ -85,8 +85,7 @@ pub fn playback(
         http::DESKTOP_USER_AGENT,
         &[],
         true,
-    )
-    .ok();
+    );
     let mut root = raw
         .as_deref()
         .and_then(json::parse_object)
