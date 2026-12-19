@@ -517,7 +517,7 @@ fn parse_response(
     data: &[u8],
     video_id: &str,
     audio_track: &mut Track,
-    video_track: Option<&mut Track>,
+    mut video_track: Option<&mut Track>,
 ) -> ResponseOutcome {
     let mut outcome = ResponseOutcome::default();
     let mut headers: BTreeMap<u8, MediaHeader> = BTreeMap::new();
