@@ -96,6 +96,15 @@ pub fn playback(
     let cipher = Cipher::from_js(player_js);
     decipher_streaming_data(&mut root, &cipher);
 
+    // Một số session YouTube chỉ trả `serverAbrStreamingUrl` (SABR), không có
+    // URL tải cho client WEB. Khi đó dùng client ANDROID trong chính extractor
+    // để lấy URL trực tiếp; không quay lại chuỗi multi-client cũ của Kotlin.
+    let root = if has_playable_formats(&root) {
+        root
+    } else {
+        android_direct_playback(video_id, &api_key, &cipher)?
+    };
+
     let mut result = player::build_result(&root, Some(cpn.as_str()))?;
     if result.plan.subtitles.is_empty() {
         let captions = player::fetch_caption_tracks(video_id);
@@ -104,6 +113,75 @@ pub fn playback(
         }
     }
     Some(result)
+}
+
+/// Có ít nhất một format có thể tải trực tiếp (URL hoặc signatureCipher cần giải mã).
+fn has_playable_formats(root: &Value) -> bool {
+    root.get("streamingData")
+        .map(|streaming| {
+            ["formats", "adaptiveFormats"].iter().any(|key| {
+                streaming
+                    .get(key)
+                    .and_then(Value::as_array)
+                    .map(|formats| {
+                        formats.iter().any(|format| {
+                            !json::str_key(Some(format), "url").is_empty()
+                                || !json::str_key(Some(format), "signatureCipher").is_empty()
+                        })
+                    })
+                    .unwrap_or(false)
+            })
+        })
+        .unwrap_or(false)
+}
+
+/// Fallback cho session SABR-only: client ANDROID với `params=2AMB` vẫn trả
+/// URL googlevideo có `sig`, không cần decipher hay PO token.
+fn android_direct_playback(video_id: &str, api_key: &str, cipher: &Cipher) -> Option<Value> {
+    let payload = android_player_payload(video_id);
+    let endpoint = format!("{PLAYER_URL}&key={api_key}");
+    let raw = http::post_json(
+        &endpoint,
+        &payload.to_string(),
+        http::ANDROID_USER_AGENT,
+        &[],
+        true,
+    )?;
+    let mut root = json::parse_object(Some(raw.as_str()))?;
+    let status = root
+        .get("playabilityStatus")
+        .and_then(|s| s.get("status"))
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    if !status.is_empty() && status != "OK" {
+        return None;
+    }
+    decipher_streaming_data(&mut root, cipher);
+    has_playable_formats(&root).then_some(root)
+}
+
+fn android_player_payload(video_id: &str) -> Value {
+    j!({
+        "context": {
+            "client": {
+                "clientName": "ANDROID",
+                "clientVersion": "21.03.36",
+                "hl": "vi",
+                "gl": "VN",
+                "utcOffsetMinutes": 0
+            },
+            "request": {
+                "internalExperimentFlags": [],
+                "useSsl": true
+            },
+            "user": {
+                "lockedSafetyMode": false
+            }
+        },
+        "videoId": video_id,
+        "contentCheckOk": true,
+        "racyCheckOk": true
+    })
 }
 
 fn build_player_payload(
@@ -261,7 +339,12 @@ fn decipher_format<C: ChallengeSolver>(format: &mut Value, cipher: &C) {
     }
 
     if signature.is_empty() && !cipher_input.is_empty() {
-        signature = cipher.signature(&cipher_input).unwrap_or(cipher_input);
+        // Không bao giờ gửi chữ ký thô: URL sẽ 403 và fallback SABR sẽ không
+        // được kích hoạt vì format vẫn trông như có url.
+        match cipher.signature(&cipher_input) {
+            Some(solved) if !solved.is_empty() => signature = solved,
+            _ => return,
+        }
     }
     if !signature.is_empty() {
         let key = if signature_key.is_empty() {
@@ -420,6 +503,39 @@ mod tests {
             normalize_player_js_url(&player_js_url(watch).unwrap()),
             "https://www.youtube.com/s/player/abc/base.js"
         );
+    }
+
+    #[test]
+    fn detects_sabr_only_player_response() {
+        let sabr_only = j!({
+            "streamingData": {
+                "adaptiveFormats": [{ "itag": 137, "mimeType": "video/mp4" }],
+                "serverAbrStreamingUrl": "https://googlevideo.com/videoplayback"
+            }
+        });
+        assert!(!has_playable_formats(&sabr_only));
+
+        let direct = j!({
+            "streamingData": {
+                "adaptiveFormats": [{ "itag": 137, "url": "https://googlevideo.com/videoplayback?sig=x" }]
+            }
+        });
+        assert!(has_playable_formats(&direct));
+    }
+
+    #[test]
+    fn android_fallback_payload_keeps_params_compatible_client() {
+        let payload = android_player_payload("Hc-NN30nj0A");
+        assert_eq!(
+            payload["context"]["client"]["clientName"].as_str(),
+            Some("ANDROID")
+        );
+        assert_eq!(
+            payload["context"]["client"]["clientVersion"].as_str(),
+            Some("21.03.36")
+        );
+        assert_eq!(payload["videoId"].as_str(), Some("Hc-NN30nj0A"));
+        assert!(payload.get("playbackContext").is_none());
     }
 
     #[test]
