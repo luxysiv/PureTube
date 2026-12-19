@@ -1187,8 +1187,11 @@ mod tests {
 
     fn session() -> Session<'static> {
         Session {
-            url: endpoint_url("https://rr1.googlevideo.com/videoplayback?expire=42", "cpn-1")
-                .unwrap(),
+            url: endpoint_url(
+                "https://rr1.googlevideo.com/videoplayback?expire=42",
+                "cpn-1",
+            )
+            .unwrap(),
             ustreamer: vec![1, 2, 3],
             po_token: Some(b"po-token".to_vec()),
             playback_cookie: None,
