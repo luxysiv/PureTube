@@ -137,7 +137,9 @@ class PlaybackCoordinator(
 
     private var generation = 0
     private var resolveJob: Job? = null
+    private var extrasJob: Job? = null
     private var isResolving = false
+    private var reResolvedAfterErrorMediaId: String? = null
     /**
      * Ý định phát/dừng của người dùng trong lúc đang resolve video mới.
      *
@@ -228,30 +230,72 @@ class PlaybackCoordinator(
         override fun onPlayerError(error: PlaybackException) {
             val positionMs = maxOf(lastKnownPositionMs, engine.currentPositionMs())
             val mediaId = engine.player.currentMediaItem?.mediaId
-            if (queueManager.replaceCandidate(mediaId, positionMs)) {
-                currentResolved = queueManager.resolvedFor(mediaId)
-                _plan.value = currentResolved?.plan
-                // Candidate dự phòng có thể là progressive MP4 dù kế hoạch có
-                // DASH/HLS, nên không được giữ giới hạn track của manifest.
-                applyEngineQuality(
-                    currentResolved?.plan,
-                    currentResolved?.candidateIndex ?: 0
-                )
-                _playback.update { it.copy(failure = null, isBuffering = true) }
+            val video = queueManager.videoFor(mediaId)
+            val requestGenerationAtError = generation
+
+            // Đổi IP mạng di động có thể làm URL googlevideo bị từ chối dù expire
+            // chưa tới. Invalidate + resolve lại một lần trước khi thử candidate.
+            if (video != null && reResolvedAfterErrorMediaId != mediaId && mediaId != null) {
+                reResolvedAfterErrorMediaId = mediaId
+                scope.launch {
+                    YouTubeDataRepository.invalidatePlayback(video.id)
+                    val data = YouTubeDataRepository.getPlaybackData(video).getOrNull()
+                    val plan = data?.plan
+                    if (plan != null && generation == requestGenerationAtError) {
+                        val candidateIndex = plan.candidateIndexFor(effectiveQualityHeight())
+                        val resolved = ResolvedMedia(
+                            video = video,
+                            plan = plan,
+                            candidateIndex = candidateIndex,
+                            startPositionMs = positionMs,
+                            related = currentResolved?.related.orEmpty(),
+                            details = currentResolved?.details
+                        )
+                        currentResolved = resolved
+                        _plan.value = plan
+                        applyEngineQuality(plan, candidateIndex)
+                        queueManager.loadCurrent(
+                            resolved = resolved,
+                            startPositionMs = positionMs,
+                            includePrevious = false
+                        )
+                        _playback.update { it.copy(failure = null, isBuffering = true) }
+                        return@launch
+                    }
+                    handleSourceFailure(error, positionMs, mediaId)
+                }
                 return
             }
-            engine.pause()
-            val waitingForNetwork = !networkMonitor.isNetworkAvailable()
-            onFailure(
-                error = if (waitingForNetwork) {
-                    AppError.Offline(error)
-                } else {
-                    AppError.Playback(error)
-                },
-                detail = describe(error),
-                waitingForNetwork = waitingForNetwork
-            )
+
+            handleSourceFailure(error, positionMs, mediaId)
         }
+    }
+
+    /** Fallback candidate cũ / báo lỗi khi đã resolve lại một lần mà vẫn lỗi. */
+    private fun handleSourceFailure(error: PlaybackException, positionMs: Long, mediaId: String?) {
+        if (queueManager.replaceCandidate(mediaId, positionMs)) {
+            currentResolved = queueManager.resolvedFor(mediaId)
+            _plan.value = currentResolved?.plan
+            // Candidate dự phòng có thể là progressive MP4 dù kế hoạch có
+            // DASH/HLS, nên không được giữ giới hạn track của manifest.
+            applyEngineQuality(
+                currentResolved?.plan,
+                currentResolved?.candidateIndex ?: 0
+            )
+            _playback.update { it.copy(failure = null, isBuffering = true) }
+            return
+        }
+        engine.pause()
+        val waitingForNetwork = !networkMonitor.isNetworkAvailable()
+        onFailure(
+            error = if (waitingForNetwork) {
+                AppError.Offline(error)
+            } else {
+                AppError.Playback(error)
+            },
+            detail = describe(error),
+            waitingForNetwork = waitingForNetwork
+        )
     }
 
     init {
@@ -330,6 +374,9 @@ class PlaybackCoordinator(
         }
 
         resolveJob?.cancel()
+        extrasJob?.cancel()
+        extrasJob = null
+        reResolvedAfterErrorMediaId = null
         prefetchJob?.cancel()
         mixMoreJob?.cancel()
         playlistMoreJob?.cancel()
@@ -478,6 +525,25 @@ class PlaybackCoordinator(
                 _playback.update {
                     it.copy(failure = null, isWaitingForNetwork = false)
                 }
+
+                // Phần phụ không chặn phát: vào READY rồi mới nạp related/details.
+                extrasJob?.cancel()
+                extrasJob = scope.launch {
+                    val extras = YouTubeDataRepository.getPlaybackExtras(video).getOrNull()
+                        ?: return@launch
+                    if (generation != requestGeneration || currentVideo?.id != video.id) {
+                        return@launch
+                    }
+                    extras.details?.let { _details.value = it }
+                    if (extras.related.isNotEmpty()) {
+                        queue.setRelated(extras.related)
+                        currentResolved = currentResolved?.copy(
+                            related = extras.related,
+                            details = extras.details ?: currentResolved?.details
+                        )
+                    }
+                }
+
                 lastKnownPositionMs = resumeMs
                 saveNowPlaying()
                 startTicker()
@@ -692,6 +758,9 @@ class PlaybackCoordinator(
         generation += 1
         resolveJob?.cancel()
         resolveJob = null
+        extrasJob?.cancel()
+        extrasJob = null
+        reResolvedAfterErrorMediaId = null
         isResolving = false
         pendingPlayAfterResolve = null
         prefetchJob?.cancel()

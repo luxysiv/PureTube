@@ -3,6 +3,7 @@ package com.luxysiv.puretube.ui.views
 import android.content.Context
 import android.util.AttributeSet
 import android.view.LayoutInflater
+import android.view.MotionEvent
 import android.view.View
 import android.widget.ImageButton
 import android.widget.ImageView
@@ -12,6 +13,7 @@ import android.widget.TextView
 import coil.load
 import com.luxysiv.puretube.R
 import com.luxysiv.puretube.data.model.VideoItem
+import com.luxysiv.puretube.data.repository.YouTubeDataRepository
 
 /**
  * Thẻ video dạng hàng ngang (thumbnail bên trái) cho Thư viện, Kênh,
@@ -69,6 +71,12 @@ class CompactVideoCardView @JvmOverloads constructor(
         setOnClickListener {
             if (isCurrent) return@setOnClickListener
             video?.let { actions?.onClick?.invoke(it) }
+        }
+        setOnTouchListener { _, event ->
+            if (event.action == MotionEvent.ACTION_DOWN) {
+                video?.id?.let { YouTubeDataRepository.warmUp(it) }
+            }
+            false
         }
         menuButton.setOnClickListener {
             val current = video ?: return@setOnClickListener
