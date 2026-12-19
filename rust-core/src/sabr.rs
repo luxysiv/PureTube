@@ -556,10 +556,13 @@ fn parse_response(
                 let Some(bytes) = decompress(&bytes, header.compression) else {
                     continue;
                 };
+                let video_matches = video_track
+                    .as_ref()
+                    .is_some_and(|track| track.itag == header.itag);
                 let target = if header.itag == audio_track.itag {
                     Some(&mut *audio_track)
-                } else if matches!(video_track.as_ref(), Some(track) if track.itag == header.itag) {
-                    video_track
+                } else if video_matches {
+                    video_track.as_deref_mut()
                 } else {
                     None
                 };
@@ -1127,10 +1130,11 @@ fn segment_timeline(track: &Track) -> String {
 }
 
 fn dash_duration(millis: i64) -> String {
-    format!("PT{}S", millis.max(1000).div_ceil(1000))
+    let seconds = (millis.max(1000) + 999) / 1000;
+    format!("PT{seconds}S")
 }
 
-fn mime_base(mime: &str, fallback: &str) -> &str {
+fn mime_base<'a>(mime: &'a str, fallback: &'a str) -> &'a str {
     let base = mime.split(';').next().unwrap_or("").trim();
     if base.is_empty() {
         fallback
