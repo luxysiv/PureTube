@@ -21,24 +21,6 @@ internal object InnerTubeHttp {
     internal const val DESKTOP_USER_AGENT =
         "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
 
-    const val IOS_USER_AGENT =
-        "com.google.ios.youtube/21.03.2 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)"
-
-    const val ANDROID_USER_AGENT =
-        "com.google.android.youtube/21.03.36 (Linux; U; Android 15; VN) gzip"
-
-    /**
-     * UA của app YouTube trên visionOS.
-     *
-     * Đây không phải UA trình duyệt: endpoint `youtubei.googleapis.com` của
-     * client `VISIONOS` chỉ nhận UA dạng app + header
-     * `X-Goog-Api-Format-Version: 2`. Đổi sang UA Chrome sẽ khiến YouTube trả
-     * `playabilityStatus` lỗi hoặc thiếu URL adaptive.
-     */
-    const val VISIONOS_USER_AGENT =
-        "com.google.visionos.youtube/1.04(RealityDevice17,1; U; CPU visionOS 26_6_0 " +
-            "like Mac OS X; VN)"
-
     /**
      * Bảng chữ cái của `cpn`/`t` (content playback nonce): URL-safe base64 không
      * có ký tự đệm, đúng như app YouTube gửi.

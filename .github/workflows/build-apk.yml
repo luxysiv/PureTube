@@ -51,6 +51,10 @@ jobs:
       - name: Clippy
         run: cargo clippy --all-targets -- -D warnings
 
+      - name: WEB-only playback guard
+        working-directory: .
+        run: bash scripts/check-web-only-playback.sh
+
       - name: Unit tests
         run: cargo test --all-targets
 

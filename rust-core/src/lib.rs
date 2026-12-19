@@ -25,6 +25,7 @@ mod misc;
 mod model;
 mod next;
 mod player;
+mod sabr;
 mod web;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
