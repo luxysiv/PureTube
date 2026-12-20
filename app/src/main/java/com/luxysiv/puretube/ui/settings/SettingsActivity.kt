@@ -86,6 +86,7 @@ class SettingsActivity : PageActivity() {
         view.onImportBackup = {
             backupImportLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
         }
+        view.onExportLogcat = { viewModel.exportLogcat(applicationContext) }
         view.onOpenSource = { openUrl("https://github.com/luxysiv/PureTube") }
         view.onOpenLicense = { openUrl("https://www.gnu.org/licenses/gpl-3.0.html") }
         return view

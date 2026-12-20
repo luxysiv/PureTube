@@ -13,6 +13,7 @@ import com.luxysiv.puretube.error.getOrElse
 import com.luxysiv.puretube.error.runAppCatching
 import com.luxysiv.puretube.ui.base.PureTubeViewModel
 import com.luxysiv.puretube.R
+import com.luxysiv.puretube.util.LogcatExporter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -24,6 +25,21 @@ import kotlinx.coroutines.withContext
  * phần sao lưu/khôi phục và xoá dữ liệu được xử lý tại đây.
  */
 class SettingsViewModel(application: Application) : PureTubeViewModel(application) {
+
+    /** Xuất logcat của ứng dụng ra thư mục Download để gửi khi báo lỗi. */
+    fun exportLogcat(context: Context) {
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runAppCatching { LogcatExporter.export(context) }
+            }
+            val app = getApplication<Application>()
+            if (result.isSuccess) {
+                postMessage(app.getString(R.string.logcat_export_success, result.getOrNull().orEmpty()))
+            } else {
+                postMessage(app.getString(R.string.logcat_export_failed))
+            }
+        }
+    }
 
     /** Xuất cài đặt + video đã lưu + lịch sử tìm kiếm + kênh đăng ký ra JSON. */
     fun exportBackup(context: Context, uri: Uri) {

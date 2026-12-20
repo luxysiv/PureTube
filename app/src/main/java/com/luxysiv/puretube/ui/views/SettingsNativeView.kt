@@ -138,6 +138,7 @@ class SettingsNativeView @JvmOverloads constructor(
     var onClearSearchHistory: (() -> Unit)? = null
     var onExportBackup: (() -> Unit)? = null
     var onImportBackup: (() -> Unit)? = null
+    var onExportLogcat: (() -> Unit)? = null
     var onOpenSource: (() -> Unit)? = null
     var onOpenLicense: (() -> Unit)? = null
 
@@ -513,6 +514,14 @@ class SettingsNativeView @JvmOverloads constructor(
             description = context.getString(R.string.settings_import_backup_desc),
             valueText = context.getString(R.string.settings_import),
             onClick = { onImportBackup?.invoke() }
+        )
+
+        rows += SettingsRow.Choice(
+            iconRes = R.drawable.ic_share,
+            title = context.getString(R.string.settings_export_logcat),
+            description = context.getString(R.string.settings_export_logcat_desc),
+            valueText = context.getString(R.string.settings_export),
+            onClick = { onExportLogcat?.invoke() }
         )
 
         rows += SettingsRow.Section(context.getString(R.string.settings_section_about))

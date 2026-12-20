@@ -51,6 +51,8 @@
     <string name="backup_export_failed">Không thể xuất bản sao lưu</string>
     <string name="backup_import_success">Đã khôi phục bản sao lưu</string>
     <string name="backup_import_rollback">Không thể khôi phục dữ liệu, đã hoàn tác thay đổi</string>
+    <string name="logcat_export_success">Đã lưu logcat vào Download: %1$s</string>
+    <string name="logcat_export_failed">Không thể xuất logcat</string>
 
     <!-- Trang chủ -->
     <string name="home_cast">Truyền phát</string>
@@ -277,6 +279,8 @@
     <string name="settings_export_backup_desc">Lưu cài đặt, video đã lưu và lịch sử tìm kiếm ra tệp JSON</string>
     <string name="settings_import_backup">Khôi phục bản sao lưu</string>
     <string name="settings_import_backup_desc">Chọn tệp JSON đã xuất để khôi phục dữ liệu trên thiết bị này</string>
+    <string name="settings_export_logcat">Xuất logcat</string>
+    <string name="settings_export_logcat_desc">Lưu nhật ký lỗi của ứng dụng vào thư mục Download để gửi báo lỗi</string>
     <string name="player_live">TRỰC TIẾP</string>
     <string name="player_comments">Bình luận</string>
     <string name="player_description">Giới thiệu</string>
