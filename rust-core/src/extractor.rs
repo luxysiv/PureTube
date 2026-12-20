@@ -90,7 +90,7 @@ pub fn playback(
         .as_deref()
         .and_then(|text| json::parse_object(Some(text)))
         .filter(is_playable)
-        .or(watch_root)?;
+        .or_else(|| watch_root.clone())?;
 
     let player_js = player_js.or_else(|| player_js_url.as_deref().and_then(fetch_player_js));
     let cipher = Cipher::from_js(player_js);
@@ -98,15 +98,37 @@ pub fn playback(
 
     // WEB-only: ưu tiên URL trực tiếp sau khi decipher. Nếu session chỉ có
     // serverAbrStreamingUrl (SABR), dùng client SABR thật (protobuf/UMP).
-    let mut result = player::build_result(&root, Some(cpn.as_str())).or_else(|| {
-        crate::sabr::resolve_playback(
-            &root,
-            sabr_po_token.or(po_token),
-            visitor.as_deref(),
-            Some(cpn.as_str()),
-            &client_version,
-        )
-    })?;
+    // Token SABR phải gắn visitorData; không dùng token videoId làm GVS token.
+    let sabr_candidates: [Option<&str>; 2] = [sabr_po_token, None];
+    let mut result = player::build_result(&root, Some(cpn.as_str()))
+        .or_else(|| {
+            sabr_candidates.iter().find_map(|token| {
+                crate::sabr::resolve_playback(
+                    &root,
+                    *token,
+                    visitor.as_deref(),
+                    Some(cpn.as_str()),
+                    &client_version,
+                )
+            })
+        })
+        .or_else(|| {
+            // Một số phiên /player không trả nguồn dùng được; thử lại từ player
+            // response nhúng trong watch page (đã OK ở browser cùng IP/cookie).
+            let mut watch_root = watch_root.clone()?;
+            decipher_streaming_data(&mut watch_root, &cipher);
+            player::build_result(&watch_root, Some(cpn.as_str())).or_else(|| {
+                sabr_candidates.iter().find_map(|token| {
+                    crate::sabr::resolve_playback(
+                        &watch_root,
+                        *token,
+                        visitor.as_deref(),
+                        Some(cpn.as_str()),
+                        &client_version,
+                    )
+                })
+            })
+        })?;
     if result.plan.subtitles.is_empty() {
         let captions = player::fetch_caption_tracks(video_id);
         if !captions.is_empty() {

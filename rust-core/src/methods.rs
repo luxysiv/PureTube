@@ -182,7 +182,11 @@ fn playback_payload(video_id: &str, request: &Value) -> Result<String, String> {
                 details: Some(result.details),
             })
             .unwrap_or_else(|_| json!({ "error": "serialize playback" }).to_string()),
-            None => json!({ "error": "playback unavailable" }).to_string(),
+            None => json!({
+                "error": "playback unavailable",
+                "reason": "no playable WEB/SABR source"
+            })
+            .to_string(),
         },
     ))
 }
