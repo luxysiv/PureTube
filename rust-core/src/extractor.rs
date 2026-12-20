@@ -90,7 +90,7 @@ pub fn playback(
         .as_deref()
         .and_then(|text| json::parse_object(Some(text)))
         .filter(is_playable)
-        .or(watch_root)?;
+        .or_else(|| watch_root.clone())?;
 
     let player_js = player_js.or_else(|| player_js_url.as_deref().and_then(fetch_player_js));
     let cipher = Cipher::from_js(player_js);
