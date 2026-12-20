@@ -208,8 +208,8 @@ pub fn resolve_playback(
         let has_redirect = outcome.redirect.is_some();
         let has_cookie = outcome.playback_cookie.is_some();
         let has_backoff = outcome.backoff_ms.is_some();
-        let has_media = audio_track.total_bytes() > 0
-            || video_track.as_ref().map_or(0, Track::total_bytes) > 0;
+        let has_media =
+            audio_track.total_bytes() > 0 || video_track.as_ref().map_or(0, Track::total_bytes) > 0;
         if outcome.error && !has_media {
             return None;
         }
@@ -231,7 +231,8 @@ pub fn resolve_playback(
         let next_time = audio_track
             .last_end_ms
             .max(video_track.as_ref().map_or(0, |track| track.last_end_ms));
-        let progressed = total_bytes > last_bytes || next_time > player_time_ms || outcome.added_media;
+        let progressed =
+            total_bytes > last_bytes || next_time > player_time_ms || outcome.added_media;
         last_bytes = total_bytes;
         if next_time > player_time_ms {
             player_time_ms = next_time;
