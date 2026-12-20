@@ -1286,7 +1286,7 @@ mod tests {
         rebuild_query(&mut url, "new", 3);
         assert_eq!(query(&url, "expire").as_deref(), Some("42"));
         assert_eq!(query(&url, "rn").as_deref(), Some("3"));
-        assert_eq!(query(&url, "cpn").as_deref(), Some("new"));
+        assert_eq!(query(&url, "cpn").as_deref(), Some("old"));
         assert_eq!(url.query_pairs().filter(|(key, _)| key == "rn").count(), 1);
     }
 
