@@ -178,8 +178,20 @@ pub fn parse_media_streams(root: &Value, cpn: Option<&str>) -> YouTubeMediaStrea
     }
 }
 
-fn append_content_playback_nonce(url: &str, cpn: Option<&str>) -> String {
+fn is_direct_media_url(url: &str) -> bool {
+    let url = url.trim();
     if url.is_empty() {
+        return false;
+    }
+    // `/initplayback` là endpoint bootstrap SABR, không phải media trực tiếp.
+    // Nếu dùng làm DASH/progressive sẽ phát lỗi; phải để extractor fallback SABR.
+    let lower = url.to_ascii_lowercase();
+    !lower.contains("/initplayback")
+}
+
+fn append_content_playback_nonce(url: &str, cpn: Option<&str>) -> String {
+    let url = url.trim();
+    if !is_direct_media_url(url) {
         return String::new();
     }
     let Some(cpn) = cpn.filter(|c| !c.trim().is_empty()) else {
@@ -566,6 +578,13 @@ mod tests {
         assert_eq!(append_content_playback_nonce(url, None), url);
         let with = "https://rr.googlevideo.com/videoplayback?itag=22&cpn=abc";
         assert_eq!(append_content_playback_nonce(with, Some("def")), with);
+    }
+
+    #[test]
+    fn initplayback_urls_are_not_direct_media() {
+        let url = "https://rr3---sn.example.googlevideo.com/initplayback?source=youtube&itag=137";
+        assert_eq!(append_content_playback_nonce(url, Some("abc")), "");
+        assert_eq!(append_content_playback_nonce(url, None), "");
     }
 
     #[test]
