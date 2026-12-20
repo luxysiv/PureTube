@@ -32,8 +32,8 @@ const UMP_SABR_REDIRECT: u64 = 43;
 const UMP_SABR_ERROR: u64 = 44;
 const UMP_END_OF_TRACK: u64 = 62;
 
-/// `WEB`/`MWEB` client id trong `StreamerContext.ClientInfo.client_name`.
-const WEB_CLIENT_ID: u64 = 2;
+/// WEB client id trong `StreamerContext.ClientInfo.client_name`.
+const WEB_CLIENT_ID: u64 = 1;
 const MAX_TRANSACTIONS: usize = 48;
 const MAX_RESPONSE_BYTES: u64 = 64 * 1024 * 1024;
 const MAX_TRACK_BYTES: usize = 128 * 1024 * 1024;
@@ -194,6 +194,7 @@ pub fn resolve_playback(
     let mut audio_track = Track::new(&session.audio);
     let mut video_track = session.video.as_ref().map(Track::new);
     let mut player_time_ms = 0i64;
+    let mut last_bytes = 0usize;
 
     for _ in 0..MAX_TRANSACTIONS {
         let body = session.build_request(&audio_track, video_track.as_ref(), player_time_ms);
@@ -204,8 +205,16 @@ pub fn resolve_playback(
             &mut audio_track,
             video_track.as_mut(),
         );
-        if outcome.error {
+        let has_redirect = outcome.redirect.is_some();
+        let has_cookie = outcome.playback_cookie.is_some();
+        let has_backoff = outcome.backoff_ms.is_some();
+        let has_media = audio_track.total_bytes() > 0
+            || video_track.as_ref().map_or(0, Track::total_bytes) > 0;
+        if outcome.error && !has_media {
             return None;
+        }
+        if outcome.error {
+            break;
         }
         if let Some(url) = outcome.redirect {
             session.url = url;
@@ -217,13 +226,25 @@ pub fn resolve_playback(
             thread::sleep(Duration::from_millis(backoff.min(250)));
         }
 
+        let total_bytes =
+            audio_track.total_bytes() + video_track.as_ref().map_or(0, Track::total_bytes);
         let next_time = audio_track
             .last_end_ms
             .max(video_track.as_ref().map_or(0, |track| track.last_end_ms));
-        if outcome.end_of_track || !outcome.added_media || next_time <= player_time_ms {
+        let progressed = total_bytes > last_bytes || next_time > player_time_ms || outcome.added_media;
+        last_bytes = total_bytes;
+        if next_time > player_time_ms {
+            player_time_ms = next_time;
+        }
+
+        if outcome.end_of_track {
             break;
         }
-        player_time_ms = next_time;
+        // Có redirect/cookie/backoff nhưng chưa có media: server đang thiết lập
+        // session, cần hỏi tiếp thay vì bỏ cuộc.
+        if !progressed && !has_redirect && !has_cookie && !has_backoff {
+            break;
+        }
         session.request_number += 1;
         rebuild_query(&mut session.url, cpn, session.request_number);
     }
@@ -386,16 +407,21 @@ fn endpoint_url(raw: &str, cpn: &str) -> Option<Url> {
 }
 
 fn rebuild_query(url: &mut Url, cpn: &str, request_number: usize) {
+    let original_cpn = url
+        .query_pairs()
+        .find(|(key, _)| key == "cpn")
+        .map(|(_, value)| value.into_owned());
     let kept: Vec<(String, String)> = url
         .query_pairs()
         .map(|(key, value)| (key.into_owned(), value.into_owned()))
         .filter(|(key, _)| !matches!(key.as_str(), "alr" | "cpn" | "rn"))
         .collect();
+    let cpn = original_cpn.unwrap_or_else(|| cpn.to_owned());
     url.query_pairs_mut()
         .clear()
         .extend_pairs(kept)
         .append_pair("alr", "yes")
-        .append_pair("cpn", cpn)
+        .append_pair("cpn", &cpn)
         .append_pair("rn", &request_number.to_string());
 }
 
@@ -527,7 +553,10 @@ fn parse_response(
         match part.id {
             UMP_MEDIA_HEADER => {
                 if let Some(header) = parse_media_header(part.payload) {
-                    if header.video_id.is_empty() || header.video_id == video_id {
+                    if header.video_id.is_empty()
+                        || video_id.is_empty()
+                        || header.video_id == video_id
+                    {
                         headers.insert(header.header_id, header);
                     }
                 }
