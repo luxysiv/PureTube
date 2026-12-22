@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/player_activity_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/pure_background">
+
+    <!--
+        Khung cắt cho hiệu ứng thu nhỏ. Cả trang xem nằm trong đây và được
+        scale/translate như một khối; khung cắt thu dần về đúng khung mini
+        player để phần thông tin/bình luận biến mất liền mạch.
+    -->
+    <com.luxysiv.puretube.ui.player.MinimizeClipLayout
+        android:id="@+id/player_clip_host"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
+
+        <!--
+            Nền đen để phần hở ở 2 góc bo trên của sheet (tiếp giáp player)
+            nổi bật sạch, không lộ nền sáng.
+        -->
+        <FrameLayout
+            android:id="@+id/player_page_root"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@android:color/black">
+
+            <!--
+                Sheet thông tin/nội dung (dưới player). PlayerNativeView điều khiển
+                layout/animation của cả khối player + sheet này.
+            -->
+            <FrameLayout
+                android:id="@+id/player_details_sheet"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@drawable/bg_player_sheet">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:orientation="vertical">
+
+                    <FrameLayout
+                        android:id="@+id/player_details_header"
+                        android:layout_width="match_parent"
+                        android:layout_height="48dp"
+                        android:clickable="true"
+                        android:contentDescription="@string/player_swipe_down_fullscreen"
+                        android:focusable="true">
+
+                        <include layout="@layout/view_player_sheet_handle" />
+                    </FrameLayout>
+
+                    <ScrollView
+                        android:id="@+id/player_details_scroll"
+                        android:layout_width="match_parent"
+                        android:layout_height="0dp"
+                        android:layout_weight="1"
+                        android:background="@null"
+                        android:clipToPadding="false"
+                        android:fillViewport="true"
+                        android:scrollbars="none">
+
+                        <LinearLayout
+                            android:id="@+id/player_details_container"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:paddingStart="16dp"
+                            android:paddingTop="4dp"
+                            android:paddingEnd="16dp"
+                            android:paddingBottom="32dp" />
+                    </ScrollView>
+                </LinearLayout>
+            </FrameLayout>
+
+            <!--
+                Khung video (vẽ sau để luôn nằm trên sheet khi thu nhỏ, tránh bị
+                nội dung che trong hiệu ứng). PlayerHudView được gắn vào đây từ code.
+            -->
+            <FrameLayout
+                android:id="@+id/player_video_container"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+        </FrameLayout>
+    </com.luxysiv.puretube.ui.player.MinimizeClipLayout>
+</FrameLayout>
