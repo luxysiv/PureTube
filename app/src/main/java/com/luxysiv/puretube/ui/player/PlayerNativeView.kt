@@ -3141,6 +3141,9 @@ class PlayerNativeView @JvmOverloads constructor(
         val progress = value.coerceIn(0f, 1f)
         fullscreenDragProgress = progress
         if (!fullscreenDragActive && !fullscreenTransitionActive) return
+        // Entry point nổi chỉ thuộc chế độ nhúng: mờ dần khi video phóng to.
+        upNextBar.alpha = 1f - progress
+        if (progress > 0.15f) upNextBar.visibility = View.GONE
 
         if (transitionTwoColumn) {
             val top = (transitionEmbeddedTop * (1f - progress)).roundToInt()

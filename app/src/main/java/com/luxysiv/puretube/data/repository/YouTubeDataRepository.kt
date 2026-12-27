@@ -369,7 +369,7 @@ object YouTubeDataRepository {
         }
 
     /**
-     * Trang kế tiếp của một mix trong tab Dành cho bạn.
+     * Trang kế tiếp của một mix dùng cho gợi ý ở Trang chủ.
      *
      * Không dùng chung phiên mix của trình phát để cuộn trang chủ không làm
      * đổi danh sách mà nút Next/Previous đang phát.

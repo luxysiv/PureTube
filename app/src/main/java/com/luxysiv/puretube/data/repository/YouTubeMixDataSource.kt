@@ -97,7 +97,7 @@ object YouTubeMixDataSource {
      * Trang kế tiếp của một mix dùng cho kệ gợi ý ở trang chủ.
      *
      * Giống [moreMixBlocking] nhưng không đọc/ghi [session] của trình phát, nên
-     * tab Dành cho bạn có thể cuộn vô hạn mà không làm lệch nút Next/Previous
+     * kệ gợi ý có thể cuộn vô hạn mà không làm lệch nút Next/Previous
      * của video đang phát. Trả trang rỗng khi mix đã hết thay vì coi là lỗi.
      */
     fun moreHomeMixBlocking(mixId: String, anchorVideoId: String): MixPlaylist? {

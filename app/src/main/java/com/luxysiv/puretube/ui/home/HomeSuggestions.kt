@@ -5,7 +5,7 @@ import com.luxysiv.puretube.data.model.VideoItem
 /**
  * Trộn đều nhiều danh sách video và bỏ mọi id đã có trong [excludedIds].
  *
- * Dùng cho cả trang đầu của tab Dành cho bạn lẫn các trang tải thêm: mỗi lần
+ * Dùng khi trộn video từ nhiều nguồn Mix/Radio: mỗi lần
  * chỉ cần truyền danh sách video đã hiển thị vào [excludedIds] là các trang
  * nối tiếp sẽ không lặp lại video cũ.
  *
