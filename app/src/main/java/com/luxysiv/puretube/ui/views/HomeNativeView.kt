@@ -1,17 +1,15 @@
 package com.luxysiv.puretube.ui.views
+
 import com.luxysiv.puretube.ui.adaptive.LayoutMetricsAwareView
 
 import android.content.Context
-import android.content.res.ColorStateList
 import android.util.AttributeSet
 import android.view.LayoutInflater
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.ImageView
-import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
-import androidx.core.widget.ImageViewCompat
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -23,21 +21,19 @@ import com.luxysiv.puretube.data.model.HomeMix
 import com.luxysiv.puretube.data.model.PlaylistItem
 import com.luxysiv.puretube.data.model.VideoCategory
 import com.luxysiv.puretube.data.model.VideoItem
-import com.luxysiv.puretube.data.model.parseDurationSeconds
 import com.luxysiv.puretube.error.AppError
 import com.luxysiv.puretube.ui.adaptive.WindowWidthClass
 import com.luxysiv.puretube.ui.adaptive.videoGridColumnsForWidth
 import com.luxysiv.puretube.ui.adaptive.windowWidthClassForWidth
 import com.luxysiv.puretube.ui.components.watchProgressMap
-import com.luxysiv.puretube.ui.home.HomeTab
 import com.luxysiv.puretube.ui.home.HomeUiState
 
 /**
- * Nội dung Trang chủ native.
+ * Nội dung Trang chủ native theo đúng cấu trúc `FEwhat_to_watch` của
+ * m.youtube.com: chip bar dính phía trên + feed phẳng một cột trộn video và
+ * thẻ Mix/Radio, không có tab "Dành cho bạn" hay kệ có tiêu đề riêng.
  *
- * Giữ nguyên hai tab và toàn bộ hành vi của bản Compose: chip danh mục, lưới
- * thịnh hành, Xem tiếp, Danh sách kết hợp và Đề xuất cho bạn. Activity chỉ cần
- * gọi [render] với một ảnh chụp [HomeUiState] duy nhất.
+ * Activity chỉ cần gọi [render] với một ảnh chụp [HomeUiState] duy nhất.
  */
 class HomeNativeView @JvmOverloads constructor(
     context: Context,
@@ -46,26 +42,17 @@ class HomeNativeView @JvmOverloads constructor(
 ) : FrameLayout(context, attrs, defStyleAttr), LayoutMetricsAwareView {
 
     private val exploreChip: FrameLayout
-    private val exploreIcon: ImageView
-    private val forYouChip: TextView
-
     private val categoryList: RecyclerView
     private val trendingRefresh: SwipeRefreshLayout
-    private val forYouRefresh: SwipeRefreshLayout
     private val trendingList: RecyclerView
-    private val forYouList: RecyclerView
 
     private val categoryAdapter = CategoryAdapter()
-
     private var trendingAdapter: HomeAdapter? = null
-    private var forYouAdapter: HomeAdapter? = null
 
     // Trạng thái do Activity đẩy vào.
-    private var selectedTab: HomeTab = HomeTab.TRENDING
     private var selectedCategory: VideoCategory = VideoCategory.ALL
     private var trendingVideos: List<VideoItem> = emptyList()
     private var history: List<VideoEntity> = emptyList()
-    private var playlistHistory: List<PlaylistHistoryEntity> = emptyList()
     private var isLoadingFeed = false
     private var isLoadingMoreFeed = false
     private var hasMoreFeed = false
@@ -77,20 +64,13 @@ class HomeNativeView @JvmOverloads constructor(
     private var watchLaterIds: Set<String> = emptySet()
     private var savedPlaylistIds: Set<String> = emptySet()
     private var homeMixes: List<HomeMix> = emptyList()
-    private var forYouVideos: List<VideoItem> = emptyList()
-    private var isLoadingMoreForYou = false
-    private var hasMoreForYou = false
-    private var forYouLoadMoreError: AppError? = null
     private var currentVideoId: String? = null
 
     private var columns = 1
     private var horizontalPadding = 16
-    private var continueCardWidth = 236
-    private var mixCardWidth = 264
 
     var onSearchClick: (() -> Unit)? = null
     var onYouClick: (() -> Unit)? = null
-    var onSelectTab: ((HomeTab) -> Unit)? = null
     var onSelectCategory: ((VideoCategory) -> Unit)? = null
     var onVideoClick: ((VideoItem) -> Unit)? = null
     var onPlaylistClick: ((PlaylistHistoryEntity) -> Unit)? = null
@@ -103,21 +83,14 @@ class HomeNativeView @JvmOverloads constructor(
     var onRefresh: (() -> Unit)? = null
     var onLoadMore: (() -> Unit)? = null
     var onRetryLoadMore: (() -> Unit)? = null
-    var onLoadMoreForYou: (() -> Unit)? = null
-    var onRetryLoadMoreForYou: (() -> Unit)? = null
 
     init {
         LayoutInflater.from(context).inflate(R.layout.view_home, this, true)
 
         exploreChip = findViewById(R.id.home_explore_chip)
-        exploreIcon = findViewById(R.id.home_explore_icon)
-        forYouChip = findViewById(R.id.home_for_you_chip)
-
         categoryList = findViewById(R.id.home_category_list)
         trendingRefresh = findViewById(R.id.home_trending_refresh)
-        forYouRefresh = findViewById(R.id.home_for_you_refresh)
         trendingList = findViewById(R.id.home_trending_list)
-        forYouList = findViewById(R.id.home_for_you_list)
 
         categoryList.layoutManager = LinearLayoutManager(context, RecyclerView.HORIZONTAL, false)
         categoryList.addItemDecoration(SpacingItemDecoration(context.dp(8f)))
@@ -126,17 +99,11 @@ class HomeNativeView @JvmOverloads constructor(
         trendingRefresh.setColorSchemeColors(
             ContextCompat.getColor(context, R.color.pure_primary)
         )
-        forYouRefresh.setColorSchemeColors(
-            ContextCompat.getColor(context, R.color.pure_primary)
-        )
         trendingRefresh.setOnRefreshListener { onRefresh?.invoke() }
-        forYouRefresh.setOnRefreshListener { onRefresh?.invoke() }
 
-        // Cuộn gần cuối tab Thịnh hành thì tải trang kế tiếp. Chỉ chạy khi
-        // còn trang, không đang tải và footer lỗi chưa được người dùng thử lại.
         trendingList.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
-                if (dy <= 0 || selectedTab != HomeTab.TRENDING) return
+                if (dy <= 0) return
                 if (!hasMoreFeed || isLoadingFeed || isLoadingMoreFeed) return
                 if (feedLoadMoreError != null) return
                 val manager = recyclerView.layoutManager as? LinearLayoutManager ?: return
@@ -147,25 +114,12 @@ class HomeNativeView @JvmOverloads constructor(
             }
         })
 
-        // Tab Dành cho bạn: nối tiếp gợi ý/mix theo cùng cơ chế với Thịnh hành.
-        // Dừng khi footer đang lỗi để người dùng chủ động bấm thử lại.
-        forYouList.addOnScrollListener(object : RecyclerView.OnScrollListener() {
-            override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
-                if (dy <= 0 || selectedTab != HomeTab.FOR_YOU) return
-                if (!hasMoreForYou || isLoadingPersonalization || isLoadingMoreForYou) return
-                if (forYouLoadMoreError != null) return
-                val manager = recyclerView.layoutManager as? LinearLayoutManager ?: return
-                val last = manager.findLastVisibleItemPosition()
-                if (last >= (recyclerView.adapter?.itemCount ?: 0) - 3) {
-                    onLoadMoreForYou?.invoke()
-                }
-            }
-        })
-
+        // Nút "Khám phá" đặt lại bộ lọc về "Tất cả" và đưa feed về đầu trang.
         exploreChip.setOnClickListener {
-            onSelectTab?.invoke(
-                if (selectedTab == HomeTab.TRENDING) HomeTab.FOR_YOU else HomeTab.TRENDING
-            )
+            trendingList.scrollToPosition(0)
+            if (selectedCategory != VideoCategory.ALL) {
+                onSelectCategory?.invoke(VideoCategory.ALL)
+            }
         }
 
         findViewById<View>(R.id.home_search).setOnClickListener {
@@ -176,29 +130,19 @@ class HomeNativeView @JvmOverloads constructor(
         }
 
         updateLayoutMetrics()
-        applyTabUi()
     }
 
     // ------------------------------------------------------------------
     // Trạng thái từ ViewModel
     // ------------------------------------------------------------------
 
-    /**
-     * Render toàn bộ Trang chủ từ một ảnh chụp [HomeUiState].
-     *
-     * Một entry point duy nhất thay cho 6 hàm `set...` trước đây: mọi thay đổi
-     * (tab, danh mục, feed, cá nhân hoá, thư viện, video đang phát) đều đi qua
-     * đây nên không còn thứ tự render phụ thuộc vào thứ tự collector.
-     */
+    /** Render toàn bộ Trang chủ từ một ảnh chụp [HomeUiState]. */
     fun render(state: HomeUiState) {
-        val previousTab = selectedTab
         val previousCategory = selectedCategory
 
-        selectedTab = state.selectedTab
         selectedCategory = state.selectedCategory
         trendingVideos = state.trendingVideos
         history = state.history
-        playlistHistory = state.playlistHistory
         isLoadingFeed = state.isLoadingFeed
         isLoadingMoreFeed = state.isLoadingMoreFeed
         hasMoreFeed = state.hasMoreFeed
@@ -210,13 +154,8 @@ class HomeNativeView @JvmOverloads constructor(
         watchLaterIds = state.watchLaterIds
         savedPlaylistIds = state.savedPlaylistIds
         homeMixes = state.homeMixes
-        forYouVideos = state.forYouVideos
-        isLoadingMoreForYou = state.isLoadingMoreForYou
-        hasMoreForYou = state.hasMoreForYou
-        forYouLoadMoreError = state.forYouLoadMoreError
         currentVideoId = state.currentVideoId
 
-        if (previousTab != selectedTab) applyTabUi()
         if (previousCategory != selectedCategory) {
             val oldIndex = VideoCategory.entries.indexOf(previousCategory)
             val newIndex = VideoCategory.entries.indexOf(selectedCategory)
@@ -227,15 +166,14 @@ class HomeNativeView @JvmOverloads constructor(
     }
 
     // ------------------------------------------------------------------
-    // Dựng dữ liệu lưới
+    // Dựng feed phẳng
     // ------------------------------------------------------------------
 
     private fun renderRows() {
         val actions = buildActions()
         val progress = watchProgressMap(history)
-
         trendingAdapter?.submit(
-            rows = buildTrendingRows(),
+            rows = buildFeedRows(),
             favoriteIds = favoriteIds,
             watchLaterIds = watchLaterIds,
             savedPlaylistIds = savedPlaylistIds,
@@ -243,48 +181,12 @@ class HomeNativeView @JvmOverloads constructor(
             actions = actions,
             onRetry = { onRefresh?.invoke() },
             onRetryLoadMore = { onRetryLoadMore?.invoke() },
-            onExploreTrending = { onSelectTab?.invoke(HomeTab.TRENDING) },
+            onExploreTrending = { onSelectCategory?.invoke(VideoCategory.ALL) },
             onMixClick = { onHomeMixClick?.invoke(it) },
             onPlaylistClick = { onPlaylistClick?.invoke(it) },
             onToggleSavePlaylist = onToggleSavePlaylist
         )
-        forYouAdapter?.submit(
-            rows = buildForYouRows(),
-            favoriteIds = favoriteIds,
-            watchLaterIds = watchLaterIds,
-            savedPlaylistIds = savedPlaylistIds,
-            watchProgress = progress,
-            actions = actions,
-            onRetry = { onRefresh?.invoke() },
-            onRetryLoadMore = { onRetryLoadMoreForYou?.invoke() },
-            onExploreTrending = { onSelectTab?.invoke(HomeTab.TRENDING) },
-            onMixClick = { onHomeMixClick?.invoke(it) },
-            onPlaylistClick = { onPlaylistClick?.invoke(it) },
-            onToggleSavePlaylist = onToggleSavePlaylist
-        )
-
         trendingRefresh.isRefreshing = isLoadingFeed && trendingVideos.isNotEmpty()
-        forYouRefresh.isRefreshing = isLoadingPersonalization && history.isNotEmpty()
-        maybeContinueForYou()
-    }
-
-    /**
-     * Nếu tab Dành cho bạn đang mở mà danh sách chưa đủ lấp màn hình (tablet
-     * nhiều cột), chủ động nối thêm trang thay vì chờ sự kiện cuộn — vốn không
-     * xảy ra khi RecyclerView không cuộn được.
-     */
-    private fun maybeContinueForYou() {
-        forYouList.post {
-            if (selectedTab != HomeTab.FOR_YOU) return@post
-            if (!hasMoreForYou || isLoadingPersonalization || isLoadingMoreForYou) return@post
-            if (forYouLoadMoreError != null) return@post
-            val adapter = forYouList.adapter ?: return@post
-            val manager = forYouList.layoutManager as? LinearLayoutManager ?: return@post
-            val last = manager.findLastVisibleItemPosition()
-            if (last == RecyclerView.NO_POSITION || last >= adapter.itemCount - 3) {
-                onLoadMoreForYou?.invoke()
-            }
-        }
     }
 
     private fun buildActions(): VideoCardActions = videoCardActions(
@@ -296,7 +198,7 @@ class HomeNativeView @JvmOverloads constructor(
         onAddToQueue = onAddToQueue
     )
 
-    private fun buildTrendingRows(): List<HomeRow> {
+    private fun buildFeedRows(): List<HomeRow> {
         val rows = ArrayList<HomeRow>()
         // Chip "Danh sách kết hợp": chỉ các Mix/Radio đã sinh từ lịch sử xem,
         // đúng kiểu lọc của chipbar trên m.youtube.com (không có section tiêu đề).
@@ -354,68 +256,6 @@ class HomeNativeView @JvmOverloads constructor(
         return rows
     }
 
-    private fun buildForYouRows(): List<HomeRow> {
-        val rows = ArrayList<HomeRow>()
-        val error = feedError
-        if (error != null && !isLoadingPersonalization) rows += HomeRow.Offline(error)
-
-        val continueWatching = continueWatching()
-        val watchedPlaylists = playlistHistory.take(10)
-        val hasHistory = history.isNotEmpty() || watchedPlaylists.isNotEmpty()
-
-        if (!hasHistory) {
-            if (!isHistoryLoaded || isLoadingPersonalization) {
-                repeat(columns * 3) { rows += HomeRow.Skeleton }
-            } else {
-                rows += HomeRow.Empty(EmptyKind.NO_HISTORY)
-            }
-            return rows
-        }
-
-        if (continueWatching.isNotEmpty()) {
-            rows += HomeRow.Header(context.getString(R.string.home_continue_watching))
-            rows += HomeRow.Continue(continueWatching)
-        }
-        if (watchedPlaylists.isNotEmpty()) {
-            rows += HomeRow.Header(context.getString(R.string.home_playlist_history))
-            rows += HomeRow.Playlists(watchedPlaylists)
-        }
-        if (homeMixes.isNotEmpty()) {
-            rows += HomeRow.Header(context.getString(R.string.home_mixes))
-            rows += HomeRow.Mixes(homeMixes)
-        }
-        if (forYouVideos.isNotEmpty()) {
-            rows += HomeRow.Header(context.getString(R.string.home_suggestions))
-            forYouVideos.forEach { rows += HomeRow.Video(it) }
-            val loadMoreError = forYouLoadMoreError
-            when {
-                loadMoreError != null -> rows += HomeRow.LoadMoreError(loadMoreError)
-                isLoadingMoreForYou -> rows += HomeRow.LoadingMore
-            }
-        } else if (isLoadingPersonalization) {
-            rows += HomeRow.Header(context.getString(R.string.home_suggestions))
-            repeat(columns * 2) { rows += HomeRow.Skeleton }
-        } else if (continueWatching.isEmpty() &&
-            watchedPlaylists.isEmpty() &&
-            homeMixes.isEmpty()
-        ) {
-            rows += HomeRow.Empty(
-                kind = if (error == null) EmptyKind.NO_SUGGESTIONS else EmptyKind.OFFLINE_SUGGESTIONS,
-                error = error
-            )
-        }
-        return rows
-    }
-
-    private fun continueWatching(): List<VideoItem> = history
-        .filter { entity ->
-            if (entity.watchProgressSeconds <= 0L) return@filter false
-            val total = parseDurationSeconds(entity.duration)
-            total <= 0 || entity.watchProgressSeconds < total - 5L
-        }
-        .take(10)
-        .map { it.toVideoItem() }
-
     // ------------------------------------------------------------------
     // Bố cục thích ứng
     // ------------------------------------------------------------------
@@ -433,42 +273,25 @@ class HomeNativeView @JvmOverloads constructor(
                 WindowWidthClass.Expanded -> 32f
             }
         )
-        val newContinueWidth = context.dp(if (compact) 236f else 300f)
-        val newMixWidth = context.dp(if (compact) 264f else 320f)
 
         val metricsChanged = newColumns != columns || newPadding != horizontalPadding
         columns = newColumns
         horizontalPadding = newPadding
-        continueCardWidth = newContinueWidth
-        mixCardWidth = newMixWidth
 
         categoryList.setPadding(newPadding, 0, newPadding, 0)
 
         if (metricsChanged || trendingAdapter == null) {
             trendingAdapter = homeAdapter(compact = compact)
-            forYouAdapter = homeAdapter(compact = compact)
-
             trendingList.layoutManager = gridLayoutManager(trendingAdapter!!)
-            forYouList.layoutManager = gridLayoutManager(forYouAdapter!!)
             trendingList.adapter = trendingAdapter
-            forYouList.adapter = forYouAdapter
         }
 
         if (trendingList.itemDecorationCount == 0) {
             trendingList.addItemDecoration(SpacingItemDecoration(context.dp(16f)))
         }
-        if (forYouList.itemDecorationCount == 0) {
-            forYouList.addItemDecoration(SpacingItemDecoration(context.dp(16f)))
-        }
 
         val gridEdgePadding = newPadding - context.dp(8f)
         trendingList.setPadding(gridEdgePadding, 0, gridEdgePadding, context.dp(32f))
-        forYouList.setPadding(
-            gridEdgePadding,
-            context.dp(4f),
-            gridEdgePadding,
-            context.dp(32f)
-        )
 
         renderRows()
     }
@@ -486,26 +309,6 @@ class HomeNativeView @JvmOverloads constructor(
             }
         }
         return manager
-    }
-
-    private fun applyTabUi() {
-        val trending = selectedTab == HomeTab.TRENDING
-        trendingRefresh.visibility = if (trending) View.VISIBLE else View.GONE
-        forYouRefresh.visibility = if (trending) View.GONE else View.VISIBLE
-        categoryList.visibility = if (trending) View.VISIBLE else View.GONE
-        forYouChip.visibility = if (trending) View.GONE else View.VISIBLE
-        exploreChip.setBackgroundResource(
-            if (trending) R.drawable.bg_chip else R.drawable.bg_chip_selected
-        )
-        ImageViewCompat.setImageTintList(
-            exploreIcon,
-            ColorStateList.valueOf(
-                ContextCompat.getColor(
-                    context,
-                    if (trending) R.color.pure_on_surface else R.color.pure_surface
-                )
-            )
-        )
     }
 
     // ------------------------------------------------------------------

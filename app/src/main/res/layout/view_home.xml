@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    Trang chủ kiểu m.youtube.com: thanh trên + chip bar dính ở đỉnh + feed phẳng
-    một cột (không có tiêu đề section, không còn thanh tab dạng segmented).
+    Trang chủ kiểu m.youtube.com (`FEwhat_to_watch`): thanh trên + chip bar dính
+    (nút "Khám phá" tròn + dải chip lọc) + feed phẳng một cột, không có tab
+    "Dành cho bạn" và không có section có tiêu đề.
 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
@@ -23,7 +24,7 @@
         android:paddingEnd="12dp"
         android:paddingBottom="10dp">
 
-        <!-- Nút "Khám phá" tròn đầu chip bar: chuyển sang/phản hồi tab Dành cho bạn. -->
+        <!-- Nút "Khám phá" tròn đầu chip bar (STYLE_EXPLORE_LAUNCHER_CHIP). -->
         <FrameLayout
             android:id="@+id/home_explore_chip"
             android:layout_width="40dp"
@@ -60,23 +61,6 @@
             android:orientation="horizontal"
             android:overScrollMode="never"
             android:scrollbars="none" />
-
-        <TextView
-            android:id="@+id/home_for_you_chip"
-            android:layout_width="wrap_content"
-            android:layout_height="40dp"
-            android:layout_marginStart="8dp"
-            android:background="@drawable/bg_chip_selected"
-            android:fontFamily="@font/plus_jakarta_sans"
-            android:gravity="center"
-            android:maxLines="1"
-            android:paddingStart="14dp"
-            android:paddingEnd="14dp"
-            android:text="@string/home_tab_for_you"
-            android:textColor="@color/pure_surface"
-            android:textSize="14sp"
-            android:textStyle="bold"
-            android:visibility="gone" />
     </LinearLayout>
 
     <View
@@ -84,38 +68,18 @@
         android:layout_height="1dp"
         android:background="@color/pure_outline_variant" />
 
-    <FrameLayout
+    <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+        android:id="@+id/home_trending_refresh"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1">
 
-        <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
-            android:id="@+id/home_trending_refresh"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent">
-
-            <androidx.recyclerview.widget.RecyclerView
-                android:id="@+id/home_trending_list"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:clipToPadding="false"
-                android:paddingTop="4dp"
-                android:paddingBottom="32dp" />
-        </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
-
-        <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
-            android:id="@+id/home_for_you_refresh"
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/home_trending_list"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:visibility="gone">
-
-            <androidx.recyclerview.widget.RecyclerView
-                android:id="@+id/home_for_you_list"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:clipToPadding="false"
-                android:paddingTop="8dp"
-                android:paddingBottom="32dp" />
-        </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
-    </FrameLayout>
+            android:clipToPadding="false"
+            android:paddingTop="4dp"
+            android:paddingBottom="32dp" />
+    </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
 </LinearLayout>

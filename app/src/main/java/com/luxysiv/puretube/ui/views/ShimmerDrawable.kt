@@ -15,14 +15,13 @@ import androidx.core.content.ContextCompat
 import com.luxysiv.puretube.R
 
 /**
- * Nền shimmer trượt ngang cho skeleton, dùng cho cả nền sáng của Trang chủ và
- * nền tối của trình phát. Hiệu ứng chạy bằng [ValueAnimator] và tự dừng khi
- * view cha detach để không tiêu thụ CPU khi không hiển thị.
+ * Nền shimmer trượt ngang cho skeleton tải nội dung (Trang chủ/danh sách).
+ * Hiệu ứng chạy bằng [ValueAnimator] và tự dừng khi view cha detach để không
+ * tiêu thụ CPU khi không hiển thị. Không dùng trong trình phát.
  */
 class ShimmerDrawable(
     context: Context,
-    private val circular: Boolean = false,
-    dark: Boolean = false
+    private val circular: Boolean = false
 ) : Drawable() {
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
@@ -32,14 +31,8 @@ class ShimmerDrawable(
     private var animator: ValueAnimator? = null
     private var progress = 0f
     private val cornerRadiusPx = context.dp(12f).toFloat()
-    private val baseColor = ContextCompat.getColor(
-        context,
-        if (dark) R.color.pure_shimmer_player_base else R.color.pure_shimmer_base
-    )
-    private val highlightColor = ContextCompat.getColor(
-        context,
-        if (dark) R.color.pure_shimmer_player_highlight else R.color.pure_shimmer_highlight
-    )
+    private val baseColor = ContextCompat.getColor(context, R.color.pure_shimmer_base)
+    private val highlightColor = ContextCompat.getColor(context, R.color.pure_shimmer_highlight)
 
     val isRunning: Boolean get() = animator?.isRunning == true
 

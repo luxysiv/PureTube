@@ -29,7 +29,6 @@ class HomeActivity : PageActivity() {
         homeView = view
         view.onSearchClick = { PageNavigator.open(this, AppTab.SEARCH) }
         view.onYouClick = { PageNavigator.open(this, AppTab.LIBRARY) }
-        view.onSelectTab = viewModel::selectTab
         view.onSelectCategory = viewModel::selectCategory
         view.onVideoClick = { video -> playAndOpenPlayer(video) }
         view.onPlaylistClick = { entry ->
@@ -52,8 +51,6 @@ class HomeActivity : PageActivity() {
         view.onRefresh = viewModel::refreshFeed
         view.onLoadMore = viewModel::loadMoreFeed
         view.onRetryLoadMore = viewModel::retryLoadMore
-        view.onLoadMoreForYou = viewModel::loadMoreForYou
-        view.onRetryLoadMoreForYou = viewModel::retryLoadMoreForYou
         return view
     }
 
@@ -65,24 +62,13 @@ class HomeActivity : PageActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        val state = viewModel.uiState.value
-        outState.putString(KEY_SELECTED_TAB, state.selectedTab.name)
-        outState.putString(KEY_SELECTED_CATEGORY, state.selectedCategory.name)
+        outState.putString(KEY_SELECTED_CATEGORY, viewModel.uiState.value.selectedCategory.name)
     }
 
-    /**
-     * Khôi phục tab/danh mục sau khi tiến trình bị hệ thống thu hồi.
-     * ViewModel tự giữ state khi chỉ xoay màn hình, nên ở đây chỉ cần chạy khi
-     * có bundle; [HomeViewModel] sẽ tự bỏ qua tab mặc định nếu người dùng đã
-     * chọn tab (tabPinnedByUser).
-     */
+    /** Khôi phục danh mục sau khi tiến trình bị hệ thống thu hồi. */
     private fun restoreState(bundle: Bundle?) {
         if (bundle == null) return
         val current = viewModel.uiState.value
-        bundle.getString(KEY_SELECTED_TAB)
-            ?.let { name -> runCatching { HomeTab.valueOf(name) }.getOrNull() }
-            ?.takeIf { it != current.selectedTab }
-            ?.let(viewModel::selectTab)
         bundle.getString(KEY_SELECTED_CATEGORY)
             ?.let { name -> runCatching { VideoCategory.valueOf(name) }.getOrNull() }
             ?.takeIf { it != current.selectedCategory }
@@ -103,7 +89,6 @@ class HomeActivity : PageActivity() {
     }
 
     private companion object {
-        const val KEY_SELECTED_TAB = "home_selected_tab"
         const val KEY_SELECTED_CATEGORY = "home_selected_category"
     }
 }

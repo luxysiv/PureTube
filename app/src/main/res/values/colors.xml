@@ -6,24 +6,24 @@
     <color name="pure_primary_container">#FFFFEDEA</color>
     <color name="pure_on_primary_container">#FF8F1A17</color>
 
-    <color name="pure_background">#FFFBF8F6</color>
+    <!-- Bảng màu trung tính kiểu YouTube: nền trắng, chữ đen, xám nhạt. -->
+    <color name="pure_background">#FFFFFFFF</color>
     <color name="pure_surface">#FFFFFFFF</color>
-    <color name="pure_surface_variant">#FFF3EFEE</color>
-    <color name="pure_surface_container_low">#FFF7F3F2</color>
-    <color name="pure_surface_container">#FFF1ECEB</color>
-    <color name="pure_surface_container_high">#FFEAE4E3</color>
+    <color name="pure_surface_variant">#FFF2F2F2</color>
+    <color name="pure_surface_container_low">#FFF8F8F8</color>
+    <color name="pure_surface_container">#FFF2F2F2</color>
+    <color name="pure_surface_container_high">#FFE5E5E5</color>
     <color name="pure_tertiary">#FF2E7D6B</color>
 
-    <!-- Shimmer skeleton: nền sáng (Trang chủ/sheet) và nền tối (trình phát). -->
-    <color name="pure_shimmer_base">#FFEDE8E7</color>
-    <color name="pure_shimmer_highlight">#FFFAF7F6</color>
-    <color name="pure_shimmer_player_base">#FF1A1D22</color>
-    <color name="pure_shimmer_player_highlight">#FF353A42</color>
+    <!-- Shimmer skeleton cho Trang chủ/danh sách (không dùng trong player). -->
+    <color name="pure_shimmer_base">#FFE5E5E5</color>
+    <color name="pure_shimmer_highlight">#FFF5F5F5</color>
 
     <!-- Chip bar kiểu m.youtube.com: xám nhạt, chip chọn nền đen chữ trắng. -->
     <color name="pure_chip_background">#FFF2F2F2</color>
-    <color name="pure_chip_selected">#FF1F1A1A</color>
-    <color name="pure_up_next_surface">#FFF2ECEB</color>
+    <color name="pure_chip_selected">#FF0F0F0F</color>
+    <!-- Entry point nổi lấy màu từ khung hình video (opacity 0.95 như DOM). -->
+    <color name="pure_up_next_surface">#F2F2ECEB</color>
     <color name="pure_up_next_icon">#FFE8DEDC</color>
 
     <color name="pure_hero_surface">#FFFFF6F4</color>
@@ -41,11 +41,11 @@
     <color name="pure_avatar_7">#FF4E342E</color>
     <color name="pure_avatar_8">#FF37474F</color>
 
-    <color name="pure_on_background">#FF1F1A1A</color>
-    <color name="pure_on_surface">#FF1F1A1A</color>
-    <color name="pure_on_surface_variant">#FF6A5F5E</color>
-    <color name="pure_outline">#FF8A7E7D</color>
-    <color name="pure_outline_variant">#FFE7DFDE</color>
+    <color name="pure_on_background">#FF0F0F0F</color>
+    <color name="pure_on_surface">#FF0F0F0F</color>
+    <color name="pure_on_surface_variant">#FF606060</color>
+    <color name="pure_outline">#FF909090</color>
+    <color name="pure_outline_variant">#FFE5E5E5</color>
 
     <color name="pure_nav_selected">#FF1F1A1A</color>
     <color name="pure_nav_unselected">#FF7A6F6E</color>

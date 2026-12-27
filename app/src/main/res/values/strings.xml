@@ -15,9 +15,8 @@
     <string name="a11y_category_chip">Danh mục: %1$s</string>
     <string name="a11y_channel">Kênh</string>
     <string name="a11y_channel_chip">Kênh: %1$s</string>
-    <string name="a11y_home_trending_tab">Tab Thịnh hành</string>
-    <string name="a11y_home_for_you_tab">Tab Dành cho bạn</string>
-    <string name="a11y_home_explore">Chuyển giữa Trang chủ và Dành cho bạn</string>
+    <string name="a11y_home_trending_tab">Tab Trang chủ</string>
+    <string name="a11y_home_explore">Khám phá</string>
     <string name="a11y_load_more">Tải thêm video</string>
     <string name="a11y_retry_load_more">Thử lại tải thêm video</string>
     <string name="channel_avatar_fallback">?</string>
@@ -60,8 +59,7 @@
     <string name="home_search_placeholder">Tìm kiếm…</string>
     <string name="home_discover_title">Khám phá video theo cách của bạn</string>
     <string name="home_avatar_letter">P</string>
-    <string name="home_tab_trending">Thịnh hành</string>
-    <string name="home_tab_for_you">Dành cho bạn</string>
+    <string name="home_tab_trending">Trang chủ</string>
     <string name="home_offline">Bạn đang ngoại tuyến</string>
     <string name="action_retry">Thử lại</string>
     <string name="action_back">Quay lại</string>

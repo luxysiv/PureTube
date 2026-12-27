@@ -35,7 +35,6 @@ import com.luxysiv.puretube.player.AutoPlayMode
 import com.luxysiv.puretube.player.PlaybackFailure
 import com.luxysiv.puretube.player.PlaybackPosition
 import com.luxysiv.puretube.player.PurePlayerState
-import com.luxysiv.puretube.ui.views.ShimmerSkeleton
 import com.luxysiv.puretube.ui.views.dp
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -692,7 +691,6 @@ class PlayerHudView @JvmOverloads constructor(
         removeCallbacks(hideRunnable)
         removeCallbacks(flashRunnable)
         flashPill.animate().cancel()
-        ShimmerSkeleton.stop(bufferingView)
     }
 
     /**
@@ -820,7 +818,7 @@ class PlayerHudView @JvmOverloads constructor(
     }
 
     private fun setBufferingVisible(visible: Boolean) {
-        ShimmerSkeleton.setVisible(bufferingView, visible)
+        bufferingView.visibility = if (visible) View.VISIBLE else View.GONE
     }
 
     private fun updateMixButtonVisibility() {

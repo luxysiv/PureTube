@@ -1,14 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    Entry-point "Tiếp theo:" ngay dưới trình phát, theo đúng panel
-    ytm-playlist-panel-entry-point của trang watch m.youtube.com:
-    icon tròn + nhãn/tên bài kế + tên Mix/Radio + nút mở danh sách phát.
+    Entry-point nổi "Tiếp theo:" của ytm-playlist-engagement-panel trên trang
+    watch m.youtube.com: thanh bo góc trượt vào sát mép dưới khung video, có
+    icon Mix tròn, tên video kế tiếp + nguồn Mix/Playlist và nút mở queue.
+    Bản thân danh sách phát chỉ mở bằng BottomSheetDialog (hoặc fullscreenPanel
+    khi vào toàn màn hình), không nằm trong player lúc chưa fullscreen.
 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/player_up_next_bar"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="@color/pure_up_next_surface"
+    android:background="@drawable/bg_up_next_bar"
+    android:elevation="6dp"
     android:gravity="center_vertical"
     android:orientation="horizontal"
     android:paddingStart="12dp"

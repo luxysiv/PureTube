@@ -61,7 +61,6 @@ private const val FOR_YOU_PAGE_SIZE = 12
 @OptIn(ExperimentalCoroutinesApi::class)
 class HomeViewModel(application: Application) : PureTubeViewModel(application) {
 
-    private val _selectedTab = MutableStateFlow(HomeTab.TRENDING)
     private val _selectedCategory = MutableStateFlow(VideoCategory.ALL)
     private val _feedState = MutableStateFlow(FeedState())
     private val _homeMixes = MutableStateFlow<List<HomeMix>>(emptyList())
@@ -83,8 +82,6 @@ class HomeViewModel(application: Application) : PureTubeViewModel(application) {
     /** Tăng khi người dùng kéo làm mới, buộc tải lại mix dù seed không đổi. */
     private val personalizationRefresh = MutableStateFlow(0)
 
-    private var defaultTabResolved = false
-    private var tabPinnedByUser = false
     private var loadMoreJob: Job? = null
     private var forYouLoadMoreJob: Job? = null
 
@@ -170,7 +167,7 @@ class HomeViewModel(application: Application) : PureTubeViewModel(application) {
         val currentVideoId: String?
     )
 
-    /** Lịch sử video và playlist được gộp để cùng quyết định tab mặc định. */
+    /** Lịch sử video và playlist được gộp để tạo Mix/Radio cho feed phẳng. */
     private val historyEntries = combine(history, playlistHistory) { videos, playlists ->
         HistoryEntries(videos, playlists)
     }
@@ -196,14 +193,12 @@ class HomeViewModel(application: Application) : PureTubeViewModel(application) {
 
     /** Trạng thái duy nhất cho HomeNativeView. */
     val uiState: StateFlow<HomeUiState> = combine(
-        _selectedTab,
         _selectedCategory,
         _feedState,
         personalizationState,
         libraryState
-    ) { tab, category, feed, personalization, library ->
+    ) { category, feed, personalization, library ->
         HomeUiState(
-            selectedTab = tab,
             selectedCategory = category,
             trendingVideos = feed.videos,
             isLoadingFeed = feed.isLoading,
@@ -214,10 +209,6 @@ class HomeViewModel(application: Application) : PureTubeViewModel(application) {
             history = personalization.history.videos,
             playlistHistory = personalization.history.playlists,
             homeMixes = personalization.mixes,
-            forYouVideos = personalization.forYou.videos,
-            isLoadingMoreForYou = personalization.forYou.isLoadingMore,
-            hasMoreForYou = personalization.forYou.hasMore,
-            forYouLoadMoreError = personalization.forYou.loadMoreError,
             isLoadingPersonalization = personalization.isLoading,
             historyLoaded = personalization.historyLoaded,
             favoriteIds = library.favoriteIds,
@@ -231,12 +222,6 @@ class HomeViewModel(application: Application) : PureTubeViewModel(application) {
         observeFeed()
         observeHomePersonalization()
         feedRequests.tryEmit(FeedRequest(VideoCategory.ALL))
-    }
-
-    /** Người dùng tự chuyển tab: từ đây không tự đổi tab mặc định nữa. */
-    fun selectTab(tab: HomeTab) {
-        tabPinnedByUser = true
-        _selectedTab.value = tab
     }
 
     fun selectCategory(category: VideoCategory) {
@@ -516,7 +501,6 @@ class HomeViewModel(application: Application) : PureTubeViewModel(application) {
             }
                 .onEach { (entries, _) ->
                     _isHistoryLoaded.value = true
-                    resolveDefaultTab(entries)
                 }
                 // Ticker lịch sử phát lại mỗi 5 giây; chỉ tải lại khi seed video
                 // đổi hoặc người dùng chủ động làm mới (token tăng).
@@ -602,17 +586,5 @@ class HomeViewModel(application: Application) : PureTubeViewModel(application) {
                 )
             }
         }
-    }
-
-    /**
-     * Mở mặc định tab Trang chủ (`FEwhat_to_watch` trên m.youtube.com), kể cả
-     * khi đã có lịch sử xem — Mix/Radio gắn với lịch sử đã được đưa thẳng vào
-     * feed phẳng thay vì chiếm một tab riêng. "Dành cho bạn" vẫn là tab phụ
-     * do người dùng chủ động chọn.
-     */
-    private fun resolveDefaultTab(entries: HistoryEntries) {
-        if (tabPinnedByUser || defaultTabResolved) return
-        defaultTabResolved = true
-        _selectedTab.value = HomeTab.TRENDING
     }
 }

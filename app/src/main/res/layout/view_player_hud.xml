@@ -28,9 +28,6 @@
         android:background="@drawable/bg_player_bottom_gradient"
         android:importantForAccessibility="no" />
 
-    <!-- Skeleton shimmer khi tải video; điều khiển HUD nằm trên lớp này. -->
-    <include layout="@layout/view_player_loading" />
-
     <LinearLayout
         android:id="@+id/hud_top_bar"
         android:layout_width="match_parent"
@@ -146,6 +143,15 @@
             android:src="@drawable/ic_skip_next"
             android:tint="@color/pure_player_on_scrim" />
     </LinearLayout>
+
+    <ProgressBar
+        android:id="@+id/hud_buffering"
+        android:layout_width="46dp"
+        android:layout_height="46dp"
+        android:layout_gravity="center"
+        android:indeterminate="true"
+        android:indeterminateTint="@color/pure_player_on_scrim"
+        android:visibility="gone" />
 
     <LinearLayout
         android:id="@+id/hud_bottom_controls"

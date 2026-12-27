@@ -10,13 +10,11 @@ import com.luxysiv.puretube.error.AppError
 /**
  * Ảnh chụp duy nhất của Trang chủ để View render một lần.
  *
- * Trước đây Activity phải `combine` nhiều cụm StateFlow lồng nhau và gọi 6 hàm
- * `set...` khác nhau, nên mỗi nguồn phát lại đều kéo theo render riêng và rất
- * dễ lệch trạng thái (ví dụ feed lỗi nhưng tab Dành cho bạn vẫn đang tải).
- * ViewModel tổng hợp mọi nguồn thành [HomeUiState]; View chỉ đọc state này.
+ * Chỉ còn một feed phẳng `FEwhat_to_watch` (không có tab "Dành cho bạn"):
+ * chip danh mục quyết định nguồn, còn Mix/Radio từ lịch sử được chen thẳng
+ * vào dòng video. ViewModel tổng hợp mọi nguồn thành [HomeUiState].
  */
 data class HomeUiState(
-    val selectedTab: HomeTab = HomeTab.TRENDING,
     val selectedCategory: VideoCategory = VideoCategory.ALL,
     val trendingVideos: List<VideoItem> = emptyList(),
     val isLoadingFeed: Boolean = false,
@@ -27,10 +25,6 @@ data class HomeUiState(
     val history: List<VideoEntity> = emptyList(),
     val playlistHistory: List<PlaylistHistoryEntity> = emptyList(),
     val homeMixes: List<HomeMix> = emptyList(),
-    val forYouVideos: List<VideoItem> = emptyList(),
-    val isLoadingMoreForYou: Boolean = false,
-    val hasMoreForYou: Boolean = false,
-    val forYouLoadMoreError: AppError? = null,
     val isLoadingPersonalization: Boolean = false,
     val historyLoaded: Boolean = false,
     val favoriteIds: Set<String> = emptySet(),
