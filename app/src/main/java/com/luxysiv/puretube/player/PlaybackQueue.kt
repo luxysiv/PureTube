@@ -45,6 +45,8 @@ sealed interface PlaybackNavigation {
     data object NativePrevious : PlaybackNavigation
     data object SeekToStart : PlaybackNavigation
     data object LoadMoreMix : PlaybackNavigation
+    /** Chưa có Mix cho video hiện tại: cần tạo Mix/Radio `RD<current>` mới. */
+    data object LoadMix : PlaybackNavigation
     data object LoadMorePlaylist : PlaybackNavigation
     data object None : PlaybackNavigation
     data class Play(
@@ -70,7 +72,9 @@ class PlaybackQueue(
     private val mixLoader: suspend (String) -> MixPlaylist? = { null },
     private val moreMixLoader: suspend (String) -> MixPlaylist? = { null },
     private val playlistMoreLoader: suspend (String, String) -> PlaylistPage? = { _, _ -> null },
-    private val persistQueue: (List<VideoItem>) -> Unit = {}
+    private val persistQueue: (List<VideoItem>) -> Unit = {},
+    /** Bật cơ chế Mix/Radio vô hạn của YouTube cho "Tiếp theo". */
+    private val autoMix: Boolean = false
 ) {
 
     private val _state = MutableStateFlow(QueueUiState(queue = initialQueue))
@@ -183,6 +187,9 @@ class PlaybackQueue(
             // rơi xuống mix/gợi ý.
             playlistHasMore -> PlaybackNavigation.LoadMorePlaylist
             mix?.hasMore == true -> PlaybackNavigation.LoadMoreMix
+            // Không có mix (vd vừa phát xong item được chen từ hàng đợi thủ
+            // công): tạo Mix/Radio seed từ video hiện tại để Up Next tiếp tục.
+            autoMix && mix == null && currentId != null -> PlaybackNavigation.LoadMix
             else -> PlaybackNavigation.None
         }
     }
@@ -308,6 +315,16 @@ class PlaybackQueue(
         publish()
     }
 
+    /**
+     * Dùng một Mix/Radio đã tải sẵn (từ thẻ Mix trên Trang chủ) làm nguồn
+     * Up Next hiện tại, không gọi mạng lại cho trang đầu.
+     */
+    fun useMix(playlist: MixPlaylist) {
+        if (playlist.videos.isEmpty()) return
+        mix = playlist
+        publish()
+    }
+
     /** Tải mix cho video hiện tại. Bỏ kết quả nếu người dùng đã đổi video. */
     suspend fun loadMix(videoId: String): Boolean {
         val loaded = mixLoader(videoId) ?: return false
@@ -322,12 +339,13 @@ class PlaybackQueue(
     suspend fun loadMoreMix(): Boolean {
         val current = mix ?: return false
         val page = moreMixLoader(current.id) ?: return false
+        if (page.videos.isEmpty()) return false
         val knownIds = current.videos.mapTo(mutableSetOf()) { it.id }
-        val merged = current.copy(
-            videos = current.videos + page.videos.filter { it.id !in knownIds },
-            hasMore = page.hasMore
-        )
-        mix = merged
+        val fresh = page.videos.filter { it.id !in knownIds }
+        // Mix/Radio là dòng chảy vô hạn: khi YouTube quay lại những video đã
+        // từng nạp từ lâu, vẫn nối trang đó thay vì coi là hết Up Next.
+        val addition = if (fresh.isNotEmpty()) fresh else page.videos
+        mix = current.copy(videos = current.videos + addition, hasMore = page.hasMore)
         publish()
         return true
     }
@@ -419,7 +437,10 @@ class PlaybackQueue(
             playlist = playlist,
             related = related,
             repeatMode = repeatMode,
-            hasNext = nextTarget() != null || playlistHasMore || mix?.hasMore == true,
+            nextVideo = nextTarget(),
+            hasNext = nextTarget() != null || playlistHasMore ||
+                mix?.hasMore == true ||
+                (autoMix && mix == null && currentId != null),
             // Có video hiện tại thì "bài trước" luôn khả dụng: coordinator sẽ tua về
             // đầu hoặc phát mục trước trong playStack/mix khi không có item native.
             hasPrevious = previousTarget() != null || currentId != null

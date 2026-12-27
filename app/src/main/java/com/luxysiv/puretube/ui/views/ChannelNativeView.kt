@@ -189,7 +189,7 @@ class ChannelNativeView @JvmOverloads constructor(
     }
 
     private fun render() {
-        skeleton.visibility = if (isLoading) View.VISIBLE else View.GONE
+        ShimmerSkeleton.setVisible(skeleton, isLoading)
         loading.visibility = View.GONE
         moreProgress.visibility = if (isLoadingMore && !isLoading) View.VISIBLE else View.GONE
         val showError = error != null && videos.isEmpty() && !isLoading

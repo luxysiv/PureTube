@@ -52,6 +52,8 @@ data class QueueUiState(
     val playlist: PlaybackPlaylistContext? = null,
     val related: List<VideoItem> = emptyList(),
     val repeatMode: RepeatMode = RepeatMode.OFF,
+    /** Video sẽ phát tiếp theo theo đúng ưu tiên của [PlaybackQueue]. */
+    val nextVideo: VideoItem? = null,
     val hasNext: Boolean = false,
     val hasPrevious: Boolean = false
 )

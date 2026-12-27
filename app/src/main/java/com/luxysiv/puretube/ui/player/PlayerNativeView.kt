@@ -64,6 +64,7 @@ import com.luxysiv.puretube.ui.components.mixDisplayTitle
 import com.luxysiv.puretube.ui.views.ChannelAvatarView
 import com.luxysiv.puretube.ui.views.CompactVideoCardView
 import com.luxysiv.puretube.ui.views.MixCoverView
+import com.luxysiv.puretube.ui.views.ShimmerSkeleton
 import com.luxysiv.puretube.ui.views.videoCardActions
 import com.luxysiv.puretube.ui.views.applyBold
 import com.luxysiv.puretube.ui.views.dp
@@ -92,8 +93,12 @@ class PlayerNativeView @JvmOverloads constructor(
     /** Sheet duy nhất chứa thông tin, bình luận và video liên quan. */
     private val detailsSheet: FrameLayout
     private val detailsHeader: View
+    private val upNextBar: View
+    private val upNextTitle: TextView
+    private val upNextSubtitle: TextView
     private val detailsScroll: ScrollView
     private val detailsContainer: LinearLayout
+    private val detailsSkeleton: View
 
     private val infoView: View
     private val infoTitle: TextView
@@ -375,6 +380,7 @@ class PlayerNativeView @JvmOverloads constructor(
     private var mixDialog: BottomSheetDialog? = null
     private var mixSheetContainer: LinearLayout? = null
     private var mixSheetVideoId: String? = null
+    private var mixSheetLoading = false
     private var descriptionDialog: BottomSheetDialog? = null
     private var descriptionSheetContent: View? = null
     private var commentsSheetCount: TextView? = null
@@ -400,6 +406,10 @@ class PlayerNativeView @JvmOverloads constructor(
         detailsSheet.outlineProvider = detailsSheetOutlineProvider
         detailsSheet.clipToOutline = true
         detailsHeader = findViewById(R.id.player_details_header)
+        upNextBar = findViewById(R.id.player_up_next_bar)
+        upNextTitle = findViewById(R.id.player_up_next_title)
+        upNextSubtitle = findViewById(R.id.player_up_next_subtitle)
+        findViewById<View>(R.id.player_up_next_open).setOnClickListener { showMixSheet() }
         detailsScroll = findViewById(R.id.player_details_scroll)
         detailsContainer = findViewById(R.id.player_details_container)
 
@@ -425,6 +435,9 @@ class PlayerNativeView @JvmOverloads constructor(
         )
         settingsCard.onDismiss = { playerHud.setSettingsOpen(false) }
         activityRoot.addView(settingsCard)
+
+        detailsSkeleton = LayoutInflater.from(context)
+            .inflate(R.layout.view_player_details_skeleton, detailsContainer, false)
 
         val info = LayoutInflater.from(context)
             .inflate(R.layout.view_player_info, detailsContainer, false)
@@ -571,6 +584,7 @@ class PlayerNativeView @JvmOverloads constructor(
         renderPlayer()
         renderDetails()
         refreshDescriptionSheet()
+        refreshMixSheet()
     }
 
     fun updateDetails(details: VideoDetails?) {
@@ -689,6 +703,7 @@ class PlayerNativeView @JvmOverloads constructor(
         detailsSheet.alpha = 1f
         detailsSheet.translationY = 0f
         clipHost.clearClipRect()
+        ShimmerSkeleton.stop(detailsSkeleton)
         playerHud.release()
         dismissSheets(restoreLayout = false)
     }
@@ -1206,6 +1221,7 @@ class PlayerNativeView @JvmOverloads constructor(
 
     private fun applyEmbeddedDetailsStyling(twoCol: Boolean) {
         detailsHeader.visibility = if (twoCol) View.GONE else View.VISIBLE
+        if (twoCol) upNextBar.visibility = View.GONE else renderUpNext()
         if (twoCol) {
             detailsContainer.setPadding(
                 context.dp(20f),
@@ -1274,6 +1290,7 @@ class PlayerNativeView @JvmOverloads constructor(
             applyEmbeddedDetailsStyling(twoColumn)
         } else {
             detailsHeader.visibility = if (twoColumn) View.GONE else View.VISIBLE
+            if (twoColumn) upNextBar.visibility = View.GONE
         }
         if (fullscreen || inPip) {
             videoContainer.layoutParams = FrameLayout.LayoutParams(
@@ -1403,6 +1420,7 @@ class PlayerNativeView @JvmOverloads constructor(
                 windowInsets?.let { applyWindowInsets(it) } ?: updateLayoutMetrics()
             }
         }
+        renderUpNext()
     }
 
     // ------------------------------------------------------------------
@@ -1411,10 +1429,14 @@ class PlayerNativeView @JvmOverloads constructor(
 
     private fun renderDetails() {
         val video = state.currentVideo ?: run {
-            detailsContainer.removeAllViews()
+            // Chưa có metadata trang xem: hiện skeleton shimmer thay vì trang trống.
             detailsSignature = null
+            detailsContainer.removeAllViews()
+            detailsContainer.addView(detailsSkeleton, matchWrap(top = 0))
+            ShimmerSkeleton.setVisible(detailsSkeleton, true)
             return
         }
+        ShimmerSkeleton.setVisible(detailsSkeleton, false)
 
         // Phần thông tin (tiêu đề, lượt xem, pill) luôn cập nhật tại chỗ.
         bindInfo(video)
@@ -1545,13 +1567,11 @@ class PlayerNativeView @JvmOverloads constructor(
         )
     }
 
+    /** Hàng thao tác phẳng kiểu YouTube: chỉ đổi màu icon/chữ khi đang hoạt động. */
     private fun updatePill(pill: View, active: Boolean) {
-        pill.setBackgroundResource(
-            if (active) R.drawable.bg_player_pill_active else R.drawable.bg_player_pill
-        )
         val color = ContextCompat.getColor(
             context,
-            if (active) R.color.pure_surface else R.color.pure_on_surface
+            if (active) R.color.pure_primary else R.color.pure_on_surface
         )
         val tint = ColorStateList.valueOf(color)
         fun apply(view: View) {
@@ -1562,7 +1582,6 @@ class PlayerNativeView @JvmOverloads constructor(
                     view.compoundDrawableTintList = tint
                 }
             }
-            // Đi sâu hết cây để pill hoạt động đúng cả khi cấu trúc được lồng thêm.
             if (view is ViewGroup) {
                 for (index in 0 until view.childCount) apply(view.getChildAt(index))
             }
@@ -2253,10 +2272,11 @@ class PlayerNativeView @JvmOverloads constructor(
      */
     private fun showMixSheet() {
         if (fullscreenPanel.isShowing) return
-        val sheetContent = queueSheetContent() ?: return
+        val sheetContent = queueSheetContent()
         // Playlist và cài đặt là hai lớp riêng: mở cái này thì đóng cái kia.
         if (settingsCard.isShowing) dismissSettingsCard()
         if (state.isFullscreen) {
+            if (sheetContent == null) return
             showFullscreenPanel(
                 title = sheetContent.title,
                 subtitle = sheetContent.countText
@@ -2274,14 +2294,25 @@ class PlayerNativeView @JvmOverloads constructor(
         applySheetCorners(root)
         configureSheet(sheet)
         sheet.setOnDismissListener {
+            ShimmerSkeleton.stop(container)
             mixDialog = null
             mixSheetContainer = null
             mixSheetVideoId = null
+            mixSheetLoading = false
         }
         mixDialog = sheet
         mixSheetContainer = container
-        mixSheetVideoId = state.currentVideo?.id
-        buildQueueSheetContent(container, sheetContent, inFullscreenPanel = false) { sheet.dismiss() }
+        mixSheetLoading = sheetContent == null
+        mixSheetVideoId = if (mixSheetLoading) null else state.currentVideo?.id
+        if (sheetContent != null) {
+            buildQueueSheetContent(container, sheetContent, inFullscreenPanel = false) { sheet.dismiss() }
+        } else {
+            // Mix/Radio đang tải: hiện skeleton shimmer rồi tự dựng danh sách.
+            val skeleton = LayoutInflater.from(context)
+                .inflate(R.layout.view_player_queue_skeleton, container, false)
+            container.addView(skeleton)
+            ShimmerSkeleton.setVisible(skeleton, true)
+        }
         sheet.show()
     }
 
@@ -2294,6 +2325,33 @@ class PlayerNativeView @JvmOverloads constructor(
 
     /** Kết quả lưới playlist: view để đưa vào container và chiều cao của một hàng. */
     private data class QueueGrid(val view: View, val heightPx: Int)
+
+    /**
+     * Panel "Tiếp theo:" kiểu YouTube: hiển thị đúng video kế tiếp mà hàng đợi
+     * đã chọn và nguồn của nó (Danh sách kết hợp / Danh sách phát / Hàng đợi).
+     */
+    private fun renderUpNext() {
+        val next = queue.nextVideo
+        if (next == null || state.currentVideo == null || fullscreen || inPip || twoColumn) {
+            upNextBar.visibility = View.GONE
+            return
+        }
+        val sourceTitle = when {
+            queue.playlist?.videos?.any { it.id == next.id } == true ->
+                queue.playlist?.title?.ifBlank { getString(R.string.playlist_label) }
+                    ?: getString(R.string.playlist_label)
+            queue.mix?.videos?.any { it.id == next.id } == true ->
+                mixDisplayTitle(
+                    queue.mix?.title.orEmpty(),
+                    state.currentVideo?.title.orEmpty()
+                )
+            queue.queue.any { it.id == next.id } -> getString(R.string.playlist_label)
+            else -> getString(R.string.player_related)
+        }
+        upNextTitle.text = getString(R.string.player_up_next_label, next.title)
+        upNextSubtitle.text = sourceTitle
+        upNextBar.visibility = View.VISIBLE
+    }
 
     private fun queueSheetContent(): QueueSheetContent? {
         val playlist = queue.playlist
@@ -2479,9 +2537,11 @@ class PlayerNativeView @JvmOverloads constructor(
         }
         val container = mixSheetContainer ?: return
         if (mixDialog?.isShowing != true) return
-        if (videoId == mixSheetVideoId) return
-        mixSheetVideoId = videoId
+        if (!mixSheetLoading && videoId == mixSheetVideoId) return
         val content = queueSheetContent() ?: return
+        mixSheetLoading = false
+        mixSheetVideoId = videoId
+        ShimmerSkeleton.stop(container)
         buildQueueSheetContent(container, content, inFullscreenPanel = false) { mixDialog?.dismiss() }
     }
 

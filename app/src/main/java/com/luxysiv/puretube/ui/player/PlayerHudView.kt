@@ -16,7 +16,6 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.ImageView
-import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.core.widget.ImageViewCompat
@@ -36,6 +35,7 @@ import com.luxysiv.puretube.player.AutoPlayMode
 import com.luxysiv.puretube.player.PlaybackFailure
 import com.luxysiv.puretube.player.PlaybackPosition
 import com.luxysiv.puretube.player.PurePlayerState
+import com.luxysiv.puretube.ui.views.ShimmerSkeleton
 import com.luxysiv.puretube.ui.views.dp
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -81,7 +81,7 @@ class PlayerHudView @JvmOverloads constructor(
     private val playPauseButton: ImageButton
     private val previousButton: ImageButton
     private val nextButton: ImageButton
-    private val bufferingView: ProgressBar
+    private val bufferingView: View
 
     private val bottomControls: View
     private val currentTimeView: TextView
@@ -692,6 +692,7 @@ class PlayerHudView @JvmOverloads constructor(
         removeCallbacks(hideRunnable)
         removeCallbacks(flashRunnable)
         flashPill.animate().cancel()
+        ShimmerSkeleton.stop(bufferingView)
     }
 
     /**
@@ -758,7 +759,9 @@ class PlayerHudView @JvmOverloads constructor(
         val showTransport = !isLive
         previousButton.visibility = if (showTransport) View.VISIBLE else View.GONE
         nextButton.visibility = if (showTransport) View.VISIBLE else View.GONE
-        mixButton.visibility = if (hasMix && !isLive) View.VISIBLE else View.GONE
+        // Playlist/danh sách kết hợp chỉ nằm trong khung player khi đã vào
+        // fullscreen; ở chế độ nhúng chỉ có entry-point "Tiếp theo:" bên dưới.
+        updateMixButtonVisibility()
         updateMixButtonIcon()
 
         captionsButton.visibility = if (hasCaptions) View.VISIBLE else View.GONE
@@ -784,7 +787,7 @@ class PlayerHudView @JvmOverloads constructor(
         // Khi đang tải, spinner thay chỗ nút play lớn để không chồng hai biểu tượng.
         val showBuffering = state.isBuffering && !playbackFailed && !inPip
         playPauseButton.visibility = if (showBuffering) View.INVISIBLE else View.VISIBLE
-        bufferingView.visibility = if (showBuffering) View.VISIBLE else View.GONE
+        setBufferingVisible(showBuffering)
 
         errorOverlay.visibility = if (failure != null) View.VISIBLE else View.GONE
         if (failure != null) {
@@ -814,6 +817,19 @@ class PlayerHudView @JvmOverloads constructor(
         this.position = position
         if (!isSeeking) updatePosition(position)
         else updateBufferedProgress(position)
+    }
+
+    private fun setBufferingVisible(visible: Boolean) {
+        ShimmerSkeleton.setVisible(bufferingView, visible)
+    }
+
+    private fun updateMixButtonVisibility() {
+        mixButton.visibility =
+            if (hasMix && !isLive && !inPip && state?.isFullscreen == true) {
+                View.VISIBLE
+            } else {
+                View.GONE
+            }
     }
 
     /**
@@ -876,12 +892,8 @@ class PlayerHudView @JvmOverloads constructor(
         } else {
             showControls()
         }
-        bufferingView.visibility =
-            if (state?.isBuffering == true && !playbackFailed && !inPip) {
-                View.VISIBLE
-            } else {
-                View.GONE
-            }
+        updateMixButtonVisibility()
+        setBufferingVisible(state?.isBuffering == true && !playbackFailed && !inPip)
         playPauseButton.visibility =
             if (state?.isBuffering == true && !playbackFailed && !inPip) {
                 View.INVISIBLE
@@ -910,7 +922,7 @@ class PlayerHudView @JvmOverloads constructor(
         val showTransport = !isLive
         previousButton.visibility = if (showTransport) View.VISIBLE else View.GONE
         nextButton.visibility = if (showTransport) View.VISIBLE else View.GONE
-        mixButton.visibility = if (hasMix && !isLive) View.VISIBLE else View.GONE
+        updateMixButtonVisibility()
         remainingTimeView.visibility = if (compact || isLive) View.GONE else View.VISIBLE
         applyControlsVisibility()
         updateSubtitleLayout(subtitleWidth, subtitleHeight)

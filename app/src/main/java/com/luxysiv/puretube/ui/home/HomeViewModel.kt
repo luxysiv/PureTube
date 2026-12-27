@@ -276,6 +276,7 @@ class HomeViewModel(application: Application) : PureTubeViewModel(application) {
         // Job đang chạy được kiểm tra ngay (không chờ coroutine đặt cờ) để
         // nhiều sự kiện scroll trong cùng một khung hình không tạo request trùng.
         if (loadMoreJob?.isActive == true) return
+        if (_selectedCategory.value == VideoCategory.MIXES) return
         val state = _feedState.value
         if (state.isLoading ||
             state.isLoadingMore ||
@@ -438,9 +439,17 @@ class HomeViewModel(application: Application) : PureTubeViewModel(application) {
         loadMoreForYou()
     }
 
-    /** Chạm thẻ mix ở trang chủ: phát video đầu tiên của mix đó. */
+    /**
+     * Chạm thẻ mix ở trang chủ: mở đúng phiên Mix/Radio `RD<seed>` đã tải sẵn
+     * (giống `watch?v=...&list=RD<seed>&start_radio=1` trên m.youtube.com) để
+     * nút Tiếp theo nối dài không giới hạn, không tải lại từ đầu.
+     */
     fun playHomeMix(mix: HomeMix) {
-        playVideo(mix.playlist.videos.firstOrNull() ?: mix.seed)
+        if (mix.playlist.videos.isNotEmpty()) {
+            playbackController.playMix(mix.playlist)
+        } else {
+            playVideo(mix.seed)
+        }
     }
 
     // ------------------------------------------------------------------
@@ -457,6 +466,9 @@ class HomeViewModel(application: Application) : PureTubeViewModel(application) {
 
     private fun feedFlow(request: FeedRequest): Flow<FeedUpdate> = flow {
         loadMoreJob?.cancel()
+        // Chip "Danh sách kết hợp" là dải lọc của feed Trang chủ: chỉ dựng từ
+        // các Mix có được từ lịch sử xem, không gọi endpoint browse riêng.
+        if (request.category == VideoCategory.MIXES) return@flow
         emit(FeedUpdate.Loading)
         emit(
             FeedUpdate.Loaded(
@@ -593,23 +605,14 @@ class HomeViewModel(application: Application) : PureTubeViewModel(application) {
     }
 
     /**
-     * Chọn tab mặc định theo lịch sử xem:
-     * - chưa xem video/playlist nào -> Thịnh hành;
-     * - đã có lịch sử -> Dành cho bạn.
-     *
-     * Chỉ áp dụng khi người dùng chưa tự bấm tab. Nếu lịch sử bị xoá sạch khi
-     * đang ở Dành cho bạn thì quay về Thịnh hành để trang chủ không trống.
+     * Mở mặc định tab Trang chủ (`FEwhat_to_watch` trên m.youtube.com), kể cả
+     * khi đã có lịch sử xem — Mix/Radio gắn với lịch sử đã được đưa thẳng vào
+     * feed phẳng thay vì chiếm một tab riêng. "Dành cho bạn" vẫn là tab phụ
+     * do người dùng chủ động chọn.
      */
     private fun resolveDefaultTab(entries: HistoryEntries) {
-        if (tabPinnedByUser) return
-        val hasHistory = entries.videos.isNotEmpty() || entries.playlists.isNotEmpty()
-        if (!defaultTabResolved) {
-            _selectedTab.value = if (hasHistory) HomeTab.FOR_YOU else HomeTab.TRENDING
-            defaultTabResolved = true
-            return
-        }
-        if (!hasHistory && _selectedTab.value == HomeTab.FOR_YOU) {
-            _selectedTab.value = HomeTab.TRENDING
-        }
+        if (tabPinnedByUser || defaultTabResolved) return
+        defaultTabResolved = true
+        _selectedTab.value = HomeTab.TRENDING
     }
 }

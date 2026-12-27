@@ -250,7 +250,7 @@ class PlaylistNativeView @JvmOverloads constructor(
 
     private fun render() {
         // Loading đầu bằng skeleton (§5.7): không spinner chặn tương tác.
-        skeleton.visibility = if (isLoading) View.VISIBLE else View.GONE
+        ShimmerSkeleton.setVisible(skeleton, isLoading)
         loading.visibility = View.GONE
         moreProgress.visibility = if (isLoadingMore && !isLoading) View.VISIBLE else View.GONE
 

@@ -17,6 +17,7 @@
     <string name="a11y_channel_chip">Kênh: %1$s</string>
     <string name="a11y_home_trending_tab">Tab Thịnh hành</string>
     <string name="a11y_home_for_you_tab">Tab Dành cho bạn</string>
+    <string name="a11y_home_explore">Chuyển giữa Trang chủ và Dành cho bạn</string>
     <string name="a11y_load_more">Tải thêm video</string>
     <string name="a11y_retry_load_more">Thử lại tải thêm video</string>
     <string name="channel_avatar_fallback">?</string>
@@ -371,6 +372,8 @@
     <string name="player_replies_loading">Đang tải phản hồi…</string>
     <string name="player_replies_more">Xem thêm phản hồi</string>
     <string name="player_mix_count">Danh sách kết hợp • %1$d video</string>
+    <string name="player_up_next_label">Tiếp theo: %1$s</string>
+    <string name="player_up_next_open_queue">Hiển thị video trong danh sách phát</string>
 
     <!-- Hàng đợi -->
     <string name="player_queue_added">Đã thêm vào hàng đợi</string>

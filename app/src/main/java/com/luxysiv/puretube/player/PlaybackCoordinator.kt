@@ -11,6 +11,7 @@ import com.luxysiv.puretube.data.local.AppSettings
 import com.luxysiv.puretube.data.local.NowPlayingState
 import com.luxysiv.puretube.data.local.QueueStore
 import com.luxysiv.puretube.data.local.SettingsStore
+import com.luxysiv.puretube.data.model.MixPlaylist
 import com.luxysiv.puretube.data.model.PlaybackPlan
 import com.luxysiv.puretube.data.model.PlaylistItem
 import com.luxysiv.puretube.data.model.SponsorCategory
@@ -73,7 +74,8 @@ class PlaybackCoordinator(
         playlistMoreLoader = { playlistId, token ->
             YouTubeDataRepository.getPlaylistPage(playlistId, token).getOrNull()
         },
-        persistQueue = { items -> queueStore.save(items) }
+        persistQueue = { items -> queueStore.save(items) },
+        autoMix = true
     )
 
     private val history = PlaybackHistoryRepository(
@@ -310,13 +312,26 @@ class PlaybackCoordinator(
     // Lệnh phát
     // ------------------------------------------------------------------
 
+    /** Phát thẳng vào một Mix/Radio đã tải sẵn từ thẻ Mix trên Trang chủ. */
+    fun playMix(mix: MixPlaylist) {
+        val first = mix.videos.firstOrNull() ?: return
+        YouTubeDataRepository.seedActiveMix(mix)
+        play(
+            video = first,
+            origin = PlaybackOrigin.USER,
+            addToBackStack = true,
+            seedMix = mix
+        )
+    }
+
     fun play(
         video: VideoItem,
         origin: PlaybackOrigin = PlaybackOrigin.USER,
         addToBackStack: Boolean = true,
         startPositionMs: Long? = null,
         clearFailure: Boolean = true,
-        isAutoRetry: Boolean = false
+        isAutoRetry: Boolean = false,
+        seedMix: MixPlaylist? = null
     ) {
         // Mở lại trình phát sau khi close() (thoát app rồi quay lại).
         isClosed = false
@@ -377,6 +392,12 @@ class PlaybackCoordinator(
             previous = previousVideo,
             addToBackStack = addToBackStack
         )
+        if (seedMix != null) {
+            // Mix đã có sẵn từ thẻ Trang chủ: huỷ job nạp mix của video trước
+            // để không ghi đè lên nguồn Up Next vừa seed.
+            mixJob?.cancel()
+            queue.useMix(seedMix)
+        }
         currentVideo = video
         currentResolved = null
 
@@ -397,7 +418,7 @@ class PlaybackCoordinator(
                 val resumeMs = startPositionMs ?: (start.resumeSeconds * 1000L)
                 sponsor.reset(video)
                 sponsor.load(video)
-                if (mixNeedsLoad) startMixLoad(video.id, requestGeneration)
+                if (mixNeedsLoad && seedMix == null) startMixLoad(video.id, requestGeneration)
 
                 if (!networkMonitor.isNetworkAvailable()) {
                     engine.stop()
@@ -598,6 +619,25 @@ class PlaybackCoordinator(
                 }
             }
 
+            PlaybackNavigation.LoadMix -> {
+                val videoId = currentVideo?.id ?: return
+                val activeJob = mixJob
+                if (activeJob?.isActive == true) {
+                    // Mix đang tải: chờ xong rồi mới quyết định bài kế tiếp thay
+                    // vì nuốt cú bấm Next.
+                    scope.launch {
+                        activeJob.join()
+                        playNextAfterMixLoad(requestGeneration)
+                    }
+                } else {
+                    mixJob = scope.launch {
+                        val loaded = queue.loadMix(videoId)
+                        if (generation != requestGeneration || !loaded) return@launch
+                        playNextAfterMixLoad(requestGeneration)
+                    }
+                }
+            }
+
             PlaybackNavigation.LoadMorePlaylist -> {
                 if (playlistMoreJob?.isActive == true) return
                 playlistMoreJob = scope.launch {
@@ -649,6 +689,7 @@ class PlaybackCoordinator(
 
             PlaybackNavigation.NativeNext,
             PlaybackNavigation.LoadMoreMix,
+            PlaybackNavigation.LoadMix,
             PlaybackNavigation.LoadMorePlaylist,
             PlaybackNavigation.None -> Unit
         }
@@ -1155,12 +1196,24 @@ class PlaybackCoordinator(
         }
     }
 
+    private fun playNextAfterMixLoad(requestGeneration: Int) {
+        if (generation != requestGeneration) return
+        val retry = queue.nextNavigation(hasNativeNext = false)
+        if (retry is PlaybackNavigation.Play) {
+            play(
+                video = retry.video,
+                origin = retry.origin,
+                addToBackStack = false
+            )
+        }
+    }
+
     private fun startMixLoad(videoId: String, requestGeneration: Int) {
         mixJob?.cancel()
         mixMoreJob?.cancel()
         mixJob = scope.launch {
-            queue.loadMix(videoId)
-            if (generation != requestGeneration) return@launch
+            val loaded = queue.loadMix(videoId)
+            if (generation != requestGeneration || !loaded) return@launch
             prefetchNext(requestGeneration)
         }
     }

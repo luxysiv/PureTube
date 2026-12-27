@@ -31,6 +31,8 @@ sealed interface HomeRow {
     data class Continue(val videos: List<VideoItem>) : HomeRow
     data class Playlists(val playlists: List<PlaylistHistoryEntity>) : HomeRow
     data class Mixes(val mixes: List<HomeMix>) : HomeRow
+    /** Thẻ Mix/Radio đơn lẻ nằm thẳng trong feed phẳng kiểu m.youtube.com. */
+    data class MixCard(val mix: HomeMix) : HomeRow
     data class Empty(val kind: EmptyKind, val error: AppError? = null) : HomeRow
     data object LoadingMore : HomeRow
     data class LoadMoreError(val error: AppError) : HomeRow
@@ -130,6 +132,16 @@ class HomeAdapter(
         }
     }
 
+    override fun onViewAttachedToWindow(holder: RecyclerView.ViewHolder) {
+        super.onViewAttachedToWindow(holder)
+        if (holder is SkeletonHolder) ShimmerSkeleton.start(holder.itemView)
+    }
+
+    override fun onViewDetachedFromWindow(holder: RecyclerView.ViewHolder) {
+        if (holder is SkeletonHolder) ShimmerSkeleton.stop(holder.itemView)
+        super.onViewDetachedFromWindow(holder)
+    }
+
     override fun getItemCount(): Int = rows.size
 
     override fun getItemViewType(position: Int): Int = when (rows[position]) {
@@ -140,6 +152,7 @@ class HomeAdapter(
         is HomeRow.Continue -> TYPE_CONTINUE
         is HomeRow.Playlists -> TYPE_PLAYLISTS
         is HomeRow.Mixes -> TYPE_MIXES
+        is HomeRow.MixCard -> TYPE_MIX_CARD
         is HomeRow.Empty -> TYPE_EMPTY
         HomeRow.LoadingMore, is HomeRow.LoadMoreError -> TYPE_LOAD_MORE
     }
@@ -172,6 +185,15 @@ class HomeAdapter(
 
             TYPE_MIXES -> MixesHolder(HomeMixShelfView(parent.context))
 
+            TYPE_MIX_CARD -> {
+                val card = HomeMixCardView(parent.context)
+                card.layoutParams = RecyclerView.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+                MixCardHolder(card)
+            }
+
             TYPE_EMPTY -> EmptyHolder(
                 inflater.inflate(R.layout.view_home_empty, parent, false)
             )
@@ -201,7 +223,7 @@ class HomeAdapter(
                 )
             }
 
-            HomeRow.Skeleton -> Unit
+            HomeRow.Skeleton -> ShimmerSkeleton.start(holder.itemView)
 
             is HomeRow.Offline -> {
                 val current = onRetry
@@ -244,6 +266,11 @@ class HomeAdapter(
                     cardWidth = mixCardWidthPx,
                     onClick = currentMixClick
                 )
+            }
+
+            is HomeRow.MixCard -> {
+                val currentMixClick = onMixClick
+                (holder as MixCardHolder).card.bind(row.mix) { currentMixClick(row.mix) }
             }
 
             is HomeRow.Empty -> {
@@ -307,6 +334,8 @@ class HomeAdapter(
         RecyclerView.ViewHolder(shelf)
 
     private class MixesHolder(val shelf: HomeMixShelfView) : RecyclerView.ViewHolder(shelf)
+
+    private class MixCardHolder(val card: HomeMixCardView) : RecyclerView.ViewHolder(card)
 
     private class LoadMoreHolder(val view: LoadMoreView) : RecyclerView.ViewHolder(view)
 
@@ -376,6 +405,7 @@ class HomeAdapter(
         const val TYPE_EMPTY = 6
         const val TYPE_PLAYLISTS = 7
         const val TYPE_LOAD_MORE = 8
+        const val TYPE_MIX_CARD = 9
     }
 }
 
@@ -400,6 +430,7 @@ private class HomeRowDiff(
             is HomeRow.Continue -> new is HomeRow.Continue
             is HomeRow.Playlists -> new is HomeRow.Playlists
             is HomeRow.Mixes -> new is HomeRow.Mixes
+            is HomeRow.MixCard -> (new as? HomeRow.MixCard)?.mix?.seed?.id == old.mix.seed.id
             HomeRow.Skeleton -> new is HomeRow.Skeleton
             HomeRow.LoadingMore -> new is HomeRow.LoadingMore
             is HomeRow.LoadMoreError -> new is HomeRow.LoadMoreError

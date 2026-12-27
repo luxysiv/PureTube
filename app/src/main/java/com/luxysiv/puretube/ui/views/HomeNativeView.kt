@@ -2,13 +2,16 @@ package com.luxysiv.puretube.ui.views
 import com.luxysiv.puretube.ui.adaptive.LayoutMetricsAwareView
 
 import android.content.Context
+import android.content.res.ColorStateList
 import android.util.AttributeSet
 import android.view.LayoutInflater
 import android.view.View
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
+import androidx.core.widget.ImageViewCompat
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -42,10 +45,9 @@ class HomeNativeView @JvmOverloads constructor(
     defStyleAttr: Int = 0
 ) : FrameLayout(context, attrs, defStyleAttr), LayoutMetricsAwareView {
 
-    private val tabTrending: LinearLayout
-    private val tabForYou: LinearLayout
-    private val tabTrendingLabel: TextView
-    private val tabForYouLabel: TextView
+    private val exploreChip: FrameLayout
+    private val exploreIcon: ImageView
+    private val forYouChip: TextView
 
     private val categoryList: RecyclerView
     private val trendingRefresh: SwipeRefreshLayout
@@ -107,10 +109,9 @@ class HomeNativeView @JvmOverloads constructor(
     init {
         LayoutInflater.from(context).inflate(R.layout.view_home, this, true)
 
-        tabTrending = findViewById(R.id.home_tab_trending)
-        tabForYou = findViewById(R.id.home_tab_for_you)
-        tabTrendingLabel = findViewById(R.id.home_tab_trending_label)
-        tabForYouLabel = findViewById(R.id.home_tab_for_you_label)
+        exploreChip = findViewById(R.id.home_explore_chip)
+        exploreIcon = findViewById(R.id.home_explore_icon)
+        forYouChip = findViewById(R.id.home_for_you_chip)
 
         categoryList = findViewById(R.id.home_category_list)
         trendingRefresh = findViewById(R.id.home_trending_refresh)
@@ -161,8 +162,11 @@ class HomeNativeView @JvmOverloads constructor(
             }
         })
 
-        tabTrending.setOnClickListener { onSelectTab?.invoke(HomeTab.TRENDING) }
-        tabForYou.setOnClickListener { onSelectTab?.invoke(HomeTab.FOR_YOU) }
+        exploreChip.setOnClickListener {
+            onSelectTab?.invoke(
+                if (selectedTab == HomeTab.TRENDING) HomeTab.FOR_YOU else HomeTab.TRENDING
+            )
+        }
 
         findViewById<View>(R.id.home_search).setOnClickListener {
             onSearchClick?.invoke()
@@ -294,6 +298,18 @@ class HomeNativeView @JvmOverloads constructor(
 
     private fun buildTrendingRows(): List<HomeRow> {
         val rows = ArrayList<HomeRow>()
+        // Chip "Danh sách kết hợp": chỉ các Mix/Radio đã sinh từ lịch sử xem,
+        // đúng kiểu lọc của chipbar trên m.youtube.com (không có section tiêu đề).
+        if (selectedCategory == VideoCategory.MIXES) {
+            when {
+                homeMixes.isEmpty() && (!isHistoryLoaded || isLoadingPersonalization) ->
+                    repeat(columns * 3) { rows += HomeRow.Skeleton }
+                homeMixes.isEmpty() -> rows += HomeRow.Empty(EmptyKind.NO_HISTORY)
+                else -> homeMixes.forEach { rows += HomeRow.MixCard(it) }
+            }
+            return rows
+        }
+
         val error = feedError
         if (error != null && !isLoadingFeed) rows += HomeRow.Offline(error)
 
@@ -310,7 +326,24 @@ class HomeNativeView @JvmOverloads constructor(
             }
 
             else -> {
-                trendingVideos.forEach { rows += HomeRow.Video(it) }
+                // Feed phẳng một cột kiểu m.youtube.com: Mix/Radio được chen
+                // thẳng vào dòng video (item đầu tiên là Mix của lịch sử gần
+                // nhất), không tách thành kệ có tiêu đề riêng.
+                val inlineMixes = if (columns == 1) homeMixes.take(2) else emptyList()
+                var firstInserted = inlineMixes.isEmpty()
+                var secondInserted = inlineMixes.size < 2
+                trendingVideos.forEachIndexed { index, video ->
+                    if (!firstInserted) {
+                        rows += HomeRow.MixCard(inlineMixes[0])
+                        firstInserted = true
+                    }
+                    rows += HomeRow.Video(video)
+                    if (!secondInserted && index >= 5) {
+                        rows += HomeRow.MixCard(inlineMixes[1])
+                        secondInserted = true
+                    }
+                }
+                if (!firstInserted) rows += HomeRow.MixCard(inlineMixes[0])
                 val loadMoreError = feedLoadMoreError
                 when {
                     loadMoreError != null -> rows += HomeRow.LoadMoreError(loadMoreError)
@@ -409,13 +442,7 @@ class HomeNativeView @JvmOverloads constructor(
         continueCardWidth = newContinueWidth
         mixCardWidth = newMixWidth
 
-        categoryList.setPadding(newPadding, context.dp(8f), newPadding, context.dp(8f))
-        // Trên Expanded đủ chỗ cho cả năm chip: dùng toàn chiều ngang, không cuộn.
-        categoryList.layoutParams.width = if (widthClass == WindowWidthClass.Expanded) {
-            android.view.ViewGroup.LayoutParams.MATCH_PARENT
-        } else {
-            android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-        }
+        categoryList.setPadding(newPadding, 0, newPadding, 0)
 
         if (metricsChanged || trendingAdapter == null) {
             trendingAdapter = homeAdapter(compact = compact)
@@ -466,21 +493,19 @@ class HomeNativeView @JvmOverloads constructor(
         trendingRefresh.visibility = if (trending) View.VISIBLE else View.GONE
         forYouRefresh.visibility = if (trending) View.GONE else View.VISIBLE
         categoryList.visibility = if (trending) View.VISIBLE else View.GONE
-
-        styleTab(tabTrending, tabTrendingLabel, trending)
-        styleTab(tabForYou, tabForYouLabel, !trending)
-    }
-
-    private fun styleTab(tab: LinearLayout, label: TextView, selected: Boolean) {
-        // Tab dạng pill nổi nhẹ: trạng thái chọn rõ ràng, thân thiện hơn.
-        tab.setBackgroundResource(if (selected) R.drawable.bg_tab_indicator else 0)
-        label.setTextColor(
-            ContextCompat.getColor(
-                context,
-                if (selected) R.color.pure_on_surface else R.color.pure_on_surface_variant
+        forYouChip.visibility = if (trending) View.GONE else View.VISIBLE
+        exploreChip.setBackgroundResource(
+            if (trending) R.drawable.bg_chip else R.drawable.bg_chip_selected
+        )
+        ImageViewCompat.setImageTintList(
+            exploreIcon,
+            ColorStateList.valueOf(
+                ContextCompat.getColor(
+                    context,
+                    if (trending) R.color.pure_on_surface else R.color.pure_surface
+                )
             )
         )
-        label.applyBold(selected)
     }
 
     // ------------------------------------------------------------------
@@ -510,7 +535,7 @@ class HomeNativeView @JvmOverloads constructor(
             chip.setTextColor(
                 ContextCompat.getColor(
                     context,
-                    if (selected) R.color.pure_on_primary_container else R.color.pure_on_surface
+                    if (selected) R.color.pure_surface else R.color.pure_on_surface
                 )
             )
             chip.applyBold(selected)

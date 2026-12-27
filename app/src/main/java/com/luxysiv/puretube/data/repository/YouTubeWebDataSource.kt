@@ -664,7 +664,10 @@ object YouTubeWebDataSource {
     ): MixPlaylist? {
         if (anchorVideoId.isBlank() || playlistId.isBlank()) return null
 
-        val url = "https://www.youtube.com/watch?v=$anchorVideoId&list=$playlistId"
+        // YouTube luôn mở Mix/Radio với start_radio=1 (xem URL trang watch thật).
+        // Thiếu tham số này có thể trả về playlist tĩnh thay vì danh sách kết hợp
+        // tự nối dài, làm Up Next bị cạn sau một trang.
+        val url = "https://www.youtube.com/watch?v=$anchorVideoId&list=$playlistId&start_radio=1"
         val html = InnerTubeHttp.get(url) ?: return null
         val json = extractInitialData(html) ?: return null
         return parseMixPlaylist(json, anchorVideoId, playlistId, includeAnchor)
@@ -674,7 +677,8 @@ object YouTubeWebDataSource {
      * Tách riêng phần parse để test được bằng JSON mẫu (không cần mạng).
      *
      * [json] là nguyên `ytInitialData` của trang watch. Danh sách kết hợp nằm ở
-     * `contents.twoColumnWatchNextResults.playlist.playlist`.
+     * `contents.twoColumnWatchNextResults.playlist.playlist` (desktop) hoặc
+     * `contents.singleColumnWatchNextResults.playlist.playlist` (mobile).
      */
     internal fun parseMixPlaylist(
         json: String,
@@ -688,16 +692,19 @@ object YouTubeWebDataSource {
             return null
         }
 
-        val playlist = root.optJSONObject("contents")
-            ?.optJSONObject("twoColumnWatchNextResults")
+        val contents = root.optJSONObject("contents") ?: return null
+        val playlist = contents.optJSONObject("twoColumnWatchNextResults")
             ?.optJSONObject("playlist")
             ?.optJSONObject("playlist")
+            ?: contents.optJSONObject("singleColumnWatchNextResults")
+                ?.optJSONObject("playlist")
+                ?.optJSONObject("playlist")
             ?: return null
 
-        val contents = playlist.optJSONArray("contents") ?: return null
-        val items = ArrayList<VideoItem>(contents.length())
-        for (i in 0 until contents.length()) {
-            val renderer = contents.optJSONObject(i)
+        val panelContents = playlist.optJSONArray("contents") ?: return null
+        val items = ArrayList<VideoItem>(panelContents.length())
+        for (i in 0 until panelContents.length()) {
+            val renderer = panelContents.optJSONObject(i)
                 ?.optJSONObject("playlistPanelVideoRenderer")
                 ?: continue
             InnerTubeVideoMapping.playlistPanelVideoItem(renderer)?.let { items.add(it) }

@@ -18,6 +18,7 @@ class HomeMixCardView @JvmOverloads constructor(
 
     private val cover: MixCoverView
     private val titleView: TextView
+    private val subtitleView: TextView
 
     init {
         orientation = VERTICAL
@@ -25,11 +26,16 @@ class HomeMixCardView @JvmOverloads constructor(
         LayoutInflater.from(context).inflate(R.layout.view_home_mix_card, this, true)
         cover = findViewById(R.id.mix_cover)
         titleView = findViewById(R.id.mix_title)
+        subtitleView = findViewById(R.id.mix_subtitle)
     }
 
     fun bind(mix: HomeMix, onClick: () -> Unit) {
         cover.bind(mix.playlist.videos.take(4))
         titleView.text = mixDisplayTitle(mix.playlist.title, mix.seed.title)
+        subtitleView.text = buildList {
+            mix.seed.channelTitle.takeIf { it.isNotBlank() }?.let(::add)
+            add(context.getString(R.string.playlist_label))
+        }.joinToString(" • ")
         setOnClickListener { onClick() }
     }
 }

@@ -51,6 +51,8 @@
                         <include layout="@layout/view_player_sheet_handle" />
                     </FrameLayout>
 
+                    <include layout="@layout/view_player_up_next" />
+
                     <ScrollView
                         android:id="@+id/player_details_scroll"
                         android:layout_width="match_parent"

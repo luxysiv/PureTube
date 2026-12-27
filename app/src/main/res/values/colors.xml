@@ -14,6 +14,18 @@
     <color name="pure_surface_container_high">#FFEAE4E3</color>
     <color name="pure_tertiary">#FF2E7D6B</color>
 
+    <!-- Shimmer skeleton: nền sáng (Trang chủ/sheet) và nền tối (trình phát). -->
+    <color name="pure_shimmer_base">#FFEDE8E7</color>
+    <color name="pure_shimmer_highlight">#FFFAF7F6</color>
+    <color name="pure_shimmer_player_base">#FF1A1D22</color>
+    <color name="pure_shimmer_player_highlight">#FF353A42</color>
+
+    <!-- Chip bar kiểu m.youtube.com: xám nhạt, chip chọn nền đen chữ trắng. -->
+    <color name="pure_chip_background">#FFF2F2F2</color>
+    <color name="pure_chip_selected">#FF1F1A1A</color>
+    <color name="pure_up_next_surface">#FFF2ECEB</color>
+    <color name="pure_up_next_icon">#FFE8DEDC</color>
+
     <color name="pure_hero_surface">#FFFFF6F4</color>
     <color name="pure_hero_stroke">#FFF3DAD7</color>
     <color name="pure_card_stroke">#FFEAE3E2</color>

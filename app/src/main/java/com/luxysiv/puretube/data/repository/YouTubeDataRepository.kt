@@ -345,6 +345,13 @@ object YouTubeDataRepository {
         }
 
     /**
+     * Gắn một mix đã tải sẵn (từ thẻ Mix trên Trang chủ) làm phiên Up Next
+     * hiện tại để Coordinator nối tiếp đúng danh sách mà không gọi mạng lại.
+     */
+    fun seedActiveMix(playlist: MixPlaylist) =
+        YouTubeMixDataSource.seedSession(playlist)
+
+    /**
      * Mix của một video vừa xem để dựng kệ gợi ý ở trang chủ.
      *
      * Không đụng tới phiên mix của trình phát, nhờ vậy trang chủ có thể tải

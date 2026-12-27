@@ -9,16 +9,23 @@ import com.luxysiv.puretube.error.runAppCatchingBlocking
  * YouTube trả trang đầu tiên (tối đa 25 video) ngay trên trang watch. Các trang
  * sau được tải lại với video cuối đã biết làm mốc; danh sách trả về luôn đặt
  * video mốc ở đầu nên ta bỏ nó đi.
+ *
+ * Mix là nguồn Up Next **vô hạn** của YouTube: khi YouTube quay vòng đề xuất,
+ * chỉ loại bỏ các video vừa phát gần đây (cửa sổ trượt) để chuỗi tiếp tục nối
+ * dài thay vì kết thúc sau một vòng lặp.
  */
 object YouTubeMixDataSource {
+
+    /** Số video gần nhất tránh lặp liền khi mix quay vòng. */
+    private const val RECENT_WINDOW = 60
 
     private class MixSession(
         val id: String,
         val title: String,
         /** Video cuối đã biết, dùng làm mốc để tải trang kế tiếp. */
         var lastVideoId: String,
-        /** Id đã trả cho trình phát, tránh tải lại cùng một vòng mix. */
-        val seenIds: MutableSet<String>
+        /** Các video vừa trả gần đây, dùng để tránh lặp ngay lập tức. */
+        val recentIds: ArrayDeque<String>
     )
 
     private val lock = Any()
@@ -47,10 +54,27 @@ object YouTubeMixDataSource {
                 id = mixId,
                 title = page.title,
                 lastVideoId = page.videos.last().id,
-                seenIds = page.videos.mapTo(mutableSetOf()) { it.id }
+                recentIds = recentWindowOf(page.videos.map { it.id })
             )
         }
         return page.copy(id = mixId)
+    }
+
+    /**
+     * Dùng một mix đã có sẵn (mở từ thẻ Mix trên Trang chủ) làm phiên phát
+     * hiện tại, không gọi mạng lại để tải trang đầu.
+     */
+    fun seedSession(playlist: MixPlaylist) {
+        val lastVideoId = playlist.videos.lastOrNull()?.id ?: return
+        synchronized(lock) {
+            requestedMixId = playlist.id
+            session = MixSession(
+                id = playlist.id,
+                title = playlist.title,
+                lastVideoId = lastVideoId,
+                recentIds = recentWindowOf(playlist.videos.map { it.id })
+            )
+        }
     }
 
     /**
@@ -94,7 +118,7 @@ object YouTubeMixDataSource {
         )
     }
 
-    /** Trang kế tiếp của mix đang phát (tối đa 25 video). */
+    /** Trang kế tiếp của mix đang phát (tối đa 25 video), nối dài vô hạn. */
     fun moreMixBlocking(mixId: String): MixPlaylist? {
         val current = synchronized(lock) {
             session?.takeIf { it.id == mixId }
@@ -110,15 +134,30 @@ object YouTubeMixDataSource {
 
         return synchronized(lock) {
             if (session?.id != current.id) return null
-            val videos = page.videos.filter { current.seenIds.add(it.id) }
+            // Ưu tiên video chưa xuất hiện gần đây; nếu YouTube đã quay vòng
+            // về cùng một tập đề xuất thì vẫn lấy trang đó (bỏ đúng mốc hiện tại)
+            // để danh sách Tiếp theo không bao giờ cạn.
+            val fresh = page.videos.filter { it.id !in current.recentIds }
+            val videos = if (fresh.isNotEmpty()) {
+                fresh
+            } else {
+                page.videos.filter { it.id != current.lastVideoId }
+            }
+            current.recentIds.addAll(page.videos.map { it.id })
+            while (current.recentIds.size > RECENT_WINDOW) {
+                current.recentIds.removeFirst()
+            }
             page.videos.lastOrNull()?.let { current.lastVideoId = it.id }
             MixPlaylist(
                 id = current.id,
                 title = current.title.ifBlank { page.title },
                 videos = videos,
-                // Không còn video mới = mix đã quay vòng, dừng tải thêm.
-                hasMore = videos.isNotEmpty()
+                // Chỉ dừng khi mạng/parse lỗi (trang rỗng), không dừng vì đã thấy id cũ.
+                hasMore = page.videos.isNotEmpty()
             )
         }
     }
+
+    private fun recentWindowOf(ids: List<String>): ArrayDeque<String> =
+        ArrayDeque(ids.takeLast(RECENT_WINDOW))
 }

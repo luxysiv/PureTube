@@ -43,14 +43,17 @@ fun parseDurationSecondsOrNull(duration: String?): Int? {
 /**
  * Các tab Trang chủ có feed công khai từ YouTube.
  *
- * Chỉ giữ những danh mục có endpoint `browse` thật (xem
- * `YouTubeDataRepository.CATEGORY_FEEDS`). Các danh mục từng phải giả lập
- * bằng tìm kiếm — Công nghệ, Lofi, Podcast — đã được bỏ vì YouTube không
- * cung cấp feed công khai tương ứng.
+ * Thứ tự bám chip bar của `m.youtube.com`: Tất cả, Âm nhạc, Danh sách kết hợp,
+ * Trò chơi… Tất cả đều có dữ liệu thật (xem `YouTubeDataRepository.CATEGORY_FEEDS`;
+ * riêng [MIXES] dựng từ các Mix/Radio của lịch sử xem, không có endpoint browse
+ * riêng). Các danh mục từng phải giả lập bằng tìm kiếm — Công nghệ, Lofi,
+ * Podcast — đã được bỏ.
  */
 enum class VideoCategory(val displayName: String) {
     ALL("Tất cả"),
     MUSIC("Âm nhạc"),
+    /** Dải lọc "Danh sách kết hợp" trên chip bar của m.youtube.com. */
+    MIXES("Danh sách kết hợp"),
     GAMING("Trò chơi"),
     NEWS("Tin tức"),
     LEARNING("Học tập")

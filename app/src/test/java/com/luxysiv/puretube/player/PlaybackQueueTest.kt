@@ -214,6 +214,33 @@ class PlaybackQueueTest {
     }
 
     @Test
+    fun `auto mix asks to seed a new mix when the current mix is missing`() {
+        val queue = PlaybackQueue(autoMix = true)
+        queue.onPlayStarted(a, PlaybackOrigin.USER, previous = null)
+
+        assertEquals(
+            PlaybackNavigation.LoadMix,
+            queue.nextNavigation(hasNativeNext = false)
+        )
+        assertTrue(queue.state.value.hasNext)
+    }
+
+    @Test
+    fun `seeded home mix drives up next after native advance outside a stale mix`() {
+        val homeMix = MixPlaylist(id = "RDmix", videos = listOf(a, b, c), hasMore = true)
+        val queue = PlaybackQueue(autoMix = true)
+        queue.onPlayStarted(a, PlaybackOrigin.USER, previous = null)
+        queue.useMix(homeMix)
+
+        assertEquals(b, queue.state.value.nextVideo)
+        queue.onAdvancedTo(queued)
+        assertEquals(
+            PlaybackNavigation.LoadMix,
+            queue.nextNavigation(hasNativeNext = false)
+        )
+    }
+
+    @Test
     fun `previous navigation prefers the native playlist item`() {
         val queue = PlaybackQueue()
         queue.onPlayStarted(b, PlaybackOrigin.USER, previous = a)

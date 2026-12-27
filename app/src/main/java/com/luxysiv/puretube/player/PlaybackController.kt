@@ -3,6 +3,7 @@ package com.luxysiv.puretube.player
 import android.content.Context
 import androidx.media3.common.Player
 import com.luxysiv.puretube.data.local.AppSettings
+import com.luxysiv.puretube.data.model.MixPlaylist
 import com.luxysiv.puretube.data.model.PlaybackPlan
 import com.luxysiv.puretube.data.model.PlaylistItem
 import com.luxysiv.puretube.data.model.SponsorCategory
@@ -45,6 +46,9 @@ class PlaybackController(context: Context) {
         origin: PlaybackOrigin = PlaybackOrigin.USER,
         addToBackStack: Boolean = true
     ) = coordinator.play(video, origin, addToBackStack)
+
+    /** Phát thẳng vào một Mix/Radio đã tải sẵn từ thẻ Mix trên Trang chủ. */
+    fun playMix(mix: MixPlaylist) = coordinator.playMix(mix)
 
     /** Phát video trong ngữ cảnh playlist: Next/Previous đi theo danh sách. */
     fun playPlaylist(

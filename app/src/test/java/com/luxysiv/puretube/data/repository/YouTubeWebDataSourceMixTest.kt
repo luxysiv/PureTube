@@ -89,6 +89,44 @@ class YouTubeWebDataSourceMixTest {
     }
 
     @Test
+    fun `parses mobile single column watch next results`() {
+        val mobileJson = """
+            {
+              "contents": {
+                "singleColumnWatchNextResults": {
+                  "playlist": {
+                    "playlist": {
+                      "title": "Danh sách kết hợp – Zai Yu Zhong",
+                      "playlistId": "RDRtcES0g7OsE",
+                      "contents": [
+                        { "playlistPanelVideoRenderer": {
+                            "videoId": "RtcES0g7OsE",
+                            "title": { "simpleText": "在雨中" }
+                        } },
+                        { "playlistPanelVideoRenderer": {
+                            "videoId": "ring0000000",
+                            "title": { "simpleText": "Ring My Bells" }
+                        } }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+        """.trimIndent()
+
+        val mix = YouTubeWebDataSource.parseMixPlaylist(
+            json = mobileJson,
+            anchorVideoId = "RtcES0g7OsE",
+            playlistId = "RDRtcES0g7OsE",
+            includeAnchor = false
+        )
+
+        assertEquals("Danh sách kết hợp – Zai Yu Zhong", mix?.title)
+        assertEquals(listOf("ring0000000"), mix?.videos?.map { it.id })
+    }
+
+    @Test
     fun `missing playlist returns null instead of a one item mix`() {
         assertNull(
             YouTubeWebDataSource.parseMixPlaylist(
