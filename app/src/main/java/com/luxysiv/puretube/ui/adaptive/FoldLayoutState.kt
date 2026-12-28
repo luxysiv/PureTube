@@ -1,7 +1,9 @@
 package com.luxysiv.puretube.ui.adaptive
 
-import android.graphics.Rect
 import androidx.window.layout.FoldingFeature
+
+/** Vùng bản lề thuần Kotlin để hình học có thể kiểm thử mà không cần Android runtime. */
+data class HingeRect(val left: Int, val top: Int, val right: Int, val bottom: Int)
 
 /**
  * Trạng thái gập được đẩy từ `PageActivity` xuống các View nhạy fold.
@@ -15,7 +17,7 @@ data class FoldLayoutState(
     val isTabletop: Boolean = false,
     val isFullOcclusion: Boolean = false,
     /** Vùng hinge tính theo pixel cửa sổ; dùng để cắt pane, không chồng control lên hinge. */
-    val hingeBounds: Rect? = null
+    val hingeBounds: HingeRect? = null
 ) {
     val hingeStartX: Int get() = hingeBounds?.left ?: 0
     val hingeEndX: Int get() = hingeBounds?.right ?: 0
@@ -44,6 +46,7 @@ data class FoldLayoutState(
             if (feature == null) return NONE
             val isHorizontal =
                 feature.orientation == FoldingFeature.Orientation.HORIZONTAL
+            val bounds = feature.bounds
             return FoldLayoutState(
                 isSeparating = feature.isSeparating,
                 isBook = feature.isSeparating &&
@@ -53,7 +56,7 @@ data class FoldLayoutState(
                 isFullOcclusion =
                     feature.occlusionType == FoldingFeature.OcclusionType.FULL,
                 // Giữ bounds cả khi không separating để biết vị trí nếp gập.
-                hingeBounds = Rect(feature.bounds)
+                hingeBounds = HingeRect(bounds.left, bounds.top, bounds.right, bounds.bottom)
             )
         }
     }

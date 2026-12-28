@@ -1,6 +1,6 @@
 package com.luxysiv.puretube.ui.adaptive
 
-import android.graphics.Rect
+
 import com.luxysiv.puretube.ui.design.horizontalPanes
 import com.luxysiv.puretube.ui.design.verticalPanes
 import org.junit.Assert.assertEquals
@@ -17,7 +17,7 @@ class FoldLayoutStateTest {
         val state = FoldLayoutState(
             isSeparating = true,
             isBook = true,
-            hingeBounds = Rect(560, 0, 600, 1200)
+            hingeBounds = HingeRect(560, 0, 600, 1200)
         )
         assertTrue(state.isVerticalHinge)
         assertFalse(state.isHorizontalHinge)
@@ -36,7 +36,7 @@ class FoldLayoutStateTest {
         val state = FoldLayoutState(
             isSeparating = true,
             isTabletop = true,
-            hingeBounds = Rect(0, 580, 1200, 620)
+            hingeBounds = HingeRect(0, 580, 1200, 620)
         )
         assertTrue(state.isHorizontalHinge)
         assertFalse(state.isVerticalHinge)
