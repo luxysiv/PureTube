@@ -120,8 +120,18 @@ class PlayerNativeViewSettingsCardTest {
         assertTrue(card.isShowing)
         val restoredLp = sheet.layoutParams as android.widget.FrameLayout.LayoutParams
         // Sau khi thả (chưa vượt ngưỡng) card về trạng thái bình thường để tự đo chiều cao.
-        assertEquals(android.view.Gravity.CENTER, restoredLp.gravity)
+        val expectedGravity = android.view.Gravity.BOTTOM or android.view.Gravity.END
+        assertEquals(expectedGravity, restoredLp.gravity)
         assertEquals(android.widget.FrameLayout.LayoutParams.WRAP_CONTENT, restoredLp.height)
+        assertEquals(
+            context.dp(com.luxysiv.puretube.ui.design.PureDesign.Player.settingsMenuRight.toFloat()),
+            restoredLp.rightMargin
+        )
+        assertEquals(
+            context.dp((com.luxysiv.puretube.ui.design.PureDesign.Player.chromeBottomCompact +
+                com.luxysiv.puretube.ui.design.PureDesign.Player.progressHeight).toFloat()),
+            restoredLp.bottomMargin
+        )
 
         // Kéo đủ xa thì thẻ tự ẩn.
         handle.onTouchEvent(dragEvent(MotionEvent.ACTION_DOWN, 8f))

@@ -52,6 +52,12 @@ class PlayerHudDesignTest {
         assertEquals(dp(c, p.gradientBottom), r.getDimensionPixelSize(R.dimen.pure_player_gradient_bottom))
         assertEquals(dp(c, p.settingsRadius), r.getDimensionPixelSize(R.dimen.pure_player_settings_radius))
         assertEquals(dp(c, p.settingsItemHeight), r.getDimensionPixelSize(R.dimen.pure_player_settings_item))
+        assertEquals(dp(c, p.settingsMenuRight), r.getDimensionPixelSize(R.dimen.pure_player_settings_right))
+        assertEquals(dp(c, p.settingsMenuBottom), r.getDimensionPixelSize(R.dimen.pure_player_settings_bottom))
+        assertEquals(dp(c, p.settingsMenuBottomCompact), r.getDimensionPixelSize(R.dimen.pure_player_settings_bottom_compact))
+        assertEquals(dp(c, p.settingsPopupPadding), r.getDimensionPixelSize(R.dimen.pure_player_settings_popup_padding))
+        assertEquals(dp(c, p.settingsContentMaxWidth), r.getDimensionPixelSize(R.dimen.pure_player_settings_content_max))
+        assertEquals(dp(c, p.settingsMenuWidth), r.getDimensionPixelSize(R.dimen.pure_player_settings_menu_width))
     }
 
     @Test
@@ -131,14 +137,26 @@ class PlayerHudDesignTest {
     }
 
     @Test
-    fun `settings menu uses twelve dp radius and eight dp padding`() {
+    fun `settings menu uses youtube dark popup twelve dp radius and right bottom anchor`() {
         val c = context()
         val card = PlayerSettingsCardView(c)
-        assertEquals(dp(c, 8f.toInt()), card.content.paddingLeft)
-        assertEquals(dp(c, 8f.toInt()), card.content.paddingRight)
+        assertEquals(dp(c, PureDesign.Player.settingsPopupPadding), card.content.paddingLeft)
+        assertEquals(dp(c, PureDesign.Player.settingsPopupPadding), card.content.paddingRight)
         val cardShell = card.content.parent?.parent?.parent as View
         val background = cardShell.background as? android.graphics.drawable.GradientDrawable
         assertNotNull(background)
         assertEquals(dp(c, PureDesign.Player.settingsRadius).toFloat(), background!!.cornerRadius, 1f)
+        assertEquals(
+            ContextCompat.getColor(c, R.color.pure_player_scrim_panel),
+            background.color!!.defaultColor
+        )
+        val lp = cardShell.layoutParams as android.widget.FrameLayout.LayoutParams
+        assertEquals(android.view.Gravity.BOTTOM or android.view.Gravity.END, lp.gravity)
+        assertEquals(dp(c, PureDesign.Player.settingsMenuRight), lp.rightMargin)
+        assertEquals(
+            dp(c, PureDesign.Player.chromeBottomCompact + PureDesign.Player.progressHeight),
+            lp.bottomMargin
+        )
+        assertEquals(dp(c, PureDesign.Player.settingsMenuWidth), lp.width)
     }
 }

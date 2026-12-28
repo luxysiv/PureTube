@@ -54,5 +54,11 @@
     <dimen name="pure_player_center_height">48dp</dimen>
     <dimen name="pure_player_settings_radius">12dp</dimen>
     <dimen name="pure_player_settings_item">48dp</dimen>
+    <dimen name="pure_player_settings_right">12dp</dimen>
+    <dimen name="pure_player_settings_bottom">78dp</dimen>
+    <dimen name="pure_player_settings_bottom_compact">70dp</dimen>
+    <dimen name="pure_player_settings_popup_padding">8dp</dimen>
+    <dimen name="pure_player_settings_content_max">250dp</dimen>
+    <dimen name="pure_player_settings_menu_width">266dp</dimen>
     <dimen name="pure_player_live_dot">6dp</dimen>
 </resources>

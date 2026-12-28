@@ -86,6 +86,10 @@ object PureDesign {
         const val settingsItemHeight = 48
         const val settingsMenuRight = 12
         const val settingsMenuBottom = 78
+        const val settingsMenuBottomCompact = 70
+        const val settingsPopupPadding = 8
+        const val settingsContentMaxWidth = 250
+        const val settingsMenuWidth = 266
         const val liveDot = 6
     }
 }

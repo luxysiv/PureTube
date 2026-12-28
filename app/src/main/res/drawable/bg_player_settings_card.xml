@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Menu cài đặt player bo 12px như `.ytp-settings-menu`. -->
+<!--
+    Menu cài đặt kiểu `.ytp-delhi-modern .ytp-popup`: nền tối mờ rgba(0,0,0,.6)
+    bo 12px, chữ trắng, không đổi theo chủ đề sáng/tối của ứng dụng.
+-->
 <shape xmlns:android="http://schemas.android.com/apk/res/android"
     android:shape="rectangle">
-    <solid android:color="@color/pure_surface" />
-    <stroke
-        android:width="1dp"
-        android:color="@color/pure_card_stroke" />
+    <solid android:color="@color/pure_player_scrim_panel" />
     <corners android:radius="@dimen/pure_player_settings_radius" />
 </shape>

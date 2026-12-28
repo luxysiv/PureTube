@@ -475,7 +475,9 @@ class PlayerNativeView @JvmOverloads constructor(
             FrameLayout.LayoutParams.MATCH_PARENT
         )
         settingsCard.onDismiss = { playerHud.setSettingsOpen(false) }
-        activityRoot.addView(settingsCard)
+        // Menu cài đặt neo vào khung video (giống `.ytp-settings-menu` trong
+        // player), không neo vào toàn trang xem.
+        videoContainer.addView(settingsCard)
 
         val info = LayoutInflater.from(context)
             .inflate(R.layout.view_player_info, detailsContainer, false)
@@ -1220,6 +1222,7 @@ class PlayerNativeView @JvmOverloads constructor(
         val hudTop = if (state.isFullscreen || inPip) bars.top else 0
         val hudRight = if (isTwoColumnLayout(screenWidth)) 0 else bars.right
         playerHud.applyWindowInsets(bars.left, hudTop, hudRight, hudBottom)
+        settingsCard.setHudInsets(hudRight, hudBottom)
     }
 
     private fun supportsTwoColumnLayout(widthPx: Int): Boolean {
@@ -1496,6 +1499,7 @@ class PlayerNativeView @JvmOverloads constructor(
         // Trình phát nhúng có khung thấp: báo HUD dùng bố cục gọn để các cụm
         // điều khiển không chồng lên nhau.
         playerHud.setCompactMode(!fullscreen && !inPip)
+        settingsCard.setCompactMode(!fullscreen && !inPip)
 
         if (!fullscreen && !inPip) {
             applyEmbeddedDetailsStyling(twoColumn, geometry.desktop)
@@ -1565,6 +1569,7 @@ class PlayerNativeView @JvmOverloads constructor(
             secondaryPane.layoutParams = sidebarLp
         }
         updateOpenSheetsLayout()
+        if (settingsCard.isShowing) settingsCard.updateSize()
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -2971,7 +2976,7 @@ class PlayerNativeView @JvmOverloads constructor(
         skipRow.addView(TextView(context).apply {
             text = getString(R.string.player_skip_silence)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-            setTextColor(ContextCompat.getColor(context, R.color.pure_on_surface))
+            setTextColor(ContextCompat.getColor(context, R.color.pure_player_on_scrim))
         }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         val skipSwitch = SwitchCompat(context).apply {
             isChecked = state.isSkipSilenceEnabled
@@ -3041,7 +3046,7 @@ class PlayerNativeView @JvmOverloads constructor(
                 container.addView(TextView(context).apply {
                     text = getString(R.string.player_quality_data_saver_note)
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-                    setTextColor(ContextCompat.getColor(context, R.color.pure_on_surface_variant))
+                    setTextColor(ContextCompat.getColor(context, R.color.pure_player_on_scrim_secondary))
                 }, matchWrap(top = 4).apply { bottomMargin = context.dp(8f) })
             }
             options.forEachIndexed { index, option ->
@@ -3090,7 +3095,7 @@ class PlayerNativeView @JvmOverloads constructor(
                 container.addView(TextView(context).apply {
                     text = getString(R.string.player_no_captions)
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-                    setTextColor(ContextCompat.getColor(context, R.color.pure_on_surface_variant))
+                    setTextColor(ContextCompat.getColor(context, R.color.pure_player_on_scrim_secondary))
                 }, matchWrap(top = 4).apply { bottomMargin = context.dp(8f) })
             }
             return
@@ -3138,13 +3143,13 @@ class PlayerNativeView @JvmOverloads constructor(
         row.addView(TextView(context).apply {
             text = title
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-            setTextColor(ContextCompat.getColor(context, R.color.pure_on_surface))
+            setTextColor(ContextCompat.getColor(context, R.color.pure_player_on_scrim))
         }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         if (!value.isNullOrBlank()) {
             row.addView(TextView(context).apply {
                 text = value
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-                setTextColor(ContextCompat.getColor(context, R.color.pure_on_surface_variant))
+                setTextColor(ContextCompat.getColor(context, R.color.pure_player_on_scrim_secondary))
             })
         }
         row.addView(ImageView(context).apply {
@@ -3152,7 +3157,7 @@ class PlayerNativeView @JvmOverloads constructor(
             ImageViewCompat.setImageTintList(
                 this,
                 ColorStateList.valueOf(
-                    ContextCompat.getColor(context, R.color.pure_on_surface_variant)
+                    ContextCompat.getColor(context, R.color.pure_player_on_scrim_secondary)
                 )
             )
         }, LinearLayout.LayoutParams(context.dp(20f), context.dp(20f)).apply {
@@ -3177,7 +3182,8 @@ class PlayerNativeView @JvmOverloads constructor(
                 setTextColor(
                     ContextCompat.getColor(
                         context,
-                        if (selected) R.color.pure_primary else R.color.pure_on_surface
+                        if (selected) R.color.pure_player_on_scrim
+                        else R.color.pure_player_on_scrim_secondary
                     )
                 )
             }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
@@ -3186,7 +3192,9 @@ class PlayerNativeView @JvmOverloads constructor(
                     setImageResource(R.drawable.ic_check)
                     ImageViewCompat.setImageTintList(
                         this,
-                        ColorStateList.valueOf(ContextCompat.getColor(context, R.color.pure_primary))
+                        ColorStateList.valueOf(
+                            ContextCompat.getColor(context, R.color.pure_player_on_scrim)
+                        )
                     )
                     contentDescription = null
                 }, LinearLayout.LayoutParams(context.dp(20f), context.dp(20f)).apply {
@@ -3414,6 +3422,7 @@ class PlayerNativeView @JvmOverloads constructor(
         fullscreen = toFullscreen
         twoColumn = isTwoColumnLayout(resources.displayMetrics.widthPixels)
         playerHud.setCompactMode(!fullscreen && !inPip)
+        settingsCard.setCompactMode(!fullscreen && !inPip)
 
         captureFullscreenTransitionBounds()
         applyEmbeddedDetailsStyling(transitionTwoColumn, transitionDesktopTwoColumn)
