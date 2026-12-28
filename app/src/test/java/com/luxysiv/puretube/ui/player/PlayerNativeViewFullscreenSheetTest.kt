@@ -78,7 +78,9 @@ class PlayerNativeViewFullscreenSheetTest {
         assertNotNull(settingsCard.findViewById<View>(R.id.player_settings_drag_handle))
         assertNull(ShadowDialog.getLatestDialog())
         assertEquals(View.GONE, playerView.findViewById<View>(R.id.hud_close).visibility)
-        assertEquals(View.GONE, playerView.findViewById<View>(R.id.hud_title).visibility)
+        // Top chrome của YouTube giữ tiêu đề 18sp ở fullscreen kể cả khi mở cài đặt.
+        assertEquals(View.VISIBLE, playerView.findViewById<View>(R.id.hud_title).visibility)
+        assertEquals(View.VISIBLE, playerView.findViewById<View>(R.id.hud_bottom_controls).visibility)
         assertTrue(playerView.dismissOpenSheets())
         assertFalse(settingsCard.isShowing)
 

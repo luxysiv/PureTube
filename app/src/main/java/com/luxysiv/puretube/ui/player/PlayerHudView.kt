@@ -1211,11 +1211,12 @@ class PlayerHudView @JvmOverloads constructor(
     // ------------------------------------------------------------------
 
     private fun updatePlayPauseButtons(isPlaying: Boolean) {
-        playPauseButton.setImageResource(
-            if (isPlaying) R.drawable.ic_pause else R.drawable.ic_play_arrow
-        )
+        val icon = if (isPlaying) R.drawable.ic_pause else R.drawable.ic_play_arrow
         val label = getString(if (isPlaying) R.string.player_pause else R.string.player_play)
+        playPauseButton.setImageResource(icon)
         playPauseButton.contentDescription = label
+        centerPlayButton.setImageResource(icon)
+        centerPlayButton.contentDescription = label
     }
 
     private fun updateFullscreenButton(fullscreen: Boolean) {
@@ -1304,7 +1305,8 @@ class PlayerHudView @JvmOverloads constructor(
         animateHudVisibility(hudViews, visible, animate)
         // Nút play lớn giữa khung như YouTube: chỉ khi tạm dừng, không đè lên
         // khung hình đang phát dù thanh điều khiển đang hiện.
-        val centerVisible = visible && state?.isPlaying == false && !inPip
+        val centerVisible = visible && !settingsOpen && !inPip &&
+            state?.isPlaying == false && state?.isBuffering != true
         animateHudVisibility(listOf(centerControls), centerVisible, animate)
         lockButton.visibility =
             if (!overlayOpen && state?.isFullscreen == true && visible) View.VISIBLE else View.GONE
