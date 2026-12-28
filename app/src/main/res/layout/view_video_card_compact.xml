@@ -21,13 +21,15 @@
             android:layout_gravity="bottom|end"
             android:layout_margin="8dp"
             android:background="@drawable/bg_duration"
-            android:paddingStart="8dp"
+            android:fontFamily="@font/plus_jakarta_sans"
+            android:fontVariationSettings="'wght' 500"
+            android:includeFontPadding="false"
+            android:paddingStart="4dp"
             android:paddingTop="2dp"
-            android:paddingEnd="8dp"
+            android:paddingEnd="4dp"
             android:paddingBottom="2dp"
             android:textColor="@color/pure_player_on_scrim"
-            android:textSize="12sp"
-            android:textStyle="bold" />
+            android:textSize="12sp" />
         <ProgressBar
             android:id="@+id/card_progress"
             style="?android:attr/progressBarStyleHorizontal"
@@ -75,11 +77,12 @@
                 android:layout_weight="1"
                 android:ellipsize="end"
                 android:fontFamily="@font/plus_jakarta_sans"
+                android:fontVariationSettings="'wght' 500"
+                android:includeFontPadding="false"
                 android:lineSpacingExtra="1dp"
                 android:maxLines="2"
                 android:textColor="@color/pure_on_surface"
-                android:textSize="14sp"
-                android:textStyle="bold" />
+                android:textSize="14sp" />
             <ImageButton
                 android:id="@+id/card_menu"
                 android:layout_width="48dp"

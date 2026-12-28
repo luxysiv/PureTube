@@ -36,10 +36,13 @@ internal fun TextView.applyBold(bold: Boolean) {
     setTypeface(typeface, if (bold) Typeface.BOLD else Typeface.NORMAL)
 }
 
-/** Áp dụng nền thẻ bo góc, viền mảnh, ripple và cảm giác nhấn mượt. */
-internal fun View.applyCardSurface(paddingDp: Float = 12f) {
-    setBackgroundResource(R.drawable.bg_video_card)
-    clipToOutline = true
+/**
+ * Bề mặt mục feed kiểu m.youtube rich-item: phẳng, không viền/nền card riêng.
+ * Bố cục bên trong tự quyết định padding để thumbnail có thể full-bleed.
+ */
+internal fun View.applyCardSurface(paddingDp: Float = 0f) {
+    background = null
+    clipToOutline = false
     val typedValue = TypedValue()
     if (context.theme.resolveAttribute(android.R.attr.selectableItemBackground, typedValue, true)) {
         if (typedValue.resourceId != 0) {
@@ -48,12 +51,10 @@ internal fun View.applyCardSurface(paddingDp: Float = 12f) {
     }
     val pad = context.dp(paddingDp)
     setPadding(pad, pad, pad, pad)
-    // Hiệu ứng nhấn nhẹ, giúp thẻ cảm giác "sống" hơn mà không rối mắt.
     if (stateListAnimator == null) {
         try {
             stateListAnimator = AnimatorInflater.loadStateListAnimator(context, R.animator.press_scale)
         } catch (_: Exception) {
-            // Thiết bị không hỗ trợ stateListAnimator thì giữ hiệu ứng mặc định.
         }
     }
 }

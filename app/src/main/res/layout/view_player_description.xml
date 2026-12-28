@@ -5,7 +5,7 @@
     android:layout_height="wrap_content"
     android:background="@drawable/bg_player_card"
     android:orientation="vertical"
-    android:padding="16dp">
+    android:padding="12dp">
 
     <TextView
         android:id="@+id/player_description_text"
@@ -27,6 +27,5 @@
         android:paddingBottom="2dp"
         android:text="@string/player_see_more"
         android:textColor="@color/pure_primary"
-        android:textSize="14sp"
-        android:textStyle="bold" />
+        android:textSize="14sp" />
 </LinearLayout>

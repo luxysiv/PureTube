@@ -540,10 +540,9 @@ class LibraryNativeView @JvmOverloads constructor(
             chip.setTextColor(
                 ContextCompat.getColor(
                     context,
-                    if (selected) R.color.pure_nav_selected else R.color.pure_on_surface_variant
+                    if (selected) R.color.pure_surface else R.color.pure_on_surface
                 )
             )
-            chip.applyBold(selected)
             val params = chip.layoutParams as ViewGroup.MarginLayoutParams
             params.marginEnd = context.dp(8f)
             chip.layoutParams = params

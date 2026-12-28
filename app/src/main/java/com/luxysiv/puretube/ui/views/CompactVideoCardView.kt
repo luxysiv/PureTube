@@ -52,7 +52,7 @@ class CompactVideoCardView @JvmOverloads constructor(
 
     init {
         orientation = HORIZONTAL
-        applyCardSurface(12f)
+        applyCardSurface()
         LayoutInflater.from(context).inflate(R.layout.view_video_card_compact, this, true)
         thumbnailContainer = findViewById(R.id.card_thumbnail_container)
         thumbnail = findViewById(R.id.card_thumbnail)

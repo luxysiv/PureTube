@@ -22,6 +22,7 @@
     <!-- Chip bar kiểu m.youtube.com: xám nhạt, chip chọn nền đen chữ trắng. -->
     <color name="pure_chip_background">#FFF2F2F2</color>
     <color name="pure_chip_selected">#FF0F0F0F</color>
+    <color name="pure_badge_duration">#99000000</color>
     <!-- Entry point nổi lấy màu từ khung hình video (opacity 0.95 như DOM). -->
     <color name="pure_up_next_surface">#F2F2ECEB</color>
     <color name="pure_up_next_icon">#FFE8DEDC</color>

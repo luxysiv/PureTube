@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- ytm-chip-cloud chip: 8dp radius, 32dp height feel, nền xám nhạt như m.youtube -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android"
     android:shape="rectangle">
     <solid android:color="@color/pure_chip_background" />
-    <corners android:radius="100dp" />
+    <corners android:radius="8dp" />
 </shape>

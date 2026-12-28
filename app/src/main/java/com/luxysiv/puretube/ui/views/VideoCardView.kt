@@ -1,6 +1,7 @@
 package com.luxysiv.puretube.ui.views
 
 import android.content.Context
+import android.os.Build
 import android.util.AttributeSet
 import android.view.LayoutInflater
 import android.view.View
@@ -9,6 +10,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
+import androidx.core.content.ContextCompat
 import coil.load
 import com.luxysiv.puretube.R
 import com.luxysiv.puretube.data.model.VideoItem
@@ -29,10 +31,10 @@ class VideoCardView @JvmOverloads constructor(
     private val thumbnail: ImageView
     private val durationView: TextView
     private val progressView: ProgressBar
+    private val metadataRow: View
     private val avatar: ChannelAvatarView
     private val titleView: TextView
     private val channelView: TextView
-    private val metaView: TextView
     private val menuButton: ImageButton
 
     private var video: VideoItem? = null
@@ -49,16 +51,16 @@ class VideoCardView @JvmOverloads constructor(
 
     init {
         orientation = VERTICAL
-        applyCardSurface(12f)
+        applyCardSurface()
         LayoutInflater.from(context).inflate(R.layout.view_video_card, this, true)
         thumbnailContainer = findViewById(R.id.card_thumbnail_container)
         thumbnail = findViewById(R.id.card_thumbnail)
         durationView = findViewById(R.id.card_duration)
         progressView = findViewById(R.id.card_progress)
+        metadataRow = findViewById(R.id.card_metadata_row)
         avatar = findViewById(R.id.card_avatar)
         titleView = findViewById(R.id.card_title)
         channelView = findViewById(R.id.card_channel)
-        metaView = findViewById(R.id.card_meta)
         menuButton = findViewById(R.id.card_menu)
 
         setOnClickListener {
@@ -78,6 +80,41 @@ class VideoCardView @JvmOverloads constructor(
         }
     }
 
+    /**
+     * Kiểu mục video liên quan trên trang xem m.youtube (lazy-list ytm-media-item):
+     * thumbnail full-bleed không bo góc, metadata lùi 12px hai bên với avatar 36px,
+     * tiêu đề 1.4rem/400 và dòng byline 1.2rem/#606060.
+     */
+    fun setWatchRelatedStyle() {
+        val params = thumbnailContainer.layoutParams as LinearLayout.LayoutParams
+        params.leftMargin = 0
+        params.rightMargin = 0
+        thumbnailContainer.layoutParams = params
+        thumbnailContainer.background = null
+        thumbnailContainer.clipToOutline = false
+        thumbnail.background = null
+        thumbnail.clipToOutline = false
+
+        val metadataParams = metadataRow.layoutParams as LinearLayout.LayoutParams
+        metadataParams.leftMargin = 0
+        metadataParams.rightMargin = 0
+        metadataRow.layoutParams = metadataParams
+        metadataRow.setPadding(
+            context.dp(12f),
+            context.dp(8f),
+            context.dp(12f),
+            context.dp(12f)
+        )
+
+        titleView.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14f)
+        titleView.typeface = ContextCompat.getFont(context, R.font.plus_jakarta_sans)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            titleView.fontVariationSettings = "'wght' 400"
+        }
+        titleView.setLineSpacing(0f, 1f)
+        channelView.setTextColor(ContextCompat.getColor(context, R.color.pure_on_surface_variant))
+    }
+
     fun bind(
         video: VideoItem,
         isFavorite: Boolean = false,
@@ -92,8 +129,7 @@ class VideoCardView @JvmOverloads constructor(
 
         titleView.text = video.title
         avatar.bind(video.channelTitle, video.channelAvatarUrl)
-        channelView.text = video.channelTitle
-        metaView.text = listOf(video.viewCount, video.publishedTime)
+        channelView.text = listOf(video.channelTitle, video.viewCount, video.publishedTime)
             .filter { it.isNotBlank() }
             .joinToString(" • ")
 

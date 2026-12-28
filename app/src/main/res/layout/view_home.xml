@@ -1,8 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    Trang chủ kiểu m.youtube.com (`FEwhat_to_watch`): thanh trên + chip bar dính
-    (nút "Khám phá" tròn + dải chip lọc) + feed phẳng một cột, không có tab
-    "Dành cho bạn" và không có section có tiêu đề.
+    Trang chủ kiểu m.youtube.com (FEwhat_to_watch): chip bar dính (explore launcher
+    48x32 + 12dp spacer + dải chip lọc) + rich-grid feed 1 cột, không viền card.
 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
@@ -15,21 +14,17 @@
     <LinearLayout
         android:id="@+id/home_chip_bar"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        android:layout_height="48dp"
         android:background="@color/pure_surface"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingStart="12dp"
-        android:paddingTop="8dp"
-        android:paddingEnd="12dp"
-        android:paddingBottom="10dp">
+        android:paddingStart="16dp">
 
-        <!-- Nút "Khám phá" tròn đầu chip bar (STYLE_EXPLORE_LAUNCHER_CHIP). -->
         <FrameLayout
             android:id="@+id/home_explore_chip"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
-            android:background="@drawable/bg_chip"
+            android:layout_width="48dp"
+            android:layout_height="32dp"
+            android:background="@drawable/bg_chip_explore"
             android:clickable="true"
             android:contentDescription="@string/a11y_home_explore"
             android:focusable="true"
@@ -37,36 +32,32 @@
 
             <ImageView
                 android:id="@+id/home_explore_icon"
-                android:layout_width="20dp"
-                android:layout_height="20dp"
+                android:layout_width="22dp"
+                android:layout_height="22dp"
                 android:layout_gravity="center"
                 android:contentDescription="@null"
                 android:src="@drawable/ic_explore"
                 android:tint="@color/pure_on_surface" />
         </FrameLayout>
 
+        <!-- YtmChipDividerRendererHost: khoảng trống 12px, không có vạch kẻ. -->
         <View
-            android:layout_width="1dp"
-            android:layout_height="24dp"
-            android:layout_marginStart="8dp"
-            android:layout_marginEnd="8dp"
-            android:background="@color/pure_outline_variant" />
+            android:layout_width="12dp"
+            android:layout_height="32dp"
+            android:importantForAccessibility="no" />
 
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/home_category_list"
             android:layout_width="0dp"
-            android:layout_height="wrap_content"
+            android:layout_height="match_parent"
             android:layout_weight="1"
             android:clipToPadding="false"
             android:orientation="horizontal"
             android:overScrollMode="never"
+            android:paddingTop="8dp"
+            android:paddingBottom="8dp"
             android:scrollbars="none" />
     </LinearLayout>
-
-    <View
-        android:layout_width="match_parent"
-        android:layout_height="1dp"
-        android:background="@color/pure_outline_variant" />
 
     <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
         android:id="@+id/home_trending_refresh"
@@ -79,7 +70,7 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:clipToPadding="false"
-            android:paddingTop="4dp"
-            android:paddingBottom="32dp" />
+            android:paddingTop="8dp"
+            android:paddingBottom="24dp" />
     </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
 </LinearLayout>

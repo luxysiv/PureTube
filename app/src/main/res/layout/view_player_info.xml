@@ -1,13 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    Metadata trang xem kiểu m.youtube.com: tiêu đề, dòng lượt xem/ngày đăng,
-    thanh kênh phẳng (không khung hero) và hàng thao tác dạng icon phẳng.
+    Metadata trang xem kiểu m.youtube.com (ytm-slim-video-metadata-section-renderer):
+    ytVideoMetadataViewModelTitle 1.8rem/600/2.4rem, subtitle 1.2rem/#606060,
+    ytm-slim-owner-renderer 8px 16px và thanh thao tác 8px 16px, cách nút 8px.
 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:orientation="vertical">
+    android:orientation="vertical"
+    android:paddingTop="8dp"
+    android:paddingBottom="4dp">
 
     <TextView
         android:id="@+id/player_info_title"
@@ -18,28 +21,28 @@
         android:contentDescription="@string/player_description"
         android:ellipsize="end"
         android:fontFamily="@font/plus_jakarta_sans"
-        android:letterSpacing="-0.02"
+        android:fontVariationSettings="'wght' 600"
+        android:includeFontPadding="false"
         android:lineSpacingExtra="4dp"
-        android:maxLines="3"
-        android:minHeight="48dp"
-        android:paddingTop="8dp"
-        android:paddingBottom="8dp"
+        android:maxLines="2"
+        android:paddingTop="4dp"
+        android:paddingBottom="4dp"
         android:textColor="@color/pure_on_surface"
-        android:textSize="20sp"
-        android:textStyle="bold" />
+        android:textSize="18sp" />
 
     <TextView
         android:id="@+id/player_info_meta"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="2dp"
+        android:fontFamily="@font/plus_jakarta_sans"
+        android:includeFontPadding="false"
         android:textColor="@color/pure_on_surface_variant"
-        android:textSize="13sp" />
+        android:textSize="12sp" />
 
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="14dp"
+        android:layout_height="48dp"
+        android:layout_marginTop="8dp"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
@@ -61,17 +64,19 @@
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
                 android:fontFamily="@font/plus_jakarta_sans"
+                android:fontVariationSettings="'wght' 500"
+                android:includeFontPadding="false"
                 android:maxLines="1"
                 android:textColor="@color/pure_on_surface"
-                android:textSize="15sp"
-                android:textStyle="bold" />
+                android:textSize="14sp" />
 
             <TextView
                 android:id="@+id/player_info_subscribers"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="1dp"
                 android:ellipsize="end"
+                android:fontFamily="@font/plus_jakarta_sans"
+                android:includeFontPadding="false"
                 android:maxLines="1"
                 android:textColor="@color/pure_on_surface_variant"
                 android:textSize="12sp" />
@@ -80,10 +85,11 @@
         <com.google.android.material.button.MaterialButton
             android:id="@+id/player_info_subscribe"
             android:layout_width="wrap_content"
-            android:layout_height="40dp"
+            android:layout_height="36dp"
             android:layout_marginStart="8dp"
             android:backgroundTint="@color/pure_on_surface"
             android:fontFamily="@font/plus_jakarta_sans"
+            android:fontVariationSettings="'wght' 500"
             android:insetTop="0dp"
             android:insetBottom="0dp"
             android:minWidth="0dp"
@@ -93,15 +99,18 @@
             android:textAllCaps="false"
             android:textColor="@color/pure_surface"
             android:textSize="14sp"
-            android:textStyle="bold"
-            app:cornerRadius="20dp"
+            app:cornerRadius="18dp"
             app:elevation="0dp" />
     </LinearLayout>
 
+    <!-- slim-video-action-bar-actions: padding 8px 16px, khoảng cách nút 8px. -->
     <HorizontalScrollView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="10dp"
+        android:layout_marginTop="4dp"
+        android:clipToPadding="false"
+        android:paddingTop="8dp"
+        android:paddingBottom="8dp"
         android:scrollbars="none">
 
         <LinearLayout
@@ -114,6 +123,7 @@
                 android:id="@+id/player_info_like"
                 android:layout_width="wrap_content"
                 android:layout_height="48dp"
+                android:layout_marginEnd="8dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:clickable="true"
                 android:focusable="true"
@@ -124,8 +134,8 @@
 
                 <ImageView
                     android:id="@+id/player_info_like_icon"
-                    android:layout_width="22dp"
-                    android:layout_height="22dp"
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
                     android:contentDescription="@string/player_like"
                     android:src="@drawable/ic_thumb_up"
                     android:tint="@color/pure_on_surface" />
@@ -136,23 +146,19 @@
                     android:layout_height="wrap_content"
                     android:layout_marginStart="8dp"
                     android:fontFamily="@font/plus_jakarta_sans"
+                    android:fontVariationSettings="'wght' 500"
+                    android:includeFontPadding="false"
                     android:maxLines="1"
                     android:text="@string/player_like"
                     android:textColor="@color/pure_on_surface"
-                    android:textSize="14sp"
-                    android:textStyle="bold" />
+                    android:textSize="12sp" />
             </LinearLayout>
-
-            <View
-                android:layout_width="1dp"
-                android:layout_height="24dp"
-                android:layout_marginStart="2dp"
-                android:background="@color/pure_outline_variant" />
 
             <LinearLayout
                 android:id="@+id/player_info_dislike"
                 android:layout_width="48dp"
                 android:layout_height="48dp"
+                android:layout_marginEnd="8dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:clickable="true"
                 android:focusable="true"
@@ -160,8 +166,8 @@
                 android:orientation="horizontal">
 
                 <ImageView
-                    android:layout_width="22dp"
-                    android:layout_height="22dp"
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
                     android:contentDescription="@string/player_dislike"
                     android:src="@drawable/ic_thumb_down"
                     android:tint="@color/pure_on_surface" />
@@ -171,7 +177,7 @@
                 android:id="@+id/player_info_share"
                 android:layout_width="wrap_content"
                 android:layout_height="48dp"
-                android:layout_marginStart="4dp"
+                android:layout_marginEnd="8dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:clickable="true"
                 android:focusable="true"
@@ -181,8 +187,8 @@
                 android:paddingEnd="8dp">
 
                 <ImageView
-                    android:layout_width="22dp"
-                    android:layout_height="22dp"
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
                     android:contentDescription="@null"
                     android:src="@drawable/ic_share"
                     android:tint="@color/pure_on_surface" />
@@ -192,18 +198,19 @@
                     android:layout_height="wrap_content"
                     android:layout_marginStart="8dp"
                     android:fontFamily="@font/plus_jakarta_sans"
+                    android:fontVariationSettings="'wght' 500"
+                    android:includeFontPadding="false"
                     android:maxLines="1"
                     android:text="@string/player_share"
                     android:textColor="@color/pure_on_surface"
-                    android:textSize="14sp"
-                    android:textStyle="bold" />
+                    android:textSize="12sp" />
             </LinearLayout>
 
             <LinearLayout
                 android:id="@+id/player_info_save"
                 android:layout_width="wrap_content"
                 android:layout_height="48dp"
-                android:layout_marginStart="4dp"
+                android:layout_marginEnd="8dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:clickable="true"
                 android:focusable="true"
@@ -214,8 +221,8 @@
 
                 <ImageView
                     android:id="@+id/player_info_save_icon"
-                    android:layout_width="22dp"
-                    android:layout_height="22dp"
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
                     android:contentDescription="@null"
                     android:src="@drawable/ic_bookmark_border"
                     android:tint="@color/pure_on_surface" />
@@ -226,11 +233,12 @@
                     android:layout_height="wrap_content"
                     android:layout_marginStart="8dp"
                     android:fontFamily="@font/plus_jakarta_sans"
+                    android:fontVariationSettings="'wght' 500"
+                    android:includeFontPadding="false"
                     android:maxLines="1"
                     android:text="@string/player_save"
                     android:textColor="@color/pure_on_surface"
-                    android:textSize="14sp"
-                    android:textStyle="bold" />
+                    android:textSize="12sp" />
             </LinearLayout>
 
             <!-- Tính năng riêng của PureTube gom dạng icon phẳng ở cuối hàng. -->
@@ -238,7 +246,7 @@
                 android:id="@+id/player_info_background"
                 android:layout_width="48dp"
                 android:layout_height="48dp"
-                android:layout_marginStart="4dp"
+                android:layout_marginEnd="8dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:clickable="true"
                 android:focusable="true"
@@ -247,8 +255,8 @@
 
                 <ImageView
                     android:id="@+id/player_info_background_icon"
-                    android:layout_width="22dp"
-                    android:layout_height="22dp"
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
                     android:contentDescription="@string/player_background_play"
                     android:src="@drawable/ic_headphones"
                     android:tint="@color/pure_on_surface" />
@@ -258,7 +266,6 @@
                 android:id="@+id/player_info_timer"
                 android:layout_width="wrap_content"
                 android:layout_height="48dp"
-                android:layout_marginStart="4dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:clickable="true"
                 android:focusable="true"
@@ -269,8 +276,8 @@
 
                 <ImageView
                     android:id="@+id/player_info_timer_icon"
-                    android:layout_width="22dp"
-                    android:layout_height="22dp"
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
                     android:contentDescription="@string/player_sleep_timer"
                     android:src="@drawable/ic_timer"
                     android:tint="@color/pure_on_surface" />
@@ -281,11 +288,12 @@
                     android:layout_height="wrap_content"
                     android:layout_marginStart="8dp"
                     android:fontFamily="@font/plus_jakarta_sans"
+                    android:fontVariationSettings="'wght' 500"
+                    android:includeFontPadding="false"
                     android:maxLines="1"
                     android:text="@string/player_sleep_timer"
                     android:textColor="@color/pure_on_surface"
-                    android:textSize="14sp"
-                    android:textStyle="bold" />
+                    android:textSize="12sp" />
             </LinearLayout>
         </LinearLayout>
     </HorizontalScrollView>

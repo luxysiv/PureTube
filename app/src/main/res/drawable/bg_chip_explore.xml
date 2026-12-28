@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Nút "Khám phá" (STYLE_EXPLORE_LAUNCHER_CHIP.more-drawer) trên chip bar m.youtube. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="@color/pure_chip_background" />
+    <corners android:radius="2dp" />
+</shape>

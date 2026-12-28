@@ -11,6 +11,7 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
+import android.os.Build
 import android.os.Bundle
 import android.util.AttributeSet
 import android.util.TypedValue
@@ -65,8 +66,8 @@ import com.luxysiv.puretube.ui.components.mixDisplayTitle
 import com.luxysiv.puretube.ui.views.ChannelAvatarView
 import com.luxysiv.puretube.ui.views.CompactVideoCardView
 import com.luxysiv.puretube.ui.views.MixCoverView
+import com.luxysiv.puretube.ui.views.VideoCardView
 import com.luxysiv.puretube.ui.views.videoCardActions
-import com.luxysiv.puretube.ui.views.applyBold
 import com.luxysiv.puretube.ui.views.dp
 import com.luxysiv.puretube.ui.views.shareVideo
 import com.luxysiv.puretube.util.Formatters
@@ -326,7 +327,7 @@ class PlayerNativeView @JvmOverloads constructor(
      * Sheet chính dưới video: bo góc cả nền lẫn nội dung con để không còn cạnh
      * vuông lộ ra ở hai đầu mép trên (nền shape tự bo nhưng child thì không).
      */
-    private val detailsSheetCornerRadiusPx = context.dp(24f).toFloat()
+    private val detailsSheetCornerRadiusPx = context.dp(12f).toFloat()
     private val detailsSheetOutlineProvider = object : ViewOutlineProvider() {
         override fun getOutline(view: View, outline: Outline) {
             outline.setRoundRect(
@@ -1626,7 +1627,7 @@ class PlayerNativeView @JvmOverloads constructor(
             detailsContainer.addView(relatedHeader, matchWrap(top = 8))
             relatedContainer.removeAllViews()
             related.forEach { relatedVideo ->
-                val card = CompactVideoCardView(context)
+                val card = VideoCardView(context).apply { setWatchRelatedStyle() }
                 card.bind(
                     video = relatedVideo,
                     isFavorite = favoriteIds.contains(relatedVideo.id),
@@ -1642,9 +1643,9 @@ class PlayerNativeView @JvmOverloads constructor(
                         onAddToQueue = onAddToQueue
                     )
                 )
-                relatedContainer.addView(card, matchWrap(top = 4))
+                relatedContainer.addView(card, matchWrap(top = 12))
             }
-            detailsContainer.addView(relatedContainer, matchWrap(top = 0))
+            detailsContainer.addView(relatedContainer, fullBleedWrap(top = 0))
         }
     }
 
@@ -1949,7 +1950,6 @@ class PlayerNativeView @JvmOverloads constructor(
                 if (selected) R.color.pure_surface else R.color.pure_on_surface
             )
         )
-        chip.applyBold(selected)
     }
 
     private fun bindCommentsSheetHeader() {
@@ -2499,8 +2499,11 @@ class PlayerNativeView @JvmOverloads constructor(
         val titles = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         titles.addView(TextView(context).apply {
             text = content.title
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setTypeface(typeface, android.graphics.Typeface.NORMAL)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                fontVariationSettings = "'wght' 500"
+            }
             setTextColor(ContextCompat.getColor(context, R.color.pure_on_surface))
         })
         titles.addView(TextView(context).apply {
@@ -3430,6 +3433,14 @@ class PlayerNativeView @JvmOverloads constructor(
             LinearLayout.LayoutParams.WRAP_CONTENT
         ).apply {
             topMargin = context.dp(top.toFloat())
+        }
+
+    /** Bù padding ngang 16dp của detailsContainer để thumbnail video liên quan tràn mép màn hình. */
+    private fun fullBleedWrap(top: Int): LinearLayout.LayoutParams =
+        matchWrap(top).apply {
+            val inset = context.dp(16f)
+            leftMargin = -inset
+            rightMargin = -inset
         }
 
     private fun getString(id: Int, vararg args: Any): String = context.getString(id, *args)

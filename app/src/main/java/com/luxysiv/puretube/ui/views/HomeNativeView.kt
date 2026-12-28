@@ -278,7 +278,7 @@ class HomeNativeView @JvmOverloads constructor(
         columns = newColumns
         horizontalPadding = newPadding
 
-        categoryList.setPadding(newPadding, 0, newPadding, 0)
+        categoryList.setPadding(0, 0, newPadding - context.dp(12f), 0)
 
         if (metricsChanged || trendingAdapter == null) {
             trendingAdapter = homeAdapter(compact = compact)
@@ -287,10 +287,10 @@ class HomeNativeView @JvmOverloads constructor(
         }
 
         if (trendingList.itemDecorationCount == 0) {
-            trendingList.addItemDecoration(SpacingItemDecoration(context.dp(16f)))
+            trendingList.addItemDecoration(SpacingItemDecoration(context.dp(24f)))
         }
 
-        val gridEdgePadding = newPadding - context.dp(8f)
+        val gridEdgePadding = newPadding - context.dp(12f)
         trendingList.setPadding(gridEdgePadding, 0, gridEdgePadding, context.dp(32f))
 
         renderRows()
@@ -341,7 +341,6 @@ class HomeNativeView @JvmOverloads constructor(
                     if (selected) R.color.pure_surface else R.color.pure_on_surface
                 )
             )
-            chip.applyBold(selected)
             chip.setOnClickListener {
                 val oldCategory = selectedCategory
                 if (oldCategory == category) return@setOnClickListener

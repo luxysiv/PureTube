@@ -709,11 +709,10 @@ class SearchNativeView @JvmOverloads constructor(
             chip.setTextColor(
                 ContextCompat.getColor(
                     context,
-                    if (index == selectedIndex) R.color.pure_nav_selected
-                    else R.color.pure_on_surface_variant
+                    if (index == selectedIndex) R.color.pure_surface
+                    else R.color.pure_on_surface
                 )
             )
-            chip.applyBold(index == selectedIndex)
             chip.setOnClickListener { selectSort(index) }
             val params = chip.layoutParams as LinearLayout.LayoutParams
             params.marginEnd = context.dp(8f)

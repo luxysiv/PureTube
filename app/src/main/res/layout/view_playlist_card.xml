@@ -23,9 +23,9 @@
             android:background="@drawable/bg_duration"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingStart="8dp"
+            android:paddingStart="4dp"
             android:paddingTop="2dp"
-            android:paddingEnd="8dp"
+            android:paddingEnd="4dp"
             android:paddingBottom="2dp">
             <ImageView
                 android:layout_width="12dp"
@@ -57,11 +57,12 @@
             android:layout_height="wrap_content"
             android:ellipsize="end"
             android:fontFamily="@font/plus_jakarta_sans"
+            android:fontVariationSettings="'wght' 500"
+            android:includeFontPadding="false"
             android:lineSpacingExtra="1dp"
             android:maxLines="2"
             android:textColor="@color/pure_on_surface"
-            android:textSize="14sp"
-            android:textStyle="bold" />
+            android:textSize="14sp" />
 
         <TextView
             android:id="@+id/playlist_channel"
