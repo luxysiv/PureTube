@@ -93,6 +93,11 @@ class PlayerNativeView @JvmOverloads constructor(
     /** Sheet duy nhất chứa thông tin, bình luận và video liên quan. */
     private val detailsSheet: FrameLayout
     private val detailsHeader: View
+    /**
+     * Lớp phủ đáy màn hình chứa entry-point "Tiếp theo" (kiểu
+     * ytm-playlist-engagement-panel trên m.youtube.com: fixed bottom, z-index cao).
+     */
+    private val upNextOverlay: View
     private val upNextBar: View
     private val upNextTitle: TextView
     private val upNextSubtitle: TextView
@@ -405,6 +410,7 @@ class PlayerNativeView @JvmOverloads constructor(
         detailsSheet.outlineProvider = detailsSheetOutlineProvider
         detailsSheet.clipToOutline = true
         detailsHeader = findViewById(R.id.player_details_header)
+        upNextOverlay = findViewById(R.id.player_up_next_overlay)
         upNextBar = findViewById(R.id.player_up_next_bar)
         upNextTitle = findViewById(R.id.player_up_next_title)
         upNextSubtitle = findViewById(R.id.player_up_next_subtitle)
@@ -1148,11 +1154,28 @@ class PlayerNativeView @JvmOverloads constructor(
         // chừa thanh trạng thái, nếu không tiêu đề/thông tin sẽ nằm dưới nó.
         // Inset trên đã được tính vào topMargin của sheet ở updateLayoutMetrics;
         // phần nội dung chỉ cần chừa lề hai bên và đáy.
+        val upNextReserve = if (!twoColumnContent &&
+            !state.isFullscreen && !inPip &&
+            queue.nextVideo != null && state.currentVideo != null
+        ) {
+            context.dp(96f)
+        } else {
+            0
+        }
         detailsScroll.setPadding(
             if (twoColumnContent) 0 else bars.left,
             0,
             bars.right,
-            bars.bottom
+            bars.bottom + upNextReserve
+        )
+        // Entry-point "Tiếp theo" bám đáy viewport (fixed bottom trên web).
+        // Chừa inset điều hướng để không bị đè, nhưng chỉ khi không fullscreen/PiP.
+        val upNextBottom = if (!state.isFullscreen && !inPip) bars.bottom else 0
+        upNextOverlay.setPadding(
+            context.dp(8f),
+            context.dp(24f),
+            context.dp(8f),
+            context.dp(16f) + upNextBottom
         )
         // Đáy HUD chỉ trùng đáy màn hình khi fullscreen/PiP hoặc khi vùng video
         // cao hơn màn hình (landscape không fullscreen). Lúc đó mới cần chừa
@@ -1216,7 +1239,11 @@ class PlayerNativeView @JvmOverloads constructor(
 
     private fun applyEmbeddedDetailsStyling(twoCol: Boolean) {
         detailsHeader.visibility = if (twoCol) View.GONE else View.VISIBLE
-        if (twoCol) upNextBar.visibility = View.GONE else renderUpNext()
+        if (twoCol) {
+            upNextOverlay.visibility = View.GONE
+        } else {
+            renderUpNext()
+        }
         if (twoCol) {
             detailsContainer.setPadding(
                 context.dp(20f),
@@ -1285,6 +1312,7 @@ class PlayerNativeView @JvmOverloads constructor(
             applyEmbeddedDetailsStyling(twoColumn)
         } else {
             detailsHeader.visibility = if (twoColumn) View.GONE else View.VISIBLE
+            upNextOverlay.visibility = View.GONE
             upNextBar.visibility = View.GONE
         }
         if (fullscreen || inPip) {
@@ -2328,13 +2356,18 @@ class PlayerNativeView @JvmOverloads constructor(
     private data class QueueGrid(val view: View, val heightPx: Int)
 
     /**
-     * Panel "Tiếp theo:" kiểu YouTube: hiển thị đúng video kế tiếp mà hàng đợi
-     * đã chọn và nguồn của nó (Danh sách kết hợp / Danh sách phát / Hàng đợi).
+     * Entry-point "Tiếp theo:" kiểu ytm-playlist-engagement-panel: hiển thị đúng
+     * video kế tiếp mà hàng đợi đã chọn và nguồn của nó. Vị trí bám đáy màn hình
+     * (overlay), giống m.youtube.com, nên không đẩy metadata xuống.
      */
     private fun renderUpNext() {
         val next = queue.nextVideo
         if (next == null || state.currentVideo == null || fullscreen || inPip || twoColumn) {
+            upNextOverlay.visibility = View.GONE
             upNextBar.visibility = View.GONE
+            upNextBar.translationY = 0f
+            upNextBar.alpha = 1f
+            syncUpNextScrollReserve(visible = false)
             return
         }
         val sourceTitle = when {
@@ -2351,16 +2384,52 @@ class PlayerNativeView @JvmOverloads constructor(
         }
         upNextTitle.text = getString(R.string.player_up_next_label, next.title)
         upNextSubtitle.text = sourceTitle
-        if (upNextBar.visibility != View.VISIBLE) {
-            // slide-in-animation-entry-point của bảng watch-next: trượt nhẹ từ dưới lên.
-            upNextBar.alpha = 0f
-            upNextBar.translationY = context.dp(16f).toFloat()
+        syncUpNextScrollReserve(visible = true)
+        if (upNextOverlay.visibility != View.VISIBLE) {
+            // slide-in-animation-entry-point (bottom -500px -> 16px) trên web.
+            upNextOverlay.visibility = View.VISIBLE
             upNextBar.visibility = View.VISIBLE
+            upNextBar.alpha = 0f
+            upNextBar.translationY = context.dp(24f).toFloat()
             upNextBar.animate()
-                .alpha(1f)
+                .alpha(0.95f)
                 .translationY(0f)
                 .setDuration(220L)
                 .start()
+        } else {
+            upNextBar.visibility = View.VISIBLE
+            upNextBar.alpha = 0.95f
+        }
+    }
+
+    /**
+     * Chừa đáy cho overlay "Tiếp theo" cố định để nội dung cuối không bị che.
+     * Chỉ áp khi entry-point đang hiển thị ở chế độ nhúng một cột.
+     */
+    private fun syncUpNextScrollReserve(visible: Boolean) {
+        val insets = windowInsets ?: return
+        val bars = insets.getInsets(
+            WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+        )
+        val screenWidth = resources.displayMetrics.widthPixels
+        val twoColumnContent = isTwoColumnLayout(screenWidth) ||
+            (fullscreenTransitionActive && supportsTwoColumnLayout(screenWidth))
+        val reserve = if (visible && !twoColumnContent && !state.isFullscreen && !inPip) {
+            context.dp(96f)
+        } else {
+            0
+        }
+        val desiredBottom = bars.bottom + reserve
+        if (detailsScroll.paddingBottom != desiredBottom ||
+            detailsScroll.paddingLeft != (if (twoColumnContent) 0 else bars.left) ||
+            detailsScroll.paddingRight != bars.right
+        ) {
+            detailsScroll.setPadding(
+                if (twoColumnContent) 0 else bars.left,
+                0,
+                bars.right,
+                desiredBottom
+            )
         }
     }
 

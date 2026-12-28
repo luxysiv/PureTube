@@ -51,18 +51,6 @@
                         <include layout="@layout/view_player_sheet_handle" />
                     </FrameLayout>
 
-                    <!--
-                        ytm-playlist-engagement-panel: "Tiếp theo" nằm ngay dưới player,
-                        trước metadata (phần tử đầu watch-next). Không lơ lửng đè video.
-                    -->
-                    <include
-                        layout="@layout/view_player_up_next"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="8dp"
-                        android:layout_marginEnd="8dp"
-                        android:layout_marginBottom="8dp" />
-
                     <ScrollView
                         android:id="@+id/player_details_scroll"
                         android:layout_width="match_parent"
@@ -94,6 +82,32 @@
                 android:id="@+id/player_video_container"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content" />
+
+            <!--
+                ytm-playlist-engagement-panel entry point: trên m.youtube.com thanh
+                "Tiếp theo" là position:fixed bottom:16px left/right:8px (z-index:3)
+                với nền bảo vệ gradient cao 87px bám đáy màn hình. Đặt overlay ở đáy
+                trang player (ngoài luồng metadata) để đúng vị trí như web.
+            -->
+            <FrameLayout
+                android:id="@+id/player_up_next_overlay"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_gravity="bottom"
+                android:background="@drawable/bg_up_next_protection"
+                android:clickable="false"
+                android:focusable="false"
+                android:paddingStart="8dp"
+                android:paddingTop="24dp"
+                android:paddingEnd="8dp"
+                android:paddingBottom="16dp"
+                android:visibility="gone">
+
+                <include
+                    layout="@layout/view_player_up_next"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content" />
+            </FrameLayout>
 
 
         </FrameLayout>
