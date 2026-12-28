@@ -955,7 +955,7 @@ class PlayerHudView @JvmOverloads constructor(
         setHeight(seekBar, controlHeight)
         setHeight(seekContainer, controlHeight)
         setHeight(buttonRow, controlHeight)
-        seekPreview.translationY = -context.dp((if (compact) 24 else 28).toFloat())
+        seekPreview.translationY = -context.dp((if (compact) 24 else 28).toFloat()).toFloat()
 
         val actionPadding = context.dp(s.md.toFloat())
         listOf(mixButton, captionsButton, settingsButton, fullscreenButton).forEach { button ->
