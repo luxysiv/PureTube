@@ -50,5 +50,49 @@ class DarkThemeColorsTest {
     // Chip được chọn có nền sáng + chữ pure_surface tối (ngược với chế độ sáng).
     assertTrue(Color.luminance(ContextCompat.getColor(context, R.color.pure_chip_selected)) > 0.7f)
     assertTrue(Color.luminance(ContextCompat.getColor(context, R.color.pure_on_surface)) > 0.7f)
+
+    // Tương phản chữ trên các nền đặc phải đạt WCAG AA (4.5:1).
+    assertTrue(
+      "Nút đặc phải đạt AA",
+      contrast(R.color.pure_primary, R.color.pure_on_primary) >= 4.5
+    )
+    assertTrue(
+      "Chip chọn ở Đăng ký phải đạt AA",
+      contrast(R.color.pure_chip_selected, R.color.pure_surface) >= 4.5
+    )
+    assertTrue(
+      "Huy hiệu LIVE phải đạt AA",
+      contrast(R.color.pure_player_live_badge, R.color.pure_player_on_scrim) >= 4.5
+    )
+  }
+
+  private fun contrast(backgroundRes: Int, foregroundRes: Int): Double {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val a = Color.luminance(ContextCompat.getColor(context, backgroundRes)).toDouble()
+    val b = Color.luminance(ContextCompat.getColor(context, foregroundRes)).toDouble()
+    return (kotlin.math.max(a, b) + 0.05) / (kotlin.math.min(a, b) + 0.05)
+  }
+}
+
+/** Huy hiệu LIVE và màu đỏ nút đặc ở chế độ sáng cũng phải đạt AA. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], qualifiers = "notnight")
+class DayThemeContrastTest {
+  @Test
+  fun `filled button and live badge meet AA in day mode`() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val primary = ContextCompat.getColor(context, R.color.pure_primary)
+    val onPrimary = ContextCompat.getColor(context, R.color.pure_on_primary)
+    val live = ContextCompat.getColor(context, R.color.pure_player_live_badge)
+    val onScrim = ContextCompat.getColor(context, R.color.pure_player_on_scrim)
+
+    fun ratio(bg: Int, fg: Int): Double {
+      val a = Color.luminance(bg).toDouble()
+      val b = Color.luminance(fg).toDouble()
+      return (kotlin.math.max(a, b) + 0.05) / (kotlin.math.min(a, b) + 0.05)
+    }
+    assertTrue("Nút đặc sáng", ratio(primary, onPrimary) >= 4.5)
+    assertTrue("Huy hiệu LIVE sáng", ratio(live, onScrim) >= 4.5)
+    assertTrue("Huy hiệu LIVE không đổi giữa sáng/tối", live == Color.parseColor("#C62828"))
   }
 }

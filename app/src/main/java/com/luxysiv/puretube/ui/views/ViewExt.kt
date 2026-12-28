@@ -4,7 +4,7 @@ import android.animation.AnimatorInflater
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
-import android.graphics.Typeface
+import android.os.Build
 import android.util.TypedValue
 import android.view.View
 import android.widget.TextView
@@ -13,8 +13,9 @@ import androidx.core.content.ContextCompat
 import com.luxysiv.puretube.R
 import kotlin.math.roundToInt
 
-/** Đổi dp sang px. */
-internal fun Context.dp(value: Float): Int = (value * resources.displayMetrics.density).toInt()
+/** Đổi dp sang px, làm tròn thống nhất với hệ bộ đếm của Android. */
+internal fun Context.dp(value: Float): Int =
+    (value * resources.displayMetrics.density).roundToInt()
 
 /**
  * Chiều rộng cửa sổ hiện tại tính bằng dp. Ưu tiên window metrics của Activity
@@ -31,9 +32,16 @@ internal fun View.currentWindowWidthDp(): Int {
     return resources.configuration.screenWidthDp
 }
 
-/** Giữ nguyên fontFamily tuỳ biến khi bật hoặc tắt chữ đậm. */
+/**
+ * Đổi trọng số chữ mà không reset fontFamily/variation settings (Plus Jakarta Sans).
+ * Trên Android 7 trở xuống dùng synthetic bold như cũ.
+ */
 internal fun TextView.applyBold(bold: Boolean) {
-    setTypeface(typeface, if (bold) Typeface.BOLD else Typeface.NORMAL)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        setFontVariationSettings(if (bold) "'wght' 700" else "'wght' 500")
+    } else {
+        setTypeface(typeface, if (bold) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
+    }
 }
 
 /**

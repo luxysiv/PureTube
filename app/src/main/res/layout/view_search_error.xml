@@ -13,7 +13,7 @@
     <FrameLayout
         android:layout_width="52dp"
         android:layout_height="52dp"
-        android:background="@drawable/bg_badge_tonal">
+        android:background="@drawable/bg_tonal_square">
 
         <ImageView
             android:layout_width="24dp"

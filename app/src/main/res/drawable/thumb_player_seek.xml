@@ -14,7 +14,7 @@
         android:right="2dp"
         android:top="2dp">
         <shape android:shape="oval">
-            <solid android:color="@color/pure_primary" />
+            <solid android:color="@color/pure_player_accent" />
             <size
                 android:width="14dp"
                 android:height="14dp" />

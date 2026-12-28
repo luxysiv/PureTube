@@ -1,8 +1,41 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Thiết kế phẳng Android 16: phân tầng bằng bề mặt tonal + viền hairline 1dp. -->
-    <dimen name="mini_player_elevation">0dp</dimen>
+    <!--
+        Nguồn token kích thước duy nhất, đồng bộ với PureDesign.kt.
+        Mọi drawable/layout dùng @dimen/pure_* thay vì số cứng.
+    -->
     <dimen name="page_rail_width">84dp</dimen>
     <dimen name="page_drawer_width">256dp</dimen>
     <dimen name="bottom_nav_height">68dp</dimen>
+
+    <!-- Khoảng cách 4dp -->
+    <dimen name="pure_space_xs">4dp</dimen>
+    <dimen name="pure_space_sm">8dp</dimen>
+    <dimen name="pure_space_md">12dp</dimen>
+    <dimen name="pure_space_lg">16dp</dimen>
+    <dimen name="pure_space_xl">24dp</dimen>
+    <dimen name="pure_space_xxl">32dp</dimen>
+    <dimen name="pure_space_xxxl">48dp</dimen>
+    <dimen name="pure_divider">1dp</dimen>
+    <dimen name="pure_touch_target">48dp</dimen>
+
+    <!-- Bo góc -->
+    <dimen name="pure_radius_chip">8dp</dimen>
+    <dimen name="pure_radius_thumb">12dp</dimen>
+    <dimen name="pure_radius_sheet">16dp</dimen>
+    <dimen name="pure_radius_card">20dp</dimen>
+    <dimen name="pure_radius_hero">24dp</dimen>
+    <dimen name="pure_radius_pill">100dp</dimen>
+
+    <!-- Chiều cao thanh / thành phần -->
+    <dimen name="pure_chip_height">32dp</dimen>
+    <dimen name="pure_chip_bar_compact">48dp</dimen>
+    <dimen name="pure_chip_bar_wide">56dp</dimen>
+    <dimen name="pure_top_bar_compact">56dp</dimen>
+    <dimen name="pure_top_bar_wide">64dp</dimen>
+    <dimen name="pure_search_filter_pane">240dp</dimen>
+    <dimen name="pure_mini_player_height">66dp</dimen>
+    <dimen name="pure_watch_sidebar_min">300dp</dimen>
+    <dimen name="pure_watch_sidebar_max">402dp</dimen>
+    <dimen name="pure_watch_primary_max">1280dp</dimen>
 </resources>

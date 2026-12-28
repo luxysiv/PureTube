@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- PureTube Refresh: sáng, ấm, sạch (Material 3 Expressive). -->
-    <color name="pure_primary">#FFE53935</color>
+    <!-- Đỏ nút đặc: trắng trên #C62828 đạt 5.66:1 (AA cho chữ thường). -->
+    <color name="pure_primary">#FFC62828</color>
     <color name="pure_on_primary">#FFFFFFFF</color>
     <color name="pure_primary_container">#FFFFEDEA</color>
     <color name="pure_on_primary_container">#FF8F1A17</color>
@@ -40,7 +41,7 @@
     <color name="pure_avatar_2">#FF1565C0</color>
     <color name="pure_avatar_3">#FF2E7D32</color>
     <color name="pure_avatar_4">#FF6A1B9A</color>
-    <color name="pure_avatar_5">#FFEF6C00</color>
+    <color name="pure_avatar_5">#FFC2410C</color>
     <color name="pure_avatar_6">#FF00838F</color>
     <color name="pure_avatar_7">#FF4E342E</color>
     <color name="pure_avatar_8">#FF37474F</color>
@@ -60,7 +61,7 @@
     <color name="pure_mini_player_surface">#FFFFFFFF</color>
     <color name="pure_mini_player_stroke">#FFE8E0DF</color>
     <color name="pure_progress_track">#1F1F1A1A</color>
-    <color name="pure_progress_fill">#FFE53935</color>
+    <color name="pure_progress_fill">#FFC62828</color>
 
     <!-- Bảng màu riêng cho lớp điều khiển video: luôn nằm trên nền video tối. -->
     <color name="pure_player_on_scrim">#FFFFFFFF</color>
@@ -76,7 +77,9 @@
     <color name="pure_player_video_scrim">#D9090B10</color>
     <color name="pure_player_ripple">#40FFFFFF</color>
     <color name="pure_player_ripple_faint">#26FFFFFF</color>
-    <color name="pure_player_live_badge">#FFE53935</color>
+    <color name="pure_player_live_badge">#FFC62828</color>
+    <!-- Đỏ sáng cho thanh seek/núm kéo trên nền video, không đổi theo chủ đề. -->
+    <color name="pure_player_accent">#FFFF6B66</color>
     <color name="pure_player_surface_pill">#EB0B0E14</color>
 
     <!-- Màu phân loại đoạn SponsorBlock: nội dung dữ liệu, dùng chung sáng/tối. -->

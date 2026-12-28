@@ -326,7 +326,7 @@ class SubscriptionsNativeView @JvmOverloads constructor(
             holder.label.setTextColor(
                 ContextCompat.getColor(
                     context,
-                    if (isSelected) R.color.pure_nav_selected else R.color.pure_on_surface_variant
+                    if (isSelected) R.color.pure_surface else R.color.pure_on_surface
                 )
             )
             holder.label.applyBold(isSelected)

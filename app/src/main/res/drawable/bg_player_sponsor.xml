@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Nút "Bỏ qua đoạn" nổi trên video, dùng scrim riêng của player. -->
+<!-- Nút "Bỏ qua đoạn" nổi trên video, dùng scrim tối để chữ trắng tương phản rõ. -->
 <ripple xmlns:android="http://schemas.android.com/apk/res/android"
-    android:color="@color/pure_player_scrim_control">
+    android:color="@color/pure_player_ripple">
     <item>
         <shape android:shape="rectangle">
-            <solid android:color="@color/pure_player_on_scrim" />
-            <corners android:radius="100dp" />
+            <solid android:color="@color/pure_player_surface_pill" />
+            <corners android:radius="@dimen/pure_radius_pill" />
         </shape>
     </item>
 </ripple>

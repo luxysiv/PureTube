@@ -4,6 +4,6 @@
     android:shape="rectangle">
     <solid android:color="@color/pure_surface" />
     <corners
-        android:topLeftRadius="12dp"
-        android:topRightRadius="12dp" />
+        android:topLeftRadius="@dimen/pure_radius_thumb"
+        android:topRightRadius="@dimen/pure_radius_thumb" />
 </shape>

@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- PureTube Refresh (tối): ấm, dịu mắt, tương phản rõ. -->
+    <!-- Accent sáng trên nền tối (6.28:1); chữ trên nút đặc chuyển sang tối (6.28:1). -->
     <color name="pure_primary">#FFFF6B66</color>
-    <color name="pure_on_primary">#FFFFFFFF</color>
+    <color name="pure_on_primary">#FF1C1919</color>
     <color name="pure_primary_container">#FF4A2524</color>
     <color name="pure_on_primary_container">#FFFFB4AF</color>
 
@@ -38,7 +39,7 @@
     <color name="pure_avatar_2">#FF1565C0</color>
     <color name="pure_avatar_3">#FF2E7D32</color>
     <color name="pure_avatar_4">#FF6A1B9A</color>
-    <color name="pure_avatar_5">#FFEF6C00</color>
+    <color name="pure_avatar_5">#FFC2410C</color>
     <color name="pure_avatar_6">#FF00838F</color>
     <color name="pure_avatar_7">#FF4E342E</color>
     <color name="pure_avatar_8">#FF37474F</color>
@@ -74,7 +75,9 @@
     <color name="pure_player_video_scrim">#D9090B10</color>
     <color name="pure_player_ripple">#40FFFFFF</color>
     <color name="pure_player_ripple_faint">#26FFFFFF</color>
-    <color name="pure_player_live_badge">#FFFF6B66</color>
+    <!-- Huy hiệu LIVE luôn nằm trên video tối, không đổi theo chủ đề. -->
+    <color name="pure_player_live_badge">#FFC62828</color>
+    <color name="pure_player_accent">#FFFF6B66</color>
     <color name="pure_player_surface_pill">#EB0B0E14</color>
 
     <color name="pure_sponsor_sponsor">#FFFFC107</color>

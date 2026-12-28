@@ -17,9 +17,10 @@ class WindowSizeTest {
     }
 
     @Test
-    fun `video grid uses one to four columns`() {
+    fun `video grid respects 310dp minimum cell`() {
         assertEquals(1, videoGridColumnsForWidth(360))
-        assertEquals(2, videoGridColumnsForWidth(600))
+        assertEquals(1, videoGridColumnsForWidth(683))
+        assertEquals(2, videoGridColumnsForWidth(684))
         assertEquals(2, videoGridColumnsForWidth(1009))
         assertEquals(3, videoGridColumnsForWidth(1010))
         assertEquals(3, videoGridColumnsForWidth(1335))

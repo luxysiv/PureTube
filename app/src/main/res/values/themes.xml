@@ -39,15 +39,51 @@
     </style>
 
     <style name="ShapeAppearance.PureTube.Dialog" parent="ShapeAppearance.Material3.Corner.ExtraLarge">
-        <item name="cornerSize">24dp</item>
-    </style>
-
-    <style name="ShapeAppearance.PureTube.ThumbButton" parent="ShapeAppearance.Material3.Corner.Medium">
-        <item name="cornerSize">10dp</item>
+        <item name="cornerSize">@dimen/pure_radius_hero</item>
     </style>
 
     <!-- Thumbnail playlist dạng chữ nhật trên HUD, bo góc nhẹ để cùng họ icon player. -->
     <style name="ShapeAppearance.PureTube.ThumbStrip" parent="ShapeAppearance.Material3.Corner.Medium">
-        <item name="cornerSize">6dp</item>
+        <item name="cornerSize">@dimen/pure_space_sm</item>
+    </style>
+
+    <!--
+        Kiểu chữ dùng chung: Plus Jakarta Sans cho tiêu đề/nhãn (wght 600),
+        Inter cho nội dung. Mọi màn hình nên dùng các style này thay vì tự
+        khai fontFamily/fontVariationSettings riêng lẻ.
+    -->
+    <style name="TextAppearance.PureTube.TitleLarge" parent="TextAppearance.Material3.TitleLarge">
+        <item name="fontFamily">@font/plus_jakarta_sans</item>
+        <item name="android:fontVariationSettings">'wght' 600</item>
+        <item name="android:textSize">20sp</item>
+    </style>
+
+    <style name="TextAppearance.PureTube.TitleMedium" parent="TextAppearance.Material3.TitleMedium">
+        <item name="fontFamily">@font/plus_jakarta_sans</item>
+        <item name="android:fontVariationSettings">'wght' 600</item>
+        <item name="android:textSize">16sp</item>
+    </style>
+
+    <style name="TextAppearance.PureTube.TitleSmall" parent="TextAppearance.Material3.TitleSmall">
+        <item name="fontFamily">@font/plus_jakarta_sans</item>
+        <item name="android:fontVariationSettings">'wght' 600</item>
+        <item name="android:textSize">14sp</item>
+    </style>
+
+    <style name="TextAppearance.PureTube.LabelLarge" parent="TextAppearance.Material3.LabelLarge">
+        <item name="fontFamily">@font/plus_jakarta_sans</item>
+        <item name="android:fontVariationSettings">'wght' 600</item>
+        <item name="android:textSize">14sp</item>
+    </style>
+
+    <style name="TextAppearance.PureTube.LabelMedium" parent="TextAppearance.Material3.LabelMedium">
+        <item name="fontFamily">@font/plus_jakarta_sans</item>
+        <item name="android:fontVariationSettings">'wght' 500</item>
+        <item name="android:textSize">12sp</item>
+    </style>
+
+    <style name="TextAppearance.PureTube.BodyMedium" parent="TextAppearance.Material3.BodyMedium">
+        <item name="fontFamily">@font/inter</item>
+        <item name="android:textSize">14sp</item>
     </style>
 </resources>

@@ -1,45 +1,41 @@
 package com.luxysiv.puretube.ui.adaptive
 
+import com.luxysiv.puretube.ui.design.DesignWidthClass
+import com.luxysiv.puretube.ui.design.designWidthClassFor
+import com.luxysiv.puretube.ui.design.libraryColumnsFor
+import com.luxysiv.puretube.ui.design.subscriptionColumnsFor
+import com.luxysiv.puretube.ui.design.videoColumnsFor
+
 /**
- * Ba lớp kích thước theo Material 3 window size class:
- * - Compact  (< 600dp)  : điện thoại dọc.
- * - Medium   (600–839dp): điện thoại ngang, tablet nhỏ, foldable.
- * - Expanded (>= 840dp) : tablet lớn, desktop mode.
+ * Bắc cầu tương thích: mọi breakpoint và số cột được định nghĩa duy nhất
+ * trong [com.luxysiv.puretube.ui.design.PureDesign].
  */
 enum class WindowWidthClass {
     Compact,
     Medium,
-    Expanded
+    Expanded;
+
+    internal companion object {
+        fun from(design: DesignWidthClass): WindowWidthClass = when (design) {
+            DesignWidthClass.Compact -> Compact
+            DesignWidthClass.Medium -> Medium
+            DesignWidthClass.Expanded -> Expanded
+        }
+    }
 }
 
-internal fun windowWidthClassForWidth(widthDp: Int): WindowWidthClass = when {
-    widthDp < 600 -> WindowWidthClass.Compact
-    widthDp < 840 -> WindowWidthClass.Medium
-    else -> WindowWidthClass.Expanded
-}
+internal fun windowWidthClassForWidth(widthDp: Int): WindowWidthClass =
+    WindowWidthClass.from(designWidthClassFor(widthDp))
 
-/**
- * Lưới video chung. Trên màn hình rộng bám `ytd-rich-grid-renderer` của
- * YouTube desktop: tối thiểu 310dp/ô, lề 24dp, khoảng cách ô 16dp
- * (2 cột từ ~1010dp, 3 cột từ ~1336dp, 4 cột trở lên).
- */
-internal fun videoGridColumnsForWidth(widthDp: Int): Int = when {
-    widthDp < 600 -> 1
-    widthDp < 1010 -> 2
-    widthDp < 1336 -> 3
-    else -> 4
-}
+/** Lưới video chung: tối thiểu 310dp/ô, lề 24dp, gap 16dp. */
+internal fun videoGridColumnsForWidth(widthDp: Int): Int = videoColumnsFor(widthDp)
 
-/** Đăng ký: tối đa 3 cột trên Expanded theo §4.3. */
-internal fun subscriptionGridColumnsForWidth(widthDp: Int): Int = when {
-    widthDp < 600 -> 1
-    widthDp < 900 -> 2
-    else -> 3
-}
+/** Đăng ký: tối đa 3 cột trên màn hình rộng. */
+internal fun subscriptionGridColumnsForWidth(widthDp: Int): Int = subscriptionColumnsFor(widthDp)
 
-/** Library: 2 cột từ 720dp, ngược lại 1 cột (ngoại lệ đã quyết định §4.2). */
-internal fun libraryGridColumnsForWidth(widthDp: Int): Int = if (widthDp >= 720) 2 else 1
+/** Library: 2 cột từ 720dp. */
+internal fun libraryGridColumnsForWidth(widthDp: Int): Int = libraryColumnsFor(widthDp)
 
-/** Settings: 2 cột chỉ khi Expanded (ngoại lệ đã quyết định §4.2). */
+/** Settings: 1 cột nội dung; nhóm cài đặt tách sang pane phụ trên Expanded. */
 internal fun settingsColumnsForWidth(widthDp: Int): Int =
     if (windowWidthClassForWidth(widthDp) == WindowWidthClass.Expanded) 2 else 1

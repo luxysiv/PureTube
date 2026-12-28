@@ -14,7 +14,7 @@
     <FrameLayout
         android:layout_width="34dp"
         android:layout_height="34dp"
-        android:background="@drawable/bg_badge_tonal">
+        android:background="@drawable/bg_tonal_square">
 
         <ImageView
             android:layout_width="18dp"
