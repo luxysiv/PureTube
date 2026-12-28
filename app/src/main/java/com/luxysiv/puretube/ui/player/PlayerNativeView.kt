@@ -66,6 +66,8 @@ import com.luxysiv.puretube.ui.design.PureDesign
 import com.luxysiv.puretube.ui.design.constrainedVideoHeight
 import com.luxysiv.puretube.ui.components.mixDisplayTitle
 import com.luxysiv.puretube.ui.views.ChannelAvatarView
+import com.luxysiv.puretube.ui.views.applyChipSpacing
+import com.luxysiv.puretube.ui.views.bindPureChip
 import com.luxysiv.puretube.ui.views.CompactVideoCardView
 import com.luxysiv.puretube.ui.views.MixCoverView
 import com.luxysiv.puretube.ui.views.VideoCardView
@@ -2137,17 +2139,22 @@ class PlayerNativeView @JvmOverloads constructor(
             return
         }
         // Dùng đúng hình học đã tính cho chế độ 2 cột (book/desktop/tablet),
-        // không cứng 60/40 rồi cộng thêm getLocationOnScreen (gây lệch 2 lần).
+        // không cứng 60/40; chỉ cộng toạ độ màn hình thật của view khi đã gắn
+        // (split-screen / shell bị đẩy sang pane phải trên máy gập).
         val geometry = currentGeometry
         val contentLeft = geometry?.detailsLeft
             ?: (resources.displayMetrics.widthPixels * 0.6f).toInt().coerceAtLeast(1)
         val contentWidth = geometry?.detailsWidth
             ?: (resources.displayMetrics.widthPixels - contentLeft).coerceAtLeast(1)
+        val loc = IntArray(2)
+        if (isAttachedToWindow) getLocationOnScreen(loc)
+        val originY = loc[1] + topInset
+        val windowHeight = if (height > 0) height else resources.displayMetrics.heightPixels
         lp.gravity = Gravity.TOP or Gravity.LEFT
         lp.width = contentWidth
-        lp.height = sheetWindowHeightPx()
-        lp.x = contentLeft
-        lp.y = topInset
+        lp.height = (windowHeight - originY).coerceAtLeast(1)
+        lp.x = loc[0] + contentLeft
+        lp.y = originY
         window.attributes = lp
     }
 
@@ -2237,23 +2244,11 @@ class PlayerNativeView @JvmOverloads constructor(
             .inflate(R.layout.view_category_chip, parent, false) as TextView
         chip.text = getString(labelRes)
         chip.setOnClickListener { onSelectCommentSort(sort) }
-        val params = chip.layoutParams as LinearLayout.LayoutParams
-        params.marginEnd = context.dp(8f)
-        chip.layoutParams = params
+        chip.applyChipSpacing()
         return chip
     }
 
-    private fun bindSortChip(chip: TextView, selected: Boolean) {
-        chip.setBackgroundResource(
-            if (selected) R.drawable.bg_chip_selected else R.drawable.bg_chip
-        )
-        chip.setTextColor(
-            ContextCompat.getColor(
-                context,
-                if (selected) R.color.pure_surface else R.color.pure_on_surface
-            )
-        )
-    }
+    private fun bindSortChip(chip: TextView, selected: Boolean) = chip.bindPureChip(selected)
 
     private fun bindCommentsSheetHeader() {
         val count = if (commentsTotal > 0) commentsTotal else comments.size

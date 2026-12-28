@@ -1,30 +1,35 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Chip kênh trên Đăng ký: cùng bg_chip/bg_chip_selected và font với category chip. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="wrap_content"
     android:layout_height="wrap_content"
+    android:layout_marginEnd="@dimen/pure_space_sm"
     android:background="@drawable/bg_chip"
     android:clickable="true"
     android:contentDescription="@string/a11y_channel"
     android:focusable="true"
     android:gravity="center_vertical"
-    android:minHeight="48dp"
+    android:minHeight="40dp"
     android:orientation="horizontal"
-    android:paddingStart="12dp"
-    android:paddingTop="8dp"
-    android:paddingEnd="16dp"
-    android:paddingBottom="8dp">
+    android:paddingStart="@dimen/pure_space_sm"
+    android:paddingTop="@dimen/pure_space_xs"
+    android:paddingEnd="@dimen/pure_space_md"
+    android:paddingBottom="@dimen/pure_space_xs">
 
     <com.luxysiv.puretube.ui.views.ChannelAvatarView
         android:id="@+id/channel_chip_avatar"
-        android:layout_width="24dp"
-        android:layout_height="24dp" />
+        android:layout_width="@dimen/pure_space_xl"
+        android:layout_height="@dimen/pure_space_xl" />
 
     <TextView
         android:id="@+id/channel_chip_label"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginStart="8dp"
+        android:layout_marginStart="@dimen/pure_space_sm"
         android:ellipsize="end"
+        android:fontFamily="@font/plus_jakarta_sans"
+        android:fontVariationSettings="'wght' 500"
+        android:includeFontPadding="false"
         android:maxLines="1"
         android:textColor="@color/pure_on_surface"
         android:textSize="14sp" />

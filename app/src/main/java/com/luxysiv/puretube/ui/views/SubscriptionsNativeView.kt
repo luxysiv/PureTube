@@ -307,18 +307,10 @@ class SubscriptionsNativeView @JvmOverloads constructor(
             val label = channel?.title ?: context.getString(R.string.subscriptions_all)
 
             val chip = holder.root
-            chip.setBackgroundResource(
-                if (isSelected) R.drawable.bg_chip_selected else R.drawable.bg_chip
-            )
+            chip.bindChipSurface(isSelected)
             holder.label.text = label
             chip.contentDescription = context.getString(R.string.a11y_channel_chip, label)
-            holder.label.setTextColor(
-                ContextCompat.getColor(
-                    context,
-                    if (isSelected) R.color.pure_surface else R.color.pure_on_surface
-                )
-            )
-            holder.label.applyBold(isSelected)
+            holder.label.bindChipText(isSelected)
             val startPadding = context.dp(if (position == 0) 12f else 6f)
             chip.setPaddingRelative(
                 startPadding,
@@ -335,9 +327,7 @@ class SubscriptionsNativeView @JvmOverloads constructor(
                 (holder.label.layoutParams as ViewGroup.MarginLayoutParams).marginStart =
                     context.dp(8f)
             }
-            val params = chip.layoutParams as ViewGroup.MarginLayoutParams
-            params.marginEnd = context.dp(8f)
-            chip.layoutParams = params
+            chip.applyChipSpacing()
             chip.setOnClickListener {
                 selectedChannelId = when {
                     channel == null -> null

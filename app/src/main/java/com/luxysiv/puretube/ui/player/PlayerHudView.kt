@@ -35,6 +35,7 @@ import com.luxysiv.puretube.player.AutoPlayMode
 import com.luxysiv.puretube.player.PlaybackFailure
 import com.luxysiv.puretube.player.PlaybackPosition
 import com.luxysiv.puretube.player.PurePlayerState
+import com.luxysiv.puretube.ui.design.PureDesign
 import com.luxysiv.puretube.ui.views.dp
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -927,52 +928,49 @@ class PlayerHudView @JvmOverloads constructor(
     }
 
     private fun applyCompactMetrics() {
-        val density = resources.displayMetrics.density.coerceAtLeast(1f)
-        fun dp(value: Float) = (value * density).toInt()
+        val s = PureDesign.Space
+        setHeight(topBar, context.dp((if (compact) 40 else s.topBarCompact).toFloat()))
+        setHeight(topScrim, context.dp((if (compact) 76 else 136).toFloat()))
+        setHeight(bottomScrim, context.dp((if (compact) 132 else 204).toFloat()))
+        titleView.setTextSize(
+            TypedValue.COMPLEX_UNIT_SP,
+            if (compact) 14f else 16f
+        )
 
-        setHeight(topBar, dp(if (compact) 40f else 56f))
-        setHeight(topScrim, dp(if (compact) 76f else 136f))
-        setHeight(bottomScrim, dp(if (compact) 132f else 204f))
-        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-
-        // Mọi control tương tác phải có touch target tối thiểu 48x48dp (§7).
-        val topIconSize = dp(48f)
-        val topIconPadding = dp(12f)
+        // Mọi control tương tác giữ touch target 48x48dp trong cả hai chế độ.
+        val topIconSize = context.dp(s.touchTarget.toFloat())
+        val topIconPadding = context.dp(s.md.toFloat())
         listOf(closeButton, pipButton).forEach { button ->
             setSize(button, topIconSize)
             button.setPadding(topIconPadding, topIconPadding, topIconPadding, topIconPadding)
         }
 
-        val playSize = dp(if (compact) 48f else 72f)
-        val playPadding = dp(if (compact) 12f else 18f)
+        val playSize = context.dp((if (compact) s.touchTarget else 72).toFloat())
+        val playPadding = context.dp((if (compact) s.md else 18).toFloat())
         setSize(playPauseButton, playSize)
         playPauseButton.setPadding(playPadding, playPadding, playPadding, playPadding)
 
-        setHeight(seekBar, dp(if (compact) 24f else 30f))
-        setHeight(seekContainer, dp(if (compact) 28f else 34f))
-        setHeight(buttonRow, dp(if (compact) 40f else 48f))
-        seekPreview.translationY = -dp(if (compact) 24f else 28f).toFloat()
+        // Khớp view_player_hud.xml: seek/row luôn cao 48dp để vùng chạm không nhỏ đi.
+        val controlHeight = context.dp(s.touchTarget.toFloat())
+        setHeight(seekBar, controlHeight)
+        setHeight(seekContainer, controlHeight)
+        setHeight(buttonRow, controlHeight)
+        seekPreview.translationY = -context.dp((if (compact) 24 else 28).toFloat())
 
-        val actionSize = dp(48f)
-        val actionPadding = dp(12f)
-        listOf(
-            mixButton,
-            captionsButton,
-            settingsButton,
-            fullscreenButton
-        ).forEach { button ->
-            setSize(button, actionSize)
+        val actionPadding = context.dp(s.md.toFloat())
+        listOf(mixButton, captionsButton, settingsButton, fullscreenButton).forEach { button ->
+            setSize(button, topIconSize)
         }
         listOf(captionsButton, settingsButton, fullscreenButton).forEach { button ->
             button.setPadding(actionPadding, actionPadding, actionPadding, actionPadding)
         }
         updateMixButtonIcon()
 
-        // Thanh dưới ở chế độ gọn cao ~90dp (thời gian + thanh tua + hàng nút),
-        // nên nút nổi phải nằm trên mốc đó để không đè lên hàng nút.
-        setBottomMargin(sponsorSkipButton, dp(if (compact) 92f else 104f))
-        setBottomMargin(lockButton, dp(if (compact) 92f else 104f))
-        setBottomMargin(unlockButton, dp(if (compact) 16f else 20f))
+        // Nút nổi nằm trên cụm điều khiển dưới (thời gian + seek + hàng nút).
+        val floatingBottom = context.dp((if (compact) 92 else 104).toFloat())
+        setBottomMargin(sponsorSkipButton, floatingBottom)
+        setBottomMargin(lockButton, floatingBottom)
+        setBottomMargin(unlockButton, context.dp(s.lg.toFloat()))
         positionCenterControls()
     }
 

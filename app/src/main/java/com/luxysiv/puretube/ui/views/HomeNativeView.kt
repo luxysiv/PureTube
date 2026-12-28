@@ -373,15 +373,8 @@ class HomeNativeView @JvmOverloads constructor(
             chip.text = category.displayName
             chip.contentDescription =
                 context.getString(R.string.a11y_category_chip, category.displayName)
-            chip.setBackgroundResource(
-                if (selected) R.drawable.bg_chip_selected else R.drawable.bg_chip
-            )
-            chip.setTextColor(
-                ContextCompat.getColor(
-                    context,
-                    if (selected) R.color.pure_surface else R.color.pure_on_surface
-                )
-            )
+            chip.bindPureChip(selected)
+            chip.applyChipSpacing()
             chip.setOnClickListener {
                 val oldCategory = selectedCategory
                 if (oldCategory == category) return@setOnClickListener

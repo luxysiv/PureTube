@@ -11,7 +11,6 @@ import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
-import androidx.core.content.ContextCompat
 import androidx.core.widget.addTextChangedListener
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.GridLayoutManager
@@ -527,18 +526,8 @@ class LibraryNativeView @JvmOverloads constructor(
             val chip = holder.chip
             val selected = position == selectedIndex
             chip.text = context.getString(labels[position])
-            chip.setBackgroundResource(
-                if (selected) R.drawable.bg_chip_selected else R.drawable.bg_chip
-            )
-            chip.setTextColor(
-                ContextCompat.getColor(
-                    context,
-                    if (selected) R.color.pure_surface else R.color.pure_on_surface
-                )
-            )
-            val params = chip.layoutParams as ViewGroup.MarginLayoutParams
-            params.marginEnd = context.dp(8f)
-            chip.layoutParams = params
+            chip.bindPureChip(selected)
+            chip.applyChipSpacing()
             chip.setOnClickListener { selectTab(position) }
         }
     }

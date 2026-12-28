@@ -43,8 +43,6 @@
     <color name="pure_avatar_4">#FF6A1B9A</color>
     <color name="pure_avatar_5">#FFC2410C</color>
     <color name="pure_avatar_6">#FF00838F</color>
-    <color name="pure_avatar_7">#FF4E342E</color>
-    <color name="pure_avatar_8">#FF37474F</color>
 
     <color name="pure_on_background">#FF0F0F0F</color>
     <color name="pure_on_surface">#FF0F0F0F</color>
@@ -54,9 +52,7 @@
 
     <color name="pure_nav_selected">#FF1F1A1A</color>
     <color name="pure_nav_unselected">#FF7A6F6E</color>
-    <color name="pure_nav_selected_bg">#FFF1EAE9</color>
     <color name="pure_nav_pill_bg">#FFFFE3E1</color>
-    <color name="pure_nav_pill_icon">#FFD83A36</color>
 
     <color name="pure_mini_player_surface">#FFFFFFFF</color>
     <color name="pure_mini_player_stroke">#FFE8E0DF</color>
@@ -74,7 +70,6 @@
     <color name="pure_player_scrim_medium">#80000000</color>
     <color name="pure_player_scrim_transparent">#00000000</color>
     <color name="pure_player_surface_soft">#80090B10</color>
-    <color name="pure_player_video_scrim">#D9090B10</color>
     <color name="pure_player_ripple">#40FFFFFF</color>
     <color name="pure_player_ripple_faint">#26FFFFFF</color>
     <color name="pure_player_live_badge">#FFC62828</color>

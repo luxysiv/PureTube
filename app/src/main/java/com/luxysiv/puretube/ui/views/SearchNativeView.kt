@@ -20,7 +20,6 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
-import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -699,20 +698,9 @@ class SearchNativeView @JvmOverloads constructor(
             val label = context.getString(labelRes)
             chip.text = label
             chip.contentDescription = context.getString(R.string.a11y_sort_chip, label)
-            chip.setBackgroundResource(
-                if (index == selectedIndex) R.drawable.bg_chip_selected else R.drawable.bg_chip
-            )
-            chip.setTextColor(
-                ContextCompat.getColor(
-                    context,
-                    if (index == selectedIndex) R.color.pure_surface
-                    else R.color.pure_on_surface
-                )
-            )
+            chip.bindPureChip(index == selectedIndex)
+            chip.applyChipSpacing()
             chip.setOnClickListener { selectSort(index) }
-            val params = chip.layoutParams as LinearLayout.LayoutParams
-            params.marginEnd = context.dp(8f)
-            chip.layoutParams = params
             container.addView(chip)
         }
     }
