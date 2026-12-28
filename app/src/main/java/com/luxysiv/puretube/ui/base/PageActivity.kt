@@ -26,7 +26,9 @@ import androidx.activity.viewModels
 import androidx.annotation.RequiresApi
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
+import androidx.core.view.doOnLayout
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -136,6 +138,8 @@ abstract class PageActivity : AppCompatActivity() {
     private var foldState = FoldLayoutState.NONE
     /** Book mode: độ lệch trái để toàn bộ shell nằm ở pane phải, không đè hinge. */
     private var foldLeftInsetPx = 0
+    private var lastBars: Insets = Insets.NONE
+    private var lastDispatchedContentWidthDp = -1
     private var pageView: View? = null
     private var snackbar: Snackbar? = null
 
@@ -910,13 +914,27 @@ abstract class PageActivity : AppCompatActivity() {
      */
     protected fun currentContentWidthDp(): Int {
         val density = resources.displayMetrics.density.coerceAtLeast(1f)
-        if (contentContainer.width > 0) {
-            return (contentContainer.width / density).roundToInt().coerceAtLeast(1)
+        val windowPx = WindowMetricsCalculator.getOrCreate()
+            .computeCurrentWindowMetrics(this).bounds.width()
+        // Không đọc contentContainer.width/sideNav.width ở đây: trong lúc xoay
+        // màn hình onConfigurationChanged chạy TRƯỚC khi view được đo lại, nên
+        // số đo cũ làm lưới giữ nguyên số cột của hướng trước đó.
+        val sideNavPx = when {
+            sideNav.visibility != View.VISIBLE -> 0
+            drawer.visibility == View.VISIBLE ->
+                resources.getDimensionPixelSize(R.dimen.page_drawer_width)
+            else -> resources.getDimensionPixelSize(R.dimen.page_rail_width)
         }
-        val windowPx = (currentWindowWidthDp() * density).roundToInt()
-        val sideNavPx = if (sideNav.visibility == View.VISIBLE) sideNav.width else 0
-        return ((windowPx - foldLeftInsetPx - sideNavPx) / density)
+        return ((windowPx - lastBars.left - lastBars.right - foldLeftInsetPx - sideNavPx) / density)
             .roundToInt().coerceAtLeast(1)
+    }
+
+    /** Đẩy chiều rộng pane nội dung mới xuống màn hình hiện tại khi có thay đổi. */
+    private fun dispatchContentWidth(force: Boolean = false) {
+        val widthDp = currentContentWidthDp()
+        if (!force && widthDp == lastDispatchedContentWidthDp) return
+        lastDispatchedContentWidthDp = widthDp
+        (pageView as? LayoutMetricsAwareView)?.onWindowWidthChanged(widthDp)
     }
 
     /** Đọc FoldingFeature; không đoán posture bằng breakpoint (§4.6). */
@@ -942,7 +960,7 @@ abstract class PageActivity : AppCompatActivity() {
 
     private fun dispatchFoldLayout() {
         (pageView as? FoldAwareView)?.onFoldLayoutChanged(foldState)
-        (pageView as? LayoutMetricsAwareView)?.onWindowWidthChanged(currentContentWidthDp())
+        dispatchContentWidth(force = true)
         playerOverlay.onFoldLayoutChanged(foldState)
     }
 
@@ -990,6 +1008,7 @@ abstract class PageActivity : AppCompatActivity() {
 
         updateNavigationSelection()
         applyBarAppearance()
+        dispatchContentWidth(force = true)
         ViewCompat.requestApplyInsets(pageRoot)
     }
 
@@ -1007,6 +1026,7 @@ abstract class PageActivity : AppCompatActivity() {
             val bars = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
             )
+            lastBars = bars
             val railBase = dp(PureDesign.Space.xs.toFloat())
             val drawerBase = dp(PureDesign.Space.sm.toFloat())
 
@@ -1026,6 +1046,7 @@ abstract class PageActivity : AppCompatActivity() {
                 top = bars.top + drawerBase,
                 bottom = bars.bottom + drawerBase
             )
+            dispatchContentWidth()
             insets
         }
         // Overlay là sibling của pageRoot nên không nhận inset từ listener trên;
@@ -1041,7 +1062,9 @@ abstract class PageActivity : AppCompatActivity() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         applyResponsiveLayout()
-        (pageView as? LayoutMetricsAwareView)?.onWindowWidthChanged(currentContentWidthDp())
+        // Lần đo lại sau xoay/split-screen là nguồn chính xác cuối cùng; đẩy lại
+        // nếu window metrics và layout thực tế khác nhau một nhịp.
+        contentContainer.doOnLayout { dispatchContentWidth() }
         ViewCompat.requestApplyInsets(pageRoot)
         ViewCompat.requestApplyInsets(playerOverlay)
         // Trình phát xoay tự do theo màn hình nên cập nhật lại bố cục và inset

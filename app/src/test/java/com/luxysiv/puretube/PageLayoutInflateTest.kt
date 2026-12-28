@@ -139,6 +139,19 @@ class PageLayoutInflateTest {
   }
 
   @Test
+  fun `home grid switches span count when content width changes on rotation`() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val themed = ContextThemeWrapper(context, R.style.Theme_MyApplication)
+    val home = com.luxysiv.puretube.ui.views.HomeNativeView(themed)
+    val list = home.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.home_trending_list)
+
+    home.updateLayoutMetrics(840)
+    assertEquals(2, (list.layoutManager as androidx.recyclerview.widget.GridLayoutManager).spanCount)
+    home.updateLayoutMetrics(360)
+    assertEquals(1, (list.layoutManager as androidx.recyclerview.widget.GridLayoutManager).spanCount)
+  }
+
+  @Test
   @Config(sdk = [36], qualifiers = "w1280dp-h800dp")
   fun `home chips are vertically centered in 56dp desktop chip bar`() {
     val context = ApplicationProvider.getApplicationContext<Context>()

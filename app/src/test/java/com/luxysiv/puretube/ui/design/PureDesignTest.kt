@@ -51,6 +51,17 @@ class PureDesignTest {
     }
 
     @Test
+    fun `phone rotation switches between one and two video columns`() {
+        // Điện thoại dọc luôn 1 cột; xoay ngang (~800-915dp) lên 2 cột.
+        assertEquals(1, videoColumnsFor(360))
+        assertEquals(1, videoColumnsFor(412))
+        assertEquals(1, videoColumnsFor(683))
+        assertEquals(2, videoColumnsFor(800))
+        assertEquals(2, videoColumnsFor(915))
+        assertEquals(3, videoColumnsFor(1010))
+    }
+
+    @Test
     fun `video height leaves room for details`() {
         assertEquals(360, constrainedVideoHeight(640, 1000, 200))
         assertEquals(720, constrainedVideoHeight(1280, 1000, 200))
