@@ -474,7 +474,7 @@ class HomeViewModel(application: Application) : PureTubeViewModel(application) {
         }
 
         val seedItems = seeds.map { it.toVideoItem() }
-        val watchedIds = seeds.map { it.videoId }.toSet()
+        val watchedIds = uiState.value.history.map { it.videoId }.toSet()
 
         coroutineScope {
             val relatedDeferred = seedItems.map { seed ->
@@ -503,7 +503,41 @@ class HomeViewModel(application: Application) : PureTubeViewModel(application) {
                 _isHistoryLoaded.value = true
             }
 
-            val mixed = interleaveRelated(relatedBySeed, watchedIds)
+            // Làm mới: lấy thêm trang mix để feed đổi như m.youtube refresh.
+            val refreshedMixes = if (forceRefresh && mixes.isNotEmpty()) {
+                mixes.map { mix ->
+                    async {
+                        val anchor = mix.playlist.videos.lastOrNull()?.id ?: mix.seed.id
+                        YouTubeDataRepository.getMoreHomeMix(mix.playlist.id, anchor)
+                            .getOrNull()
+                            ?.let { more ->
+                                if (more.videos.isNotEmpty()) {
+                                    mix.copy(
+                                        playlist = mix.playlist.copy(
+                                            videos = (mix.playlist.videos + more.videos).distinctBy { it.id },
+                                            hasMore = more.hasMore
+                                        )
+                                    )
+                                } else mix
+                            } ?: mix
+                    }
+                }.awaitAll()
+            } else mixes
+
+            if (forceRefresh && refreshedMixes.isNotEmpty()) {
+                _homeMixes.value = refreshedMixes
+            }
+
+            val candidateBySeed = seedItems.mapIndexed { index, _ ->
+                val related = relatedBySeed.getOrNull(index).orEmpty()
+                val mixVideos = refreshedMixes.getOrNull(index)?.playlist?.videos
+                    ?.filter { it.id.isNotBlank() }
+                    .orEmpty()
+                    .take(RELATED_PER_SEED)
+                (related + mixVideos).distinctBy { it.id }
+            }
+
+            val mixed = interleaveRelated(candidateBySeed, watchedIds)
 
             // Bổ sung khám phá nền từ feed browse để feed không bị ngắn/lặp.
             val discovery = YouTubeDataRepository.loadTrendingFeed(VideoCategory.ALL, forceRefresh)
