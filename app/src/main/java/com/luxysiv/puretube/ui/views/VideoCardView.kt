@@ -10,7 +10,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
-import androidx.core.content.ContextCompat
+import androidx.core.content.res.ResourcesCompat
 import coil.load
 import com.luxysiv.puretube.R
 import com.luxysiv.puretube.data.model.VideoItem
@@ -107,7 +107,7 @@ class VideoCardView @JvmOverloads constructor(
         )
 
         titleView.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14f)
-        titleView.typeface = ContextCompat.getFont(context, R.font.plus_jakarta_sans)
+        titleView.typeface = ResourcesCompat.getFont(context, R.font.plus_jakarta_sans)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             titleView.fontVariationSettings = "'wght' 400"
         }
