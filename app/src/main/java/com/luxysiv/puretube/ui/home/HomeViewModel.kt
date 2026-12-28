@@ -445,7 +445,7 @@ class HomeViewModel(application: Application) : PureTubeViewModel(application) {
     }
 
     private fun currentHistorySeeds(): List<VideoEntity> =
-        history.value.distinctBy { it.videoId }.take(HOME_MIX_SEED_COUNT)
+        uiState.value.history.distinctBy { it.videoId }.take(HOME_MIX_SEED_COUNT)
 
     private data class PersonalizedHome(
         val videos: List<VideoItem>,
@@ -489,6 +489,7 @@ class HomeViewModel(application: Application) : PureTubeViewModel(application) {
             val mixDeferred = seedItems.map { seed ->
                 async {
                     YouTubeDataRepository.getHomeMix(seed.id).getOrNull()
+                        ?.let { HomeMix(seed = seed, playlist = it) }
                 }
             }
 
