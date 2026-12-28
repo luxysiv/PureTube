@@ -42,7 +42,7 @@ class DarkThemeColorsTest {
     darkSurfaces.forEach { colorRes ->
       val color = ContextCompat.getColor(context, colorRes)
       assertTrue(
-        "Màu $colorRes phải tối trong chế độ tối, thực tế ${Color.toHexString(color)}",
+        "Màu $colorRes phải tối trong chế độ tối, thực tế #${color.toString(16)}",
         Color.luminance(color) < 0.2f
       )
     }
