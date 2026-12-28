@@ -110,10 +110,11 @@ class PlayerNativeViewSettingsCardTest {
         handle.onTouchEvent(move)
         val lp = sheet.layoutParams as android.widget.FrameLayout.LayoutParams
         val collapsedHeight = lp.height
-        val collapsedTop = lp.topMargin
+        // Neo phải/dưới: bottomMargin cố định, chiều cao giảm nên đỉnh trượt xuống.
+        val collapsedTop = card.height - lp.bottomMargin - collapsedHeight
         assertTrue("height=$collapsedHeight full=$fullHeight", collapsedHeight in 1 until fullHeight)
         assertTrue("top=$collapsedTop fullTop=$fullTop", collapsedTop > fullTop)
-        assertEquals("bottom must stay fixed", fullBottom, collapsedTop + collapsedHeight)
+        assertEquals("bottom must stay fixed", fullBottom, card.height - lp.bottomMargin)
         assertEquals(0f, sheet.translationY, 0.01f)
         assertEquals(1f, sheet.scaleY, 0.01f)
         handle.onTouchEvent(dragEvent(MotionEvent.ACTION_UP, 68f, 32L))

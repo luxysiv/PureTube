@@ -154,7 +154,7 @@ class PlayerHudDesignTest {
         assertEquals(android.view.Gravity.BOTTOM or android.view.Gravity.END, lp.gravity)
         assertEquals(dp(c, PureDesign.Player.settingsMenuRight), lp.rightMargin)
         assertEquals(
-            dp(c, PureDesign.Player.chromeBottomCompact + PureDesign.Player.progressHeight),
+            dp(c, PureDesign.Player.chromeBottomFull + PureDesign.Player.progressHeight),
             lp.bottomMargin
         )
         assertEquals(dp(c, PureDesign.Player.settingsMenuWidth), lp.width)
