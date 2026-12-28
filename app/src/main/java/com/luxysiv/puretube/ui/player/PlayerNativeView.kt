@@ -1251,7 +1251,7 @@ class PlayerNativeView @JvmOverloads constructor(
         val density = resources.displayMetrics.density.coerceAtLeast(1f)
         val isBook = foldState.isBook && foldState.hingeStartX > 0 &&
             foldState.hingeEndX in 1 until screenWidth
-        val desktop = !foldState.isTabletop && !isBook && screenWidth / density >= 840f
+        val desktop = !foldState.isTabletop && !isBook && screenWidth / density >= 1024f
         val twoCol = desktop ||
             (!foldState.isTabletop && (screenWidth / density >= 600f || isBook))
 

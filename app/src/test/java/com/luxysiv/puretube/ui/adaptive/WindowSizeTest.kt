@@ -20,9 +20,9 @@ class WindowSizeTest {
     fun `video grid uses one to four columns`() {
         assertEquals(1, videoGridColumnsForWidth(360))
         assertEquals(2, videoGridColumnsForWidth(600))
-        assertEquals(2, videoGridColumnsForWidth(899))
-        assertEquals(3, videoGridColumnsForWidth(900))
-        assertEquals(3, videoGridColumnsForWidth(1239))
-        assertEquals(4, videoGridColumnsForWidth(1240))
+        assertEquals(2, videoGridColumnsForWidth(1009))
+        assertEquals(3, videoGridColumnsForWidth(1010))
+        assertEquals(3, videoGridColumnsForWidth(1335))
+        assertEquals(4, videoGridColumnsForWidth(1336))
     }
 }
