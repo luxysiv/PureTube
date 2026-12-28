@@ -3754,7 +3754,7 @@ class PlayerNativeView @JvmOverloads constructor(
     /** Bù padding ngang 16dp của detailsContainer để thumbnail video liên quan tràn mép màn hình. */
     private fun fullBleedWrap(top: Int): LinearLayout.LayoutParams =
         matchWrap(top).apply {
-            val inset = context.dp(16f)
+            val inset = context.dp(PureDesign.Space.lg.toFloat())
             leftMargin = -inset
             rightMargin = -inset
         }

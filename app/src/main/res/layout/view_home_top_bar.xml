@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
-    android:layout_height="56dp"
+    android:layout_height="@dimen/pure_top_bar_compact"
     android:background="@color/pure_surface"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:paddingStart="16dp"
-    android:paddingEnd="12dp">
+    android:paddingStart="@dimen/pure_space_lg"
+    android:paddingEnd="@dimen/pure_space_md">
 
     <FrameLayout
         android:layout_width="34dp"

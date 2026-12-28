@@ -60,6 +60,7 @@ import com.luxysiv.puretube.ui.player.PlayerNativeView
 import com.luxysiv.puretube.ui.player.PlayerViewModel
 import com.luxysiv.puretube.ui.scaffold.MiniPlayerView
 import com.luxysiv.puretube.ui.views.applyBold
+import com.luxysiv.puretube.ui.views.dp
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -1006,8 +1007,8 @@ abstract class PageActivity : AppCompatActivity() {
             val bars = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
             )
-            val railBase = dp(PureDesign.Space.xs)
-            val drawerBase = dp(PureDesign.Space.sm)
+            val railBase = dp(PureDesign.Space.xs.toFloat())
+            val drawerBase = dp(PureDesign.Space.sm.toFloat())
 
             pageRoot.setPadding(bars.left + foldLeftInsetPx, 0, bars.right, 0)
             contentContainer.updatePadding(top = bars.top)
@@ -1036,8 +1037,6 @@ abstract class PageActivity : AppCompatActivity() {
         ViewCompat.requestApplyInsets(pageRoot)
         ViewCompat.requestApplyInsets(playerOverlay)
     }
-
-    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).roundToInt()
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)

@@ -36,6 +36,3 @@ internal fun subscriptionGridColumnsForWidth(widthDp: Int): Int = subscriptionCo
 /** Library: 2 cột từ 720dp. */
 internal fun libraryGridColumnsForWidth(widthDp: Int): Int = libraryColumnsFor(widthDp)
 
-/** Settings: 1 cột nội dung; nhóm cài đặt tách sang pane phụ trên Expanded. */
-internal fun settingsColumnsForWidth(widthDp: Int): Int =
-    if (windowWidthClassForWidth(widthDp) == WindowWidthClass.Expanded) 2 else 1
