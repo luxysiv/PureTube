@@ -2,6 +2,7 @@ package com.luxysiv.puretube.ui.views
 
 import android.content.Context
 import android.util.AttributeSet
+import android.util.TypedValue
 import android.view.LayoutInflater
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -36,6 +37,16 @@ class HomeMixCardView @JvmOverloads constructor(
         subtitleView = findViewById(R.id.mix_subtitle)
         badgeText = findViewById(R.id.mix_badge_text)
         badgeIcon = findViewById(R.id.mix_badge_icon)
+    }
+
+    /**
+     * Kiểu `ytd-rich-grid-renderer` desktop: tiêu đề 1.6rem/500 (16sp),
+     * metadata 1.2rem/#606060, cùng kích thước ô với card video.
+     */
+    fun setDesktopStyle() {
+        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+        titleView.setLineSpacing(0f, 1.35f)
+        subtitleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
     }
 
     fun bind(mix: HomeMix, onClick: () -> Unit) {

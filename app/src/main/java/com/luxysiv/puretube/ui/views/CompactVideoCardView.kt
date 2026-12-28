@@ -49,6 +49,7 @@ class CompactVideoCardView @JvmOverloads constructor(
      * sách rebind không xoá ảnh cũ rồi hiện nền đen trong một frame.
      */
     private var thumbnailUrl: String? = null
+    private var desktopRelated = false
 
     init {
         orientation = HORIZONTAL
@@ -84,6 +85,16 @@ class CompactVideoCardView @JvmOverloads constructor(
         }
     }
 
+    /**
+     * Item `ytLockupViewModelCompact` trong cột phải của YouTube desktop:
+     * thumbnail 168dp (16:9), tiêu đề tối đa 3 dòng, đệm dọc 6dp.
+     */
+    fun setDesktopRelatedStyle() {
+        desktopRelated = true
+        setPadding(0, context.dp(6f), 0, context.dp(6f))
+        titleView.maxLines = 3
+    }
+
     fun bind(
         video: VideoItem,
         isFavorite: Boolean = false,
@@ -100,7 +111,11 @@ class CompactVideoCardView @JvmOverloads constructor(
         this.actions = actions
 
         val configuration = resources.configuration
-        val thumbnailWidth = if (configuration.screenWidthDp >= 600) 144 else 128
+        val thumbnailWidth = when {
+            desktopRelated -> 168
+            configuration.screenWidthDp >= 600 -> 144
+            else -> 128
+        }
         val params = thumbnailContainer.layoutParams
         val targetWidth = context.dp(thumbnailWidth.toFloat())
         if (params.width != targetWidth) {

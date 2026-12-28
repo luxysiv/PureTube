@@ -41,7 +41,11 @@ class HomeNativeView @JvmOverloads constructor(
     defStyleAttr: Int = 0
 ) : FrameLayout(context, attrs, defStyleAttr), LayoutMetricsAwareView {
 
+    private val chipBar: View
     private val exploreChip: FrameLayout
+    private val exploreDivider: View
+    private val chipsArrowLeft: ImageView
+    private val chipsArrowRight: ImageView
     private val categoryList: RecyclerView
     private val trendingRefresh: SwipeRefreshLayout
     private val trendingList: RecyclerView
@@ -87,14 +91,29 @@ class HomeNativeView @JvmOverloads constructor(
     init {
         LayoutInflater.from(context).inflate(R.layout.view_home, this, true)
 
+        chipBar = findViewById(R.id.home_chip_bar)
         exploreChip = findViewById(R.id.home_explore_chip)
+        exploreDivider = findViewById(R.id.home_explore_divider)
+        chipsArrowLeft = findViewById(R.id.home_chips_arrow_left)
+        chipsArrowRight = findViewById(R.id.home_chips_arrow_right)
         categoryList = findViewById(R.id.home_category_list)
         trendingRefresh = findViewById(R.id.home_trending_refresh)
         trendingList = findViewById(R.id.home_trending_list)
 
         categoryList.layoutManager = LinearLayoutManager(context, RecyclerView.HORIZONTAL, false)
-        categoryList.addItemDecoration(SpacingItemDecoration(context.dp(8f)))
+        // Khoảng cách giữa chip đã có trong view_category_chip.xml (12dp).
         categoryList.adapter = categoryAdapter
+        categoryList.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
+                updateChipArrows()
+            }
+        })
+        chipsArrowLeft.setOnClickListener {
+            categoryList.smoothScrollBy(-context.dp(240f), 0)
+        }
+        chipsArrowRight.setOnClickListener {
+            categoryList.smoothScrollBy(context.dp(240f), 0)
+        }
 
         trendingRefresh.setColorSchemeColors(
             ContextCompat.getColor(context, R.color.pure_primary)
@@ -228,21 +247,20 @@ class HomeNativeView @JvmOverloads constructor(
             }
 
             else -> {
-                // Feed phẳng kiểu m.youtube.com: video liên quan cá nhân hóa +
-                // thẻ Mix/Radio (`RD...`) chen thẳng trong dòng (không section riêng).
-                // Khi chưa có lịch sử (trending browse), vẫn chen mix nếu có.
-                val inlineMixes = homeMixes
+                // Feed phẳng kiểu YouTube: video liên quan cá nhân hóa + thẻ
+                // Mix/Radio (`RD...`) nằm cùng lưới (desktop) hoặc cùng dòng
+                // (mobile), không tách section riêng.
+                val inlineMixes = homeMixes.take(if (columns == 1) 3 else 4)
                 var mixIndex = 0
                 trendingVideos.forEachIndexed { index, video ->
                     rows += HomeRow.Video(video)
-                    val shouldInsertMix = columns == 1 &&
-                        mixIndex < inlineMixes.size &&
+                    val shouldInsertMix = mixIndex < inlineMixes.size &&
                         ((index == 1 && mixIndex == 0) || (index > 1 && (index + 1) % 6 == 0))
                     if (shouldInsertMix) {
                         rows += HomeRow.MixCard(inlineMixes[mixIndex++])
                     }
                 }
-                while (columns == 1 && mixIndex < inlineMixes.size && mixIndex < 3) {
+                while (mixIndex < inlineMixes.size) {
                     rows += HomeRow.MixCard(inlineMixes[mixIndex++])
                 }
                 val loadMoreError = feedLoadMoreError
@@ -264,40 +282,73 @@ class HomeNativeView @JvmOverloads constructor(
     fun updateLayoutMetrics(widthDp: Int = currentWindowWidthDp()) {
         val widthClass = windowWidthClassForWidth(widthDp)
         val compact = widthClass == WindowWidthClass.Compact
+        val wide = !compact
         val newColumns = videoGridColumnsForWidth(widthDp)
-        val newPadding = context.dp(
-            when (widthClass) {
-                WindowWidthClass.Compact -> 16f
-                WindowWidthClass.Medium -> 24f
-                WindowWidthClass.Expanded -> 32f
-            }
-        )
+        // ytd-rich-grid-renderer desktop: lề trang 24px, ô cách nhau 16px,
+        // dãy cách nhau 32px; mobile giữ nguyên rich-grid m.youtube.
+        val newPadding = context.dp(if (compact) 16f else 24f)
+        val horizontalSpacing = context.dp(if (compact) 24f else 16f)
+        val verticalSpacing = context.dp(if (compact) 24f else 32f)
 
         val metricsChanged = newColumns != columns || newPadding != horizontalPadding
         columns = newColumns
         horizontalPadding = newPadding
 
-        categoryList.setPadding(0, 0, newPadding - context.dp(12f), 0)
+        // Chip bar desktop cao 56px, có nút cuộn trái/phải và không có nút Explore
+        // tròn (ytd-feed-filter-chip-bar-renderer), mobile giữ 48dp + Explore.
+        chipBar.layoutParams.height = context.dp(if (wide) 56f else 48f)
+        chipBar.setPadding(newPadding, 0, newPadding, 0)
+        exploreChip.visibility = if (wide) View.GONE else View.VISIBLE
+        exploreDivider.visibility = if (wide) View.GONE else View.VISIBLE
+        chipsArrowLeft.visibility = if (wide) View.VISIBLE else View.GONE
+        chipsArrowRight.visibility = if (wide) View.VISIBLE else View.GONE
+        categoryList.setPadding(0, 0, 0, 0)
+        updateChipArrows()
 
         if (metricsChanged || trendingAdapter == null) {
-            trendingAdapter = homeAdapter(compact = compact)
+            trendingAdapter = homeAdapter(wide = wide)
             trendingList.layoutManager = gridLayoutManager(trendingAdapter!!)
             trendingList.adapter = trendingAdapter
         }
 
         if (trendingList.itemDecorationCount == 0) {
-            trendingList.addItemDecoration(SpacingItemDecoration(context.dp(24f)))
+            trendingList.addItemDecoration(
+                SpacingItemDecoration(horizontalSpacing, verticalSpacing)
+            )
+        } else {
+            val decoration = trendingList.getItemDecorationAt(0)
+            if (decoration is SpacingItemDecoration) {
+                trendingList.removeItemDecoration(decoration)
+                trendingList.addItemDecoration(
+                    SpacingItemDecoration(horizontalSpacing, verticalSpacing)
+                )
+            }
         }
 
-        val gridEdgePadding = newPadding - context.dp(12f)
+        val gridEdgePadding = newPadding - horizontalSpacing / 2
         trendingList.setPadding(gridEdgePadding, 0, gridEdgePadding, context.dp(32f))
 
         renderRows()
     }
 
-    private fun homeAdapter(compact: Boolean): HomeAdapter = HomeAdapter(
-        cardWidthPx = context.dp(if (compact) 236f else 300f),
-        mixCardWidthPx = context.dp(if (compact) 264f else 320f)
+    private fun updateChipArrows() {
+        val wide = chipsArrowLeft.visibility == View.VISIBLE
+        chipsArrowLeft.visibility = if (wide && categoryList.canScrollHorizontally(-1)) {
+            View.VISIBLE
+        } else {
+            View.INVISIBLE
+        }
+        chipsArrowRight.visibility = if (wide && categoryList.canScrollHorizontally(1)) {
+            View.VISIBLE
+        } else {
+            View.INVISIBLE
+        }
+    }
+
+    private fun homeAdapter(wide: Boolean): HomeAdapter = HomeAdapter(
+        cardWidthPx = context.dp(if (wide) 300f else 236f),
+        mixCardWidthPx = context.dp(if (wide) 300f else 264f),
+        wide = wide
     )
 
     private fun gridLayoutManager(adapter: HomeAdapter): GridLayoutManager {

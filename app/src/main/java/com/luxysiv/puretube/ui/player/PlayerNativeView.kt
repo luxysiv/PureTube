@@ -104,6 +104,10 @@ class PlayerNativeView @JvmOverloads constructor(
     private val upNextSubtitle: TextView
     private val detailsScroll: ScrollView
     private val detailsContainer: LinearLayout
+    /** Cột phải `ytd-watch-grid` trên màn hình rộng: danh sách liên quan compact. */
+    private val secondaryPane: FrameLayout
+    private val secondaryScroll: ScrollView
+    private val secondaryContainer: LinearLayout
 
     private val infoView: View
     private val infoTitle: TextView
@@ -213,6 +217,7 @@ class PlayerNativeView @JvmOverloads constructor(
     private var fullscreen = false
     private var inPip = false
     private var twoColumn = false
+    private var desktopTwoColumn = false
     private var foldState = FoldLayoutState.NONE
 
     /** Tiến độ hiệu ứng thu nhỏ 0..1 và bản ghi vị trí gốc của khung video. */
@@ -233,6 +238,8 @@ class PlayerNativeView @JvmOverloads constructor(
     /** Đánh dấu cú vuốt lên đã chốt xong để renderPlayer() không dựng lại hiệu ứng. */
     private var fullscreenSettledToEmbedded = false
     private var transitionTwoColumn = false
+    private var transitionDesktopTwoColumn = false
+    private var transitionEmbeddedLeft = 0
     private var transitionEmbeddedTop = 0
     private var transitionEmbeddedWidth = 0
     private var transitionEmbeddedHeight = 0
@@ -418,6 +425,9 @@ class PlayerNativeView @JvmOverloads constructor(
         findViewById<View>(R.id.player_up_next_open).setOnClickListener { showMixSheet() }
         detailsScroll = findViewById(R.id.player_details_scroll)
         detailsContainer = findViewById(R.id.player_details_container)
+        secondaryPane = findViewById(R.id.player_secondary_pane)
+        secondaryScroll = findViewById(R.id.player_secondary_scroll)
+        secondaryContainer = findViewById(R.id.player_secondary_container)
 
         playerHud = PlayerHudView(context)
         videoContainer.addView(
@@ -1163,12 +1173,14 @@ class PlayerNativeView @JvmOverloads constructor(
         } else {
             0
         }
+        val geometry = watchLayoutGeometry(screenWidth, screenHeight, topInset)
         detailsScroll.setPadding(
             if (twoColumnContent) 0 else bars.left,
             0,
-            bars.right,
+            if (geometry.desktop) 0 else bars.right,
             bars.bottom + upNextReserve
         )
+        secondaryScroll.setPadding(0, 0, bars.right, bars.bottom)
         // Entry-point "Tiếp theo" bám đáy viewport (fixed bottom trên web).
         // Chừa inset điều hướng để không bị đè, nhưng chỉ khi không fullscreen/PiP.
         val upNextBottom = if (!state.isFullscreen && !inPip) bars.bottom else 0
@@ -1181,13 +1193,8 @@ class PlayerNativeView @JvmOverloads constructor(
         // Đáy HUD chỉ trùng đáy màn hình khi fullscreen/PiP hoặc khi vùng video
         // cao hơn màn hình (landscape không fullscreen). Lúc đó mới cần chừa
         // thanh điều hướng; ở portrait HUD kết thúc ngay dưới video.
-        val videoWidth = if (twoColumnContent) {
-            (screenWidth * 0.6f).toInt()
-        } else {
-            screenWidth
-        }
         val hudAtScreenBottom = state.isFullscreen || inPip ||
-            (videoWidth * 9 / 16) >= screenHeight
+            (geometry.videoWidth * 9 / 16) >= screenHeight
         val hudBottom = if (hudAtScreenBottom) bars.bottom else 0
         // Video đã được đẩy xuống dưới thanh trạng thái ở chế độ thường nên HUD
         // không cần dịch thêm lần nữa; chỉ fullscreen/PiP mới dùng inset trực tiếp.
@@ -1211,6 +1218,136 @@ class PlayerNativeView @JvmOverloads constructor(
 
     private fun isTwoColumnLayout(widthPx: Int): Boolean =
         !state.isFullscreen && !inPip && supportsTwoColumnLayout(widthPx)
+
+    private data class WatchLayoutGeometry(
+        val videoLeft: Int,
+        val videoTop: Int,
+        val videoWidth: Int,
+        val videoHeight: Int,
+        val detailsLeft: Int,
+        val detailsTop: Int,
+        val detailsWidth: Int,
+        val sidebarLeft: Int,
+        val sidebarTop: Int,
+        val sidebarWidth: Int,
+        val desktop: Boolean,
+        val twoColumn: Boolean
+    )
+
+    /**
+     * Tính hình học trang xem theo `ytd-watch-grid` (desktop) / `ytd-watch-flexy`
+     * (tablet) / m.youtube (điện thoại).
+     *
+     * Desktop (>= 840dp, không tabletop/book): player + tiêu đề/bình luận ở cột
+     * trái (lề 24dp, tối đa 1280dp), video liên quan compact ở cột phải rộng
+     * 300–402dp, cách nhau 16dp; đây là cấu trúc `#primary` / `#secondary`
+     * trong watch `.mht`.
+     */
+    private fun watchLayoutGeometry(
+        screenWidth: Int,
+        screenHeight: Int,
+        contentTop: Int
+    ): WatchLayoutGeometry {
+        val density = resources.displayMetrics.density.coerceAtLeast(1f)
+        val isBook = foldState.isBook && foldState.hingeStartX > 0 &&
+            foldState.hingeEndX in 1 until screenWidth
+        val desktop = !foldState.isTabletop && !isBook && screenWidth / density >= 840f
+        val twoCol = desktop ||
+            (!foldState.isTabletop && (screenWidth / density >= 600f || isBook))
+
+        return when {
+            desktop -> {
+                val sideMargin = context.dp(24f)
+                val gap = context.dp(16f)
+                val sidebarWidth = context.dp(402f)
+                    .coerceAtMost((screenWidth * 0.34f).toInt())
+                    .coerceAtLeast(context.dp(300f))
+                    .coerceAtMost((screenWidth / 2).coerceAtLeast(1))
+                val primaryWidth = (screenWidth - 2 * sideMargin - gap - sidebarWidth)
+                    .coerceAtMost(context.dp(1280f))
+                    .coerceAtLeast(1)
+                val videoTop = contentTop + context.dp(12f)
+                val videoHeight = (primaryWidth * 9 / 16)
+                    .coerceAtMost((screenHeight - videoTop).coerceAtLeast(1))
+                    .coerceAtLeast(1)
+                WatchLayoutGeometry(
+                    videoLeft = sideMargin,
+                    videoTop = videoTop,
+                    videoWidth = primaryWidth,
+                    videoHeight = videoHeight,
+                    detailsLeft = sideMargin,
+                    detailsTop = videoTop + videoHeight + context.dp(12f),
+                    detailsWidth = primaryWidth,
+                    sidebarLeft = (screenWidth - sideMargin - sidebarWidth).coerceAtLeast(1),
+                    sidebarTop = videoTop,
+                    sidebarWidth = sidebarWidth,
+                    desktop = true,
+                    twoColumn = true
+                )
+            }
+
+            twoCol -> {
+                val gap = context.dp(16f)
+                val videoWidth = if (isBook) {
+                    (foldState.hingeStartX - gap).coerceAtLeast(1)
+                } else {
+                    (screenWidth * 0.6f).toInt().coerceAtLeast(1)
+                }
+                val videoHeight = (videoWidth * 9 / 16)
+                    .coerceAtMost((screenHeight - contentTop).coerceAtLeast(1))
+                val sidebarLeft = if (isBook) {
+                    (foldState.hingeEndX + gap).coerceAtMost(screenWidth - 1)
+                } else {
+                    videoWidth
+                }
+                WatchLayoutGeometry(
+                    videoLeft = 0,
+                    videoTop = contentTop,
+                    videoWidth = videoWidth,
+                    videoHeight = videoHeight,
+                    detailsLeft = sidebarLeft,
+                    detailsTop = contentTop,
+                    detailsWidth = (screenWidth - sidebarLeft).coerceAtLeast(1),
+                    sidebarLeft = sidebarLeft,
+                    sidebarTop = contentTop,
+                    sidebarWidth = (screenWidth - sidebarLeft).coerceAtLeast(1),
+                    desktop = false,
+                    twoColumn = true
+                )
+            }
+
+            else -> {
+                val gap = context.dp(16f)
+                val availableHeight = (screenHeight - contentTop - foldState.hingeHeightPx - gap)
+                    .coerceAtLeast(1)
+                val videoHeight = if (foldState.isTabletop) {
+                    (availableHeight / 2).coerceAtLeast(1)
+                } else {
+                    (screenWidth * 9 / 16)
+                        .coerceAtMost((screenHeight - contentTop).coerceAtLeast(1))
+                }
+                val detailsTop = if (foldState.isTabletop) {
+                    contentTop + videoHeight + foldState.hingeHeightPx + gap
+                } else {
+                    contentTop + videoHeight
+                }
+                WatchLayoutGeometry(
+                    videoLeft = 0,
+                    videoTop = contentTop,
+                    videoWidth = screenWidth,
+                    videoHeight = videoHeight,
+                    detailsLeft = 0,
+                    detailsTop = detailsTop,
+                    detailsWidth = screenWidth,
+                    sidebarLeft = 0,
+                    sidebarTop = detailsTop,
+                    sidebarWidth = screenWidth,
+                    desktop = false,
+                    twoColumn = false
+                )
+            }
+        }
+    }
 
     /**
      * Thanh hệ thống vừa ẩn hoặc hiện khi đổi fullscreen: yêu cầu áp lại inset
@@ -1238,28 +1375,25 @@ class PlayerNativeView @JvmOverloads constructor(
         ViewCompat.requestApplyInsets(this)
     }
 
-    private fun applyEmbeddedDetailsStyling(twoCol: Boolean) {
+    private fun applyEmbeddedDetailsStyling(twoCol: Boolean, desktop: Boolean = false) {
         detailsHeader.visibility = if (twoCol) View.GONE else View.VISIBLE
         if (twoCol) {
             upNextOverlay.visibility = View.GONE
         } else {
             renderUpNext()
         }
-        if (twoCol) {
-            detailsContainer.setPadding(
-                context.dp(20f),
-                context.dp(16f),
-                context.dp(20f),
-                context.dp(32f)
-            )
-        } else {
-            detailsContainer.setPadding(
-                context.dp(16f),
-                context.dp(4f),
-                context.dp(16f),
-                context.dp(32f)
-            )
-        }
+        detailsContainer.setPadding(
+            context.dp(if (desktop) 0f else if (twoCol) 20f else 16f),
+            context.dp(if (desktop) 8f else if (twoCol) 16f else 4f),
+            context.dp(if (desktop) 0f else if (twoCol) 20f else 16f),
+            context.dp(32f)
+        )
+        secondaryContainer.setPadding(
+            context.dp(12f),
+            context.dp(8f),
+            context.dp(12f),
+            context.dp(32f)
+        )
     }
 
     /**
@@ -1296,6 +1430,7 @@ class PlayerNativeView @JvmOverloads constructor(
         detailsSheet.alpha = 1f
         detailsSheet.translationX = 0f
         detailsSheet.translationY = 0f
+        secondaryPane.alpha = 1f
         if (!fullscreenDragActive && !fullscreenTransitionActive) {
             fullscreenDragProgress = if (fullscreen) 1f else 0f
         }
@@ -1305,16 +1440,30 @@ class PlayerNativeView @JvmOverloads constructor(
         val screenWidth = metrics.widthPixels
         val screenHeight = metrics.heightPixels
         twoColumn = isTwoColumnLayout(screenWidth)
+        val geometry = watchLayoutGeometry(screenWidth, screenHeight, topInset)
+        desktopTwoColumn = geometry.desktop && !fullscreen && !inPip
         // Trình phát nhúng có khung thấp: báo HUD dùng bố cục gọn để các cụm
         // điều khiển không chồng lên nhau.
         playerHud.setCompactMode(!fullscreen && !inPip)
 
         if (!fullscreen && !inPip) {
-            applyEmbeddedDetailsStyling(twoColumn)
+            applyEmbeddedDetailsStyling(twoColumn, geometry.desktop)
+            reparentRelatedViews(desktop = geometry.desktop)
         } else {
             detailsHeader.visibility = if (twoColumn) View.GONE else View.VISIBLE
             upNextOverlay.visibility = View.GONE
             upNextBar.visibility = View.GONE
+        }
+        // Desktop: cột chính phẳng cùng nền trang (không bo góc sheet), cột phải
+        // là sidebar liên quan tách biệt; tablet/mobile giữ sheet bo góc như cũ.
+        if (geometry.desktop && !fullscreen && !inPip) {
+            detailsSheet.background = null
+            detailsSheet.clipToOutline = false
+            detailsSheet.outlineProvider = ViewOutlineProvider.BACKGROUND
+        } else {
+            detailsSheet.background = ContextCompat.getDrawable(context, R.drawable.bg_player_sheet)
+            detailsSheet.outlineProvider = detailsSheetOutlineProvider
+            detailsSheet.clipToOutline = true
         }
         if (fullscreen || inPip) {
             videoContainer.layoutParams = FrameLayout.LayoutParams(
@@ -1322,65 +1471,40 @@ class PlayerNativeView @JvmOverloads constructor(
                 FrameLayout.LayoutParams.MATCH_PARENT
             )
             detailsSheet.visibility = View.GONE
+            secondaryPane.visibility = View.GONE
             val lp = detailsSheet.layoutParams as FrameLayout.LayoutParams
             lp.leftMargin = 0
             lp.topMargin = 0
             lp.width = FrameLayout.LayoutParams.MATCH_PARENT
             lp.height = FrameLayout.LayoutParams.MATCH_PARENT
             detailsSheet.layoutParams = lp
-        } else if (twoColumn) {
-            // Tablet/landscape hoặc book posture: video bên trái, sheet thông tin
-            // bên phải. Với foldable, cắt tại hinge và chừa 16dp mỗi bên (§4.6).
-            val contentTop = topInset
-            val gap = context.dp(16f)
-            val isBook = foldState.isBook && foldState.hingeStartX > 0
-            val videoWidth = if (isBook) {
-                (foldState.hingeStartX - gap).coerceAtLeast(1)
-            } else {
-                (screenWidth * 0.6f).toInt().coerceAtLeast(1)
-            }
-            val videoHeight = (videoWidth * 9 / 16)
-                .coerceAtMost((screenHeight - contentTop).coerceAtLeast(1))
-            videoContainer.layoutParams = FrameLayout.LayoutParams(videoWidth, videoHeight)
-                .apply { topMargin = contentTop }
-            detailsSheet.visibility = View.VISIBLE
-            val lp = detailsSheet.layoutParams as FrameLayout.LayoutParams
-            lp.leftMargin = if (isBook) {
-                (foldState.hingeEndX + gap).coerceAtMost(screenWidth - 1)
-            } else {
-                videoWidth
-            }
-            lp.topMargin = contentTop
-            lp.width = (screenWidth - lp.leftMargin).coerceAtLeast(1)
-            lp.height = FrameLayout.LayoutParams.MATCH_PARENT
-            detailsSheet.layoutParams = lp
         } else {
-            // Điện thoại: sheet bắt đầu ngay dưới đáy video. Tabletop (hinge ngang)
-            // dùng nửa trên cho video, nửa dưới cho điều khiển/bình luận.
-            val contentTop = topInset
-            val gap = context.dp(16f)
-            val availableHeight = (screenHeight - contentTop - foldState.hingeHeightPx - gap)
-                .coerceAtLeast(1)
-            val videoHeight = if (foldState.isTabletop) {
-                (availableHeight / 2).coerceAtLeast(1)
-            } else {
-                (screenWidth * 9 / 16).coerceAtMost((screenHeight - contentTop).coerceAtLeast(1))
-            }
             videoContainer.layoutParams = FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                videoHeight
-            ).apply { topMargin = contentTop }
+                geometry.videoWidth,
+                geometry.videoHeight
+            ).apply {
+                leftMargin = geometry.videoLeft
+                topMargin = geometry.videoTop
+            }
             detailsSheet.visibility = View.VISIBLE
             val lp = detailsSheet.layoutParams as FrameLayout.LayoutParams
-            lp.leftMargin = 0
-            lp.topMargin = if (foldState.isTabletop) {
-                contentTop + videoHeight + foldState.hingeHeightPx + gap
-            } else {
-                contentTop + videoHeight
-            }
-            lp.width = FrameLayout.LayoutParams.MATCH_PARENT
+            lp.leftMargin = geometry.detailsLeft
+            lp.topMargin = geometry.detailsTop
+            lp.width = geometry.detailsWidth
             lp.height = FrameLayout.LayoutParams.MATCH_PARENT
             detailsSheet.layoutParams = lp
+
+            secondaryPane.visibility = if (geometry.desktop && relatedContainer.childCount > 0) {
+                View.VISIBLE
+            } else {
+                View.GONE
+            }
+            val sidebarLp = secondaryPane.layoutParams as FrameLayout.LayoutParams
+            sidebarLp.leftMargin = geometry.sidebarLeft
+            sidebarLp.topMargin = geometry.sidebarTop
+            sidebarLp.width = geometry.sidebarWidth
+            sidebarLp.height = FrameLayout.LayoutParams.MATCH_PARENT
+            secondaryPane.layoutParams = sidebarLp
         }
         updateOpenSheetsLayout()
     }
@@ -1623,29 +1747,73 @@ class PlayerNativeView @JvmOverloads constructor(
         }
 
         val related = relatedVideos(video)
-        if (!state.hideRelated && related.isNotEmpty()) {
-            detailsContainer.addView(relatedHeader, matchWrap(top = 8))
+        val showRelated = !state.hideRelated && related.isNotEmpty()
+        relatedHeader.visibility = if (showRelated) View.VISIBLE else View.GONE
+        relatedContainer.visibility = if (showRelated) View.VISIBLE else View.GONE
+        if (showRelated) {
+            reparentRelatedViews(desktop = desktopTwoColumn)
             relatedContainer.removeAllViews()
             related.forEach { relatedVideo ->
-                val card = VideoCardView(context).apply { setWatchRelatedStyle() }
-                card.bind(
-                    video = relatedVideo,
-                    isFavorite = favoriteIds.contains(relatedVideo.id),
-                    isWatchLater = watchLaterIds.contains(relatedVideo.id),
-                    progressFraction = watchProgress[relatedVideo.id] ?: 0f,
-                    actions = videoCardActions(
-                        onClick = { onSelectVideo(it) },
-                        onToggleFavorite = onToggleFavorite,
-                        onToggleWatchLater = onToggleWatchLater,
-                        onShare = { shareVideo(context, it) },
-                        currentVideoId = video.id,
-                        onPlayNext = onPlayNext,
-                        onAddToQueue = onAddToQueue
-                    )
+                val actions = videoCardActions(
+                    onClick = { onSelectVideo(it) },
+                    onToggleFavorite = onToggleFavorite,
+                    onToggleWatchLater = onToggleWatchLater,
+                    onShare = { shareVideo(context, it) },
+                    currentVideoId = video.id,
+                    onPlayNext = onPlayNext,
+                    onAddToQueue = onAddToQueue
                 )
-                relatedContainer.addView(card, matchWrap(top = 12))
+                // Desktop dùng lockup compact ngang (62.5% thumbnail), mobile dùng
+                // card full-bleed của m.youtube.
+                val card = if (desktopTwoColumn) {
+                    CompactVideoCardView(context).apply { setDesktopRelatedStyle() }.apply {
+                        bind(
+                            video = relatedVideo,
+                            isFavorite = favoriteIds.contains(relatedVideo.id),
+                            isWatchLater = watchLaterIds.contains(relatedVideo.id),
+                            progressFraction = watchProgress[relatedVideo.id] ?: 0f,
+                            actions = actions
+                        )
+                    }
+                } else {
+                    VideoCardView(context).apply { setWatchRelatedStyle() }.apply {
+                        bind(
+                            video = relatedVideo,
+                            isFavorite = favoriteIds.contains(relatedVideo.id),
+                            isWatchLater = watchLaterIds.contains(relatedVideo.id),
+                            progressFraction = watchProgress[relatedVideo.id] ?: 0f,
+                            actions = actions
+                        )
+                    }
+                }
+                relatedContainer.addView(
+                    card,
+                    matchWrap(top = if (desktopTwoColumn) 0 else 12)
+                )
             }
-            detailsContainer.addView(relatedContainer, fullBleedWrap(top = 0))
+            secondaryPane.visibility = if (desktopTwoColumn && !fullscreen && !inPip) {
+                View.VISIBLE
+            } else {
+                View.GONE
+            }
+        } else {
+            secondaryPane.visibility = View.GONE
+        }
+    }
+
+    /** Chuyển danh sách liên quan giữa cột phải desktop và sheet mobile/tablet. */
+    private fun reparentRelatedViews(desktop: Boolean) {
+        val target = if (desktop) secondaryContainer else detailsContainer
+        if (relatedHeader.parent !== target) {
+            (relatedHeader.parent as? ViewGroup)?.removeView(relatedHeader)
+            target.addView(relatedHeader, matchWrap(top = if (desktop) 0 else 8))
+        }
+        if (relatedContainer.parent !== target) {
+            (relatedContainer.parent as? ViewGroup)?.removeView(relatedContainer)
+            target.addView(
+                relatedContainer,
+                if (desktop) matchWrap(top = 0) else fullBleedWrap(top = 0)
+            )
         }
     }
 
@@ -3066,6 +3234,7 @@ class PlayerNativeView @JvmOverloads constructor(
         detailsSheet.translationX = 0f
         detailsSheet.translationY = 0f
         detailsSheet.alpha = 1f
+        secondaryPane.alpha = 1f
         if (wasActive && restoreLayout) updateLayoutMetrics()
     }
 
@@ -3092,20 +3261,14 @@ class PlayerNativeView @JvmOverloads constructor(
         val fullW = width.takeIf { it > 0 } ?: screenWidth
         val fullH = height.takeIf { it > 0 } ?: screenHeight
         val embeddedTop = if (!state.isFullscreen && !inPip) topInset else embeddedTopInset
-        val isTwoCol = supportsTwoColumnLayout(screenWidth)
-        val embeddedW = if (isTwoCol) {
-            (screenWidth * 0.6f).toInt().coerceAtLeast(1)
-        } else {
-            fullW
-        }
-        val basisWidth = if (isTwoCol) embeddedW else screenWidth
-        val embeddedH = (basisWidth * 9 / 16)
-            .coerceAtMost((screenHeight - embeddedTop).coerceAtLeast(1))
-            .coerceAtLeast(1)
+        val geometry = watchLayoutGeometry(screenWidth, screenHeight, embeddedTop)
+        val isTwoCol = geometry.twoColumn
         transitionTwoColumn = isTwoCol
-        transitionEmbeddedTop = embeddedTop
-        transitionEmbeddedWidth = embeddedW
-        transitionEmbeddedHeight = embeddedH
+        transitionDesktopTwoColumn = geometry.desktop && isTwoCol
+        transitionEmbeddedLeft = geometry.videoLeft
+        transitionEmbeddedTop = geometry.videoTop
+        transitionEmbeddedWidth = geometry.videoWidth
+        transitionEmbeddedHeight = geometry.videoHeight
         transitionFullWidth = fullW
         transitionFullHeight = fullH
     }
@@ -3136,7 +3299,7 @@ class PlayerNativeView @JvmOverloads constructor(
         playerHud.setCompactMode(!fullscreen && !inPip)
 
         captureFullscreenTransitionBounds()
-        applyEmbeddedDetailsStyling(transitionTwoColumn)
+        applyEmbeddedDetailsStyling(transitionTwoColumn, transitionDesktopTwoColumn)
 
         fullscreenTransitionActive = true
         applyFullscreenTransitionProgress(startProgress)
@@ -3175,6 +3338,7 @@ class PlayerNativeView @JvmOverloads constructor(
         detailsSheet.translationX = 0f
         detailsSheet.translationY = 0f
         detailsSheet.alpha = 1f
+        secondaryPane.alpha = 1f
         windowInsets?.let { applyWindowInsets(it) } ?: updateLayoutMetrics()
     }
 
@@ -3195,6 +3359,7 @@ class PlayerNativeView @JvmOverloads constructor(
 
         if (transitionTwoColumn) {
             val top = (transitionEmbeddedTop * (1f - progress)).roundToInt()
+            val left = (transitionEmbeddedLeft * (1f - progress)).roundToInt()
             val currentWidth = (
                 transitionEmbeddedWidth +
                     (transitionFullWidth - transitionEmbeddedWidth) * progress
@@ -3204,10 +3369,10 @@ class PlayerNativeView @JvmOverloads constructor(
                     (transitionFullHeight - transitionEmbeddedHeight) * progress
                 ).roundToInt().coerceAtLeast(1)
             (videoContainer.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
-                if (lp.leftMargin != 0 || lp.topMargin != top ||
+                if (lp.leftMargin != left || lp.topMargin != top ||
                     lp.width != currentWidth || lp.height != currentHeight
                 ) {
-                    lp.leftMargin = 0
+                    lp.leftMargin = left
                     lp.topMargin = top
                     lp.width = currentWidth
                     lp.height = currentHeight
@@ -3216,24 +3381,43 @@ class PlayerNativeView @JvmOverloads constructor(
             }
 
             val screenWidth = resources.displayMetrics.widthPixels.coerceAtLeast(1)
-            val contentWidth = (screenWidth - transitionEmbeddedWidth).coerceAtLeast(1)
+            val detailsLeft = if (transitionDesktopTwoColumn) {
+                transitionEmbeddedLeft
+            } else {
+                transitionEmbeddedWidth
+            }
+            val detailsTop = if (transitionDesktopTwoColumn) {
+                transitionEmbeddedTop + transitionEmbeddedHeight
+            } else {
+                transitionEmbeddedTop
+            }
+            val contentWidth = if (transitionDesktopTwoColumn) {
+                transitionEmbeddedWidth
+            } else {
+                (screenWidth - transitionEmbeddedWidth).coerceAtLeast(1)
+            }
             (detailsSheet.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
-                if (lp.leftMargin != transitionEmbeddedWidth ||
-                    lp.topMargin != transitionEmbeddedTop ||
+                if (lp.leftMargin != detailsLeft ||
+                    lp.topMargin != detailsTop ||
                     lp.width != contentWidth ||
                     lp.height != FrameLayout.LayoutParams.MATCH_PARENT
                 ) {
-                    lp.leftMargin = transitionEmbeddedWidth
-                    lp.topMargin = transitionEmbeddedTop
+                    lp.leftMargin = detailsLeft
+                    lp.topMargin = detailsTop
                     lp.width = contentWidth
                     lp.height = FrameLayout.LayoutParams.MATCH_PARENT
                     detailsSheet.requestLayout()
                 }
             }
             detailsSheet.visibility = View.VISIBLE
-            detailsSheet.translationX = (currentWidth - transitionEmbeddedWidth).toFloat()
+            detailsSheet.translationX = if (transitionDesktopTwoColumn) {
+                0f
+            } else {
+                (currentWidth - transitionEmbeddedWidth).toFloat()
+            }
             detailsSheet.translationY = 0f
             detailsSheet.alpha = 1f - progress
+            secondaryPane.alpha = 1f - progress
         } else {
             val top = (transitionEmbeddedTop * (1f - progress)).roundToInt()
             val embeddedBottom = transitionEmbeddedTop + transitionEmbeddedHeight
@@ -3274,6 +3458,7 @@ class PlayerNativeView @JvmOverloads constructor(
             detailsSheet.translationX = 0f
             detailsSheet.alpha = 1f - progress
             detailsSheet.translationY = progress * context.dp(24f)
+            secondaryPane.alpha = 1f - progress
         }
     }
 
@@ -3322,6 +3507,14 @@ class PlayerNativeView @JvmOverloads constructor(
             fullscreenSettledToEmbedded = !toFullscreen
             fullscreenDragProgress = target
             detailsSheet.visibility = if (toFullscreen) View.GONE else View.VISIBLE
+            secondaryPane.visibility = if (toFullscreen || !desktopTwoColumn ||
+                relatedContainer.childCount == 0
+            ) {
+                View.GONE
+            } else {
+                View.VISIBLE
+            }
+            secondaryPane.alpha = 1f
             detailsSheet.alpha = 1f
             detailsSheet.translationX = 0f
             detailsSheet.translationY = 0f

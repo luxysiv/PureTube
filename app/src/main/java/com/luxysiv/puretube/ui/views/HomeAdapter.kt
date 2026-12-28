@@ -55,7 +55,8 @@ enum class EmptyKind {
  */
 class HomeAdapter(
     private val cardWidthPx: Int,
-    private val mixCardWidthPx: Int
+    private val mixCardWidthPx: Int,
+    private val wide: Boolean = false
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
     private var rows: List<HomeRow> = emptyList()
@@ -126,7 +127,7 @@ class HomeAdapter(
     /** true nếu dòng tại [position] phải chiếm toàn bộ số cột của lưới. */
     fun isFullSpan(position: Int): Boolean {
         return when (rows.getOrNull(position)) {
-            is HomeRow.Video, HomeRow.Skeleton, null -> false
+            is HomeRow.Video, is HomeRow.MixCard, HomeRow.Skeleton, null -> false
             HomeRow.LoadingMore, is HomeRow.LoadMoreError -> true
             else -> true
         }
@@ -186,7 +187,9 @@ class HomeAdapter(
             TYPE_MIXES -> MixesHolder(HomeMixShelfView(parent.context))
 
             TYPE_MIX_CARD -> {
-                val card = HomeMixCardView(parent.context)
+                val card = HomeMixCardView(parent.context).apply {
+                    if (wide) setDesktopStyle()
+                }
                 card.layoutParams = RecyclerView.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT

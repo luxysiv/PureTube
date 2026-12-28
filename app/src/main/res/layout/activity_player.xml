@@ -84,6 +84,32 @@
                 android:layout_height="wrap_content" />
 
             <!--
+                Cột phải của ytd-watch-grid trên màn hình rộng (desktop): danh
+                sách video liên quan dạng compact, tách khỏi cột chính chứa
+                player/tiêu đề/bình luận.
+            -->
+            <FrameLayout
+                android:id="@+id/player_secondary_pane"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:visibility="gone">
+
+                <ScrollView
+                    android:id="@+id/player_secondary_scroll"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:clipToPadding="false"
+                    android:scrollbars="none">
+
+                    <LinearLayout
+                        android:id="@+id/player_secondary_container"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical" />
+                </ScrollView>
+            </FrameLayout>
+
+            <!--
                 ytm-playlist-engagement-panel entry point: trên m.youtube.com thanh
                 "Tiếp theo" là position:fixed bottom:16px left/right:8px (z-index:3)
                 với nền bảo vệ gradient cao 87px bám đáy màn hình. Đặt overlay ở đáy

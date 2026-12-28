@@ -18,11 +18,15 @@ internal fun windowWidthClassForWidth(widthDp: Int): WindowWidthClass = when {
     else -> WindowWidthClass.Expanded
 }
 
-/** Lưới video chung: 1 / 2 / 3 / 4 cột theo §4.2. */
+/**
+ * Lưới video chung. Trên màn hình rộng bám `ytd-rich-grid-renderer` của
+ * YouTube desktop: tối thiểu 310dp/ô, lề 24dp, khoảng cách ô 16dp
+ * (2 cột từ ~1010dp, 3 cột từ ~1336dp, 4 cột trở lên).
+ */
 internal fun videoGridColumnsForWidth(widthDp: Int): Int = when {
     widthDp < 600 -> 1
-    widthDp < 900 -> 2
-    widthDp < 1240 -> 3
+    widthDp < 1010 -> 2
+    widthDp < 1336 -> 3
     else -> 4
 }
 
