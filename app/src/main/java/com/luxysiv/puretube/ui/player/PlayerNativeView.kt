@@ -62,6 +62,8 @@ import com.luxysiv.puretube.player.QueueUiState
 import com.luxysiv.puretube.player.RepeatMode
 import com.luxysiv.puretube.ui.adaptive.FoldAwareView
 import com.luxysiv.puretube.ui.adaptive.FoldLayoutState
+import com.luxysiv.puretube.ui.design.PureDesign
+import com.luxysiv.puretube.ui.design.constrainedVideoHeight
 import com.luxysiv.puretube.ui.components.mixDisplayTitle
 import com.luxysiv.puretube.ui.views.ChannelAvatarView
 import com.luxysiv.puretube.ui.views.CompactVideoCardView
@@ -228,6 +230,8 @@ class PlayerNativeView @JvmOverloads constructor(
     private var playlistPanelExpanded = true
     private var playlistPanelSignature: String? = null
     private var foldState = FoldLayoutState.NONE
+    /** Hình học trang xem vừa tính, dùng chung cho sheet thả nổi và HUD. */
+    private var currentGeometry: WatchLayoutGeometry? = null
 
     /** Tiến độ hiệu ứng thu nhỏ 0..1 và bản ghi vị trí gốc của khung video. */
     private var minimizeProgress = 0f
@@ -1170,30 +1174,27 @@ class PlayerNativeView @JvmOverloads constructor(
         insets: WindowInsetsCompat,
         bars: androidx.core.graphics.Insets = insets.getInsets(
             WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
-        )
+        ),
+        upNextVisible: Boolean? = null
     ) {
-        // Dùng kích thước cửa sổ từ resources thay vì width/height của view:
-        // trong lúc xoay, view vẫn còn kích thước cũ nên tính inset bằng số đo
-        // cũ sẽ làm nội dung và video chồng lên nhau một nhịp.
         val metrics = resources.displayMetrics
-        val screenWidth = metrics.widthPixels
-        val screenHeight = metrics.heightPixels
+        // Ưu tiên kích thước thật của view (đúng split-screen/fold); fallback về
+        // displayMetrics khi view chưa được đo (unit test / lúc inflate).
+        val screenWidth = if (width > 0) width else metrics.widthPixels
+        val screenHeight = if (height > 0) height else metrics.heightPixels
         val twoColumnContent = isTwoColumnLayout(screenWidth) ||
             (fullscreenTransitionActive && supportsTwoColumnLayout(screenWidth))
-        // Ở bố cục 2 cột, video đã nằm bên trái nên nội dung bên phải không cần
-        // chừa inset trái; nhưng cột phải bắt đầu từ đỉnh màn hình nên phải
-        // chừa thanh trạng thái, nếu không tiêu đề/thông tin sẽ nằm dưới nó.
         // Inset trên đã được tính vào topMargin của sheet ở updateLayoutMetrics;
         // phần nội dung chỉ cần chừa lề hai bên và đáy.
         val upNextReserve = if (!twoColumnContent &&
             !state.isFullscreen && !inPip &&
-            queue.nextVideo != null && state.currentVideo != null
+            (upNextVisible ?: (queue.nextVideo != null && state.currentVideo != null))
         ) {
             context.dp(96f)
         } else {
             0
         }
-        val geometry = watchLayoutGeometry(screenWidth, screenHeight, topInset)
+        val geometry = currentGeometry ?: watchLayoutGeometry(screenWidth, screenHeight, topInset)
         detailsScroll.setPadding(
             if (twoColumnContent) 0 else bars.left,
             0,
@@ -1202,38 +1203,34 @@ class PlayerNativeView @JvmOverloads constructor(
         )
         secondaryScroll.setPadding(0, 0, bars.right, bars.bottom)
         // Entry-point "Tiếp theo" bám đáy viewport (fixed bottom trên web).
-        // Chừa inset điều hướng để không bị đè, nhưng chỉ khi không fullscreen/PiP.
         val upNextBottom = if (!state.isFullscreen && !inPip) bars.bottom else 0
         upNextOverlay.setPadding(
-            context.dp(8f),
-            context.dp(24f),
-            context.dp(8f),
-            context.dp(16f) + upNextBottom
+            context.dp(PureDesign.Space.sm.toFloat()),
+            context.dp(PureDesign.Space.xl.toFloat()),
+            context.dp(PureDesign.Space.sm.toFloat()),
+            context.dp(PureDesign.Space.lg.toFloat()) + upNextBottom
         )
         // Đáy HUD chỉ trùng đáy màn hình khi fullscreen/PiP hoặc khi vùng video
-        // cao hơn màn hình (landscape không fullscreen). Lúc đó mới cần chừa
-        // thanh điều hướng; ở portrait HUD kết thúc ngay dưới video.
+        // chạm đáy màn hình (landscape không fullscreen).
         val hudAtScreenBottom = state.isFullscreen || inPip ||
-            (geometry.videoWidth * 9 / 16) >= screenHeight
+            (geometry.videoTop + geometry.videoHeight) >= screenHeight - context.dp(PureDesign.Space.sm.toFloat())
         val hudBottom = if (hudAtScreenBottom) bars.bottom else 0
-        // Video đã được đẩy xuống dưới thanh trạng thái ở chế độ thường nên HUD
-        // không cần dịch thêm lần nữa; chỉ fullscreen/PiP mới dùng inset trực tiếp.
         val hudTop = if (state.isFullscreen || inPip) bars.top else 0
         val hudRight = if (isTwoColumnLayout(screenWidth)) 0 else bars.right
         playerHud.applyWindowInsets(bars.left, hudTop, hudRight, hudBottom)
     }
 
     private fun supportsTwoColumnLayout(widthPx: Int): Boolean {
-        if (foldState.isTabletop) return false
+        if (foldState.separatesVertically) return false
         // Book posture có hinge dọc tách thành hai pane thật, kể cả khi mỗi pane
         // hẹp hơn 600dp.
-        if (foldState.isBook && foldState.hingeStartX > 0 &&
+        if (foldState.separatesHorizontally && foldState.hingeStartX > 0 &&
             foldState.hingeEndX in 1 until widthPx
         ) {
             return true
         }
         val density = resources.displayMetrics.density.coerceAtLeast(1f)
-        return widthPx / density >= 600f
+        return (widthPx / density).toInt() >= PureDesign.Breakpoint.CompactMax
     }
 
     private fun isTwoColumnLayout(widthPx: Int): Boolean =
@@ -1269,34 +1266,39 @@ class PlayerNativeView @JvmOverloads constructor(
         contentTop: Int
     ): WatchLayoutGeometry {
         val density = resources.displayMetrics.density.coerceAtLeast(1f)
-        val isBook = foldState.isBook && foldState.hingeStartX > 0 &&
+        val widthDp = (screenWidth / density).toInt()
+        val isBook = foldState.separatesHorizontally && foldState.hingeStartX > 0 &&
             foldState.hingeEndX in 1 until screenWidth
-        val desktop = !foldState.isTabletop && !isBook && screenWidth / density >= 1024f
+        val desktop = !foldState.separatesVertically && !isBook &&
+            widthDp >= PureDesign.Breakpoint.WatchDesktopMin
         val twoCol = desktop ||
-            (!foldState.isTabletop && (screenWidth / density >= 600f || isBook))
+            (!foldState.separatesVertically &&
+                (widthDp >= PureDesign.Breakpoint.CompactMax || isBook))
 
         return when {
             desktop -> {
-                val sideMargin = context.dp(24f)
-                val gap = context.dp(16f)
-                val sidebarWidth = context.dp(402f)
+                val sideMargin = context.dp(PureDesign.Breakpoint.PageMargin.toFloat())
+                val gap = context.dp(PureDesign.Breakpoint.GridGap.toFloat())
+                val sidebarWidth = context.dp(PureDesign.Breakpoint.SidebarMax.toFloat())
                     .coerceAtMost((screenWidth * 0.34f).toInt())
-                    .coerceAtLeast(context.dp(300f))
+                    .coerceAtLeast(context.dp(PureDesign.Breakpoint.SidebarMin.toFloat()))
                     .coerceAtMost((screenWidth / 2).coerceAtLeast(1))
                 val primaryWidth = (screenWidth - 2 * sideMargin - gap - sidebarWidth)
-                    .coerceAtMost(context.dp(1280f))
+                    .coerceAtMost(context.dp(PureDesign.Breakpoint.PrimaryMax.toFloat()))
                     .coerceAtLeast(1)
-                val videoTop = contentTop + context.dp(12f)
-                val videoHeight = (primaryWidth * 9 / 16)
-                    .coerceAtMost((screenHeight - videoTop).coerceAtLeast(1))
-                    .coerceAtLeast(1)
+                val videoTop = contentTop + context.dp(PureDesign.Space.md.toFloat())
+                val videoHeight = constrainedVideoHeight(
+                    videoWidthPx = primaryWidth,
+                    availableHeightPx = (screenHeight - videoTop).coerceAtLeast(1),
+                    minDetailsHeightPx = context.dp(160f)
+                )
                 WatchLayoutGeometry(
                     videoLeft = sideMargin,
                     videoTop = videoTop,
                     videoWidth = primaryWidth,
                     videoHeight = videoHeight,
                     detailsLeft = sideMargin,
-                    detailsTop = videoTop + videoHeight + context.dp(12f),
+                    detailsTop = videoTop + videoHeight + context.dp(PureDesign.Space.md.toFloat()),
                     detailsWidth = primaryWidth,
                     sidebarLeft = (screenWidth - sideMargin - sidebarWidth).coerceAtLeast(1),
                     sidebarTop = videoTop,
@@ -1307,14 +1309,17 @@ class PlayerNativeView @JvmOverloads constructor(
             }
 
             twoCol -> {
-                val gap = context.dp(16f)
+                val gap = context.dp(PureDesign.Breakpoint.GridGap.toFloat())
                 val videoWidth = if (isBook) {
                     (foldState.hingeStartX - gap).coerceAtLeast(1)
                 } else {
                     (screenWidth * 0.6f).toInt().coerceAtLeast(1)
                 }
-                val videoHeight = (videoWidth * 9 / 16)
-                    .coerceAtMost((screenHeight - contentTop).coerceAtLeast(1))
+                val videoHeight = constrainedVideoHeight(
+                    videoWidthPx = videoWidth,
+                    availableHeightPx = (screenHeight - contentTop).coerceAtLeast(1),
+                    minDetailsHeightPx = 0
+                )
                 val sidebarLeft = if (isBook) {
                     (foldState.hingeEndX + gap).coerceAtMost(screenWidth - 1)
                 } else {
@@ -1337,17 +1342,23 @@ class PlayerNativeView @JvmOverloads constructor(
             }
 
             else -> {
-                val gap = context.dp(16f)
-                val availableHeight = (screenHeight - contentTop - foldState.hingeHeightPx - gap)
-                    .coerceAtLeast(1)
-                val videoHeight = if (foldState.isTabletop) {
-                    (availableHeight / 2).coerceAtLeast(1)
+                val gap = context.dp(PureDesign.Breakpoint.GridGap.toFloat())
+                // Tabletop: dùng tọa độ hinge THỰT, không chia đôi màn hình tùy tiện.
+                val tabletopHinge = foldState.separatesVertically &&
+                    foldState.hingeStartY > contentTop &&
+                    foldState.hingeEndY in (contentTop + 1) until screenHeight
+                val maxVideoHeight = if (tabletopHinge) {
+                    (foldState.hingeStartY - contentTop - gap).coerceAtLeast(1)
                 } else {
-                    (screenWidth * 9 / 16)
-                        .coerceAtMost((screenHeight - contentTop).coerceAtLeast(1))
+                    (screenHeight - contentTop).coerceAtLeast(1)
                 }
-                val detailsTop = if (foldState.isTabletop) {
-                    contentTop + videoHeight + foldState.hingeHeightPx + gap
+                val videoHeight = constrainedVideoHeight(
+                    videoWidthPx = screenWidth,
+                    availableHeightPx = maxVideoHeight,
+                    minDetailsHeightPx = 0
+                )
+                val detailsTop = if (tabletopHinge) {
+                    (foldState.hingeEndY + gap).coerceAtMost(screenHeight - 1)
                 } else {
                     contentTop + videoHeight
                 }
@@ -1385,6 +1396,7 @@ class PlayerNativeView @JvmOverloads constructor(
     fun onWindowConfigurationChanged() {
         // Xoay/đổi cỡ cửa sổ làm sai toàn bộ hình học đã chốt của cú kéo/chuyển cảnh.
         cancelFullscreenDrag(restoreLayout = false)
+        invalidateMinimizeBase()
         val insets = ViewCompat.getRootWindowInsets(this) ?: windowInsets
         if (insets != null) {
             // applyWindowInsets() đã tự tính lại bố cục theo inset hiện tại.
@@ -1423,7 +1435,16 @@ class PlayerNativeView @JvmOverloads constructor(
     override fun onFoldLayoutChanged(state: FoldLayoutState) {
         if (foldState == state) return
         foldState = state
+        invalidateMinimizeBase()
         updateLayoutMetrics()
+    }
+
+    /** Hình học mới sau gập/đổi cỡ làm sai toạ độ gốc đã chốt của cú thu nhỏ. */
+    private fun invalidateMinimizeBase() {
+        if (minimizeState == MinimizeState.IDLE) {
+            minimizeBaseCaptured = false
+            minimizeTargetReady = false
+        }
     }
 
     fun updateLayoutMetrics() {
@@ -1455,13 +1476,14 @@ class PlayerNativeView @JvmOverloads constructor(
         if (!fullscreenDragActive && !fullscreenTransitionActive) {
             fullscreenDragProgress = if (fullscreen) 1f else 0f
         }
-        // Kích thước lấy từ resources (cửa sổ hiện tại) thay vì width/height của
-        // view: khi xoay, onConfigurationChanged chạy trước khi view được đo lại.
+        // Ưu tiên kích thước thật của view (đúng split-screen/fold); fallback về
+        // displayMetrics khi view chưa đo xong (onConfigurationChanged, unit test).
         val metrics = resources.displayMetrics
-        val screenWidth = metrics.widthPixels
-        val screenHeight = metrics.heightPixels
+        val screenWidth = if (width > 0) width else metrics.widthPixels
+        val screenHeight = if (height > 0) height else metrics.heightPixels
         twoColumn = isTwoColumnLayout(screenWidth)
         val geometry = watchLayoutGeometry(screenWidth, screenHeight, topInset)
+        currentGeometry = geometry
         desktopTwoColumn = geometry.desktop && !fullscreen && !inPip
         // Trình phát nhúng có khung thấp: báo HUD dùng bố cục gọn để các cụm
         // điều khiển không chồng lên nhau.
@@ -1542,6 +1564,7 @@ class PlayerNativeView @JvmOverloads constructor(
         // Chiều cao cũng phải tính lại: thanh trạng thái/điều hướng hoặc bàn
         // phím có thể chỉ đổi chiều cao mà không đổi chiều rộng.
         if (w != oldw || h != oldh) {
+            invalidateMinimizeBase()
             if (fullscreenTransitionActive) {
                 captureFullscreenTransitionBounds()
                 applyFullscreenTransitionProgress(fullscreenDragProgress)
@@ -2068,12 +2091,10 @@ class PlayerNativeView @JvmOverloads constructor(
      * Chiều cao của cửa sổ chứa sheet. Ở bố cục 2 cột, cửa sổ được dịch xuống
      * dưới thanh trạng thái nên không còn chứa vùng đó nữa.
      */
-    private fun sheetWindowHeightPx(): Int =
-        if (twoColumn) {
-            (resources.displayMetrics.heightPixels - topInset).coerceAtLeast(1)
-        } else {
-            resources.displayMetrics.heightPixels
-        }
+    private fun sheetWindowHeightPx(): Int {
+        val heightPx = if (height > 0) height else resources.displayMetrics.heightPixels
+        return if (twoColumn) (heightPx - topInset).coerceAtLeast(1) else heightPx
+    }
 
     /**
      * Đỉnh sheet trong toạ độ của cửa sổ sheet (đã dịch ở bố cục 2 cột).
@@ -2115,19 +2136,18 @@ class PlayerNativeView @JvmOverloads constructor(
             window.attributes = lp
             return
         }
-        val metrics = resources.displayMetrics
-        val videoWidth = (metrics.widthPixels * 0.6f).toInt().coerceAtLeast(1)
-        val contentWidth = (metrics.widthPixels - videoWidth).coerceAtLeast(1)
-        val windowHeight = sheetWindowHeightPx()
-        val windowLoc = IntArray(2)
-        if (isAttachedToWindow) {
-            getLocationOnScreen(windowLoc)
-        }
+        // Dùng đúng hình học đã tính cho chế độ 2 cột (book/desktop/tablet),
+        // không cứng 60/40 rồi cộng thêm getLocationOnScreen (gây lệch 2 lần).
+        val geometry = currentGeometry
+        val contentLeft = geometry?.detailsLeft
+            ?: (resources.displayMetrics.widthPixels * 0.6f).toInt().coerceAtLeast(1)
+        val contentWidth = geometry?.detailsWidth
+            ?: (resources.displayMetrics.widthPixels - contentLeft).coerceAtLeast(1)
         lp.gravity = Gravity.TOP or Gravity.LEFT
         lp.width = contentWidth
-        lp.height = windowHeight
-        lp.x = windowLoc[0] + videoWidth
-        lp.y = windowLoc[1] + topInset
+        lp.height = sheetWindowHeightPx()
+        lp.x = contentLeft
+        lp.y = topInset
         window.attributes = lp
     }
 
@@ -2689,31 +2709,10 @@ class PlayerNativeView @JvmOverloads constructor(
      * Chừa đáy cho overlay "Tiếp theo" cố định để nội dung cuối không bị che.
      * Chỉ áp khi entry-point đang hiển thị ở chế độ nhúng một cột.
      */
+    /** Đồng bộ dựng chỗ cho "Tiếp theo" qua cùng một hàm inset duy nhất. */
     private fun syncUpNextScrollReserve(visible: Boolean) {
         val insets = windowInsets ?: return
-        val bars = insets.getInsets(
-            WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
-        )
-        val screenWidth = resources.displayMetrics.widthPixels
-        val twoColumnContent = isTwoColumnLayout(screenWidth) ||
-            (fullscreenTransitionActive && supportsTwoColumnLayout(screenWidth))
-        val reserve = if (visible && !twoColumnContent && !state.isFullscreen && !inPip) {
-            context.dp(96f)
-        } else {
-            0
-        }
-        val desiredBottom = bars.bottom + reserve
-        if (detailsScroll.paddingBottom != desiredBottom ||
-            detailsScroll.paddingLeft != (if (twoColumnContent) 0 else bars.left) ||
-            detailsScroll.paddingRight != bars.right
-        ) {
-            detailsScroll.setPadding(
-                if (twoColumnContent) 0 else bars.left,
-                0,
-                bars.right,
-                desiredBottom
-            )
-        }
+        applyInsetsToContentAndHud(insets, upNextVisible = visible)
     }
 
     private fun queueSheetContent(): QueueSheetContent? {
@@ -3464,9 +3463,14 @@ class PlayerNativeView @JvmOverloads constructor(
     }
 
     private fun embeddedVideoHeightPx(): Int {
+        if (videoContainer.height > 0) return videoContainer.height
         val metrics = resources.displayMetrics
-        return (metrics.widthPixels * 9 / 16)
-            .coerceAtMost((metrics.heightPixels - topInset).coerceAtLeast(1))
+        val videoWidth = if (videoContainer.width > 0) videoContainer.width else metrics.widthPixels
+        return constrainedVideoHeight(
+            videoWidthPx = videoWidth,
+            availableHeightPx = (metrics.heightPixels - topInset).coerceAtLeast(1),
+            minDetailsHeightPx = 0
+        )
     }
 
     private fun setFullscreenDragProgress(value: Float) {

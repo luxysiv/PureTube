@@ -23,9 +23,7 @@ import com.luxysiv.puretube.data.database.SavedPlaylistEntity
 import com.luxysiv.puretube.data.database.VideoEntity
 import com.luxysiv.puretube.data.model.PlaylistItem
 import com.luxysiv.puretube.data.model.VideoItem
-import com.luxysiv.puretube.ui.adaptive.WindowWidthClass
-import com.luxysiv.puretube.ui.adaptive.libraryGridColumnsForWidth
-import com.luxysiv.puretube.ui.adaptive.windowWidthClassForWidth
+import com.luxysiv.puretube.ui.design.ContentMetrics
 import com.luxysiv.puretube.ui.components.dayLabel
 import com.luxysiv.puretube.ui.components.watchProgressFraction
 
@@ -105,16 +103,11 @@ class LibraryNativeView @JvmOverloads constructor(
 
     override fun onWindowWidthChanged(widthDp: Int) = updateLayoutMetrics(widthDp)
 
-    fun updateLayoutMetrics(widthDp: Int = currentWindowWidthDp()) {
-        val widthClass = windowWidthClassForWidth(widthDp)
-        val newColumns = libraryGridColumnsForWidth(widthDp)
-        val padding = context.dp(
-            when (widthClass) {
-                WindowWidthClass.Compact -> 16f
-                WindowWidthClass.Medium -> 24f
-                WindowWidthClass.Expanded -> 32f
-            }
-        )
+    fun updateLayoutMetrics(widthDp: Int = currentContentWidthDp()) {
+        val metrics = ContentMetrics.ofContent(widthDp)
+        val newColumns = metrics.libraryColumns
+        val padding = context.dp(metrics.edgePaddingDp.toFloat())
+        val spacing = context.dp(metrics.gridGapDp.toFloat())
 
         if (newColumns != columns || list.layoutManager == null) {
             columns = newColumns
@@ -125,11 +118,11 @@ class LibraryNativeView @JvmOverloads constructor(
             }
             list.layoutManager = manager
         }
-        if (list.itemDecorationCount == 0) {
-            list.addItemDecoration(SpacingItemDecoration(context.dp(12f)))
-        }
-        val edge = padding - context.dp(8f)
-        list.setPadding(edge, context.dp(8f), edge, context.dp(32f))
+        list.applyGridSpacing(
+            horizontalSpacingPx = spacing,
+            edgePaddingPx = padding,
+            bottomEdgePx = spacing + context.dp(24f)
+        )
     }
 
     // ------------------------------------------------------------------

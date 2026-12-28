@@ -22,9 +22,9 @@ import com.luxysiv.puretube.data.model.PlaylistItem
 import com.luxysiv.puretube.data.model.VideoCategory
 import com.luxysiv.puretube.data.model.VideoItem
 import com.luxysiv.puretube.error.AppError
-import com.luxysiv.puretube.ui.adaptive.WindowWidthClass
-import com.luxysiv.puretube.ui.adaptive.videoGridColumnsForWidth
-import com.luxysiv.puretube.ui.adaptive.windowWidthClassForWidth
+import com.luxysiv.puretube.ui.design.ContentMetrics
+import com.luxysiv.puretube.ui.design.DesignWidthClass
+import com.luxysiv.puretube.ui.design.PureDesign
 import com.luxysiv.puretube.ui.components.watchProgressMap
 import com.luxysiv.puretube.ui.home.HomeUiState
 
@@ -279,16 +279,14 @@ class HomeNativeView @JvmOverloads constructor(
 
     override fun onWindowWidthChanged(widthDp: Int) = updateLayoutMetrics(widthDp)
 
-    fun updateLayoutMetrics(widthDp: Int = currentWindowWidthDp()) {
-        val widthClass = windowWidthClassForWidth(widthDp)
-        val compact = widthClass == WindowWidthClass.Compact
-        val wide = !compact
-        val newColumns = videoGridColumnsForWidth(widthDp)
-        // ytd-rich-grid-renderer desktop: lề trang 24px, ô cách nhau 16px,
-        // dãy cách nhau 32px; mobile giữ nguyên rich-grid m.youtube.
-        val newPadding = context.dp(if (compact) 16f else 24f)
-        val horizontalSpacing = context.dp(if (compact) 24f else 16f)
-        val verticalSpacing = context.dp(if (compact) 24f else 32f)
+    fun updateLayoutMetrics(widthDp: Int = currentContentWidthDp()) {
+        val metrics = ContentMetrics.ofContent(widthDp)
+        val wide = metrics.widthClass != DesignWidthClass.Compact
+        val newColumns = metrics.videoColumns
+        // ytd-rich-grid-renderer: lề 16/24/32dp, gap 16dp, dãy 24/32dp.
+        val newPadding = context.dp(metrics.edgePaddingDp.toFloat())
+        val horizontalSpacing = context.dp(metrics.gridGapDp.toFloat())
+        val verticalSpacing = context.dp(metrics.rowGapDp.toFloat())
 
         val metricsChanged = newColumns != columns || newPadding != horizontalPadding
         columns = newColumns
@@ -296,12 +294,10 @@ class HomeNativeView @JvmOverloads constructor(
 
         // Chip bar desktop cao 56px, có nút cuộn trái/phải và không có nút Explore
         // tròn (ytd-feed-filter-chip-bar-renderer), mobile giữ 48dp + Explore.
-        // RecyclerView xếp item từ đỉnh nên phải tự căn giữa theo chiều dọc:
-        // 8dp trên mobile (48 - 32) và 12dp trên desktop (56 - 32), khớp tâm
-        // của nút Explore 32dp và hai nút mũi tên 40dp.
-        val chipBarHeightDp = if (wide) 56f else 48f
-        val chipVerticalPadding = context.dp((chipBarHeightDp - 32f) / 2f)
-        chipBar.layoutParams.height = context.dp(chipBarHeightDp)
+        val chipBarHeightDp = if (wide) PureDesign.Space.chipBarWide else PureDesign.Space.chipBarCompact
+        val chipVerticalPadding =
+            context.dp(((chipBarHeightDp - PureDesign.Space.chipHeight) / 2).toFloat())
+        chipBar.layoutParams.height = context.dp(chipBarHeightDp.toFloat())
         chipBar.setPadding(newPadding, 0, newPadding, 0)
         exploreChip.visibility = if (wide) View.GONE else View.VISIBLE
         exploreDivider.visibility = if (wide) View.GONE else View.VISIBLE
@@ -316,22 +312,12 @@ class HomeNativeView @JvmOverloads constructor(
             trendingList.adapter = trendingAdapter
         }
 
-        if (trendingList.itemDecorationCount == 0) {
-            trendingList.addItemDecoration(
-                SpacingItemDecoration(horizontalSpacing, verticalSpacing)
-            )
-        } else {
-            val decoration = trendingList.getItemDecorationAt(0)
-            if (decoration is SpacingItemDecoration) {
-                trendingList.removeItemDecoration(decoration)
-                trendingList.addItemDecoration(
-                    SpacingItemDecoration(horizontalSpacing, verticalSpacing)
-                )
-            }
-        }
-
-        val gridEdgePadding = newPadding - horizontalSpacing / 2
-        trendingList.setPadding(gridEdgePadding, 0, gridEdgePadding, context.dp(32f))
+        trendingList.applyGridSpacing(
+            horizontalSpacingPx = horizontalSpacing,
+            edgePaddingPx = newPadding,
+            verticalSpacingPx = verticalSpacing,
+            bottomEdgePx = verticalSpacing + context.dp(PureDesign.Space.xxl.toFloat())
+        )
 
         renderRows()
     }

@@ -30,9 +30,8 @@ import com.luxysiv.puretube.data.model.PlaylistItem
 import com.luxysiv.puretube.data.model.SearchItem
 import com.luxysiv.puretube.data.model.VideoItem
 import com.luxysiv.puretube.error.AppError
-import com.luxysiv.puretube.ui.adaptive.WindowWidthClass
-import com.luxysiv.puretube.ui.adaptive.videoGridColumnsForWidth
-import com.luxysiv.puretube.ui.adaptive.windowWidthClassForWidth
+import com.luxysiv.puretube.ui.design.ContentMetrics
+import com.luxysiv.puretube.ui.design.PureDesign
 import com.luxysiv.puretube.util.presentation
 
 /**
@@ -112,8 +111,6 @@ class SearchNativeView @JvmOverloads constructor(
         filterChips = findViewById(R.id.search_filter_chips)
 
         list.adapter = adapter
-        // Cùng khoảng cách lưới với tab Thịnh hành.
-        list.addItemDecoration(SpacingItemDecoration(context.dp(16f)))
 
         // Cuộn gần cuối kết quả thì nối trang InnerTube kế tiếp. Giống Trang
         // chủ: không tự thử lại khi footer đang hiện lỗi.
@@ -161,20 +158,18 @@ class SearchNativeView @JvmOverloads constructor(
 
     override fun onWindowWidthChanged(widthDp: Int) = updateLayoutMetrics(widthDp)
 
-    fun updateLayoutMetrics(widthDp: Int = currentWindowWidthDp()) {
-        val widthClass = windowWidthClassForWidth(widthDp)
+    fun updateLayoutMetrics(widthDp: Int = currentContentWidthDp()) {
+        val metrics = ContentMetrics.ofContent(widthDp)
         // Expanded dùng pane bộ lọc bên phải (§4.3); lưới tính trên phần còn lại.
-        val useFilterPane = widthClass == WindowWidthClass.Expanded
-        val paneWidthDp = if (useFilterPane) FILTER_PANE_WIDTH_DP else 0
+        val useFilterPane = metrics.useFilterPane
         filterPane.visibility = if (useFilterPane) View.VISIBLE else View.GONE
-        val newColumns = videoGridColumnsForWidth(widthDp - paneWidthDp)
-        val newPadding = context.dp(
-            when (widthClass) {
-                WindowWidthClass.Compact -> 16f
-                WindowWidthClass.Medium -> 24f
-                WindowWidthClass.Expanded -> 32f
-            }
-        )
+        val newColumns = if (useFilterPane) {
+            ContentMetrics.ofContent(widthDp - FILTER_PANE_WIDTH_DP).videoColumns
+        } else {
+            metrics.videoColumns
+        }
+        val newPadding = context.dp(metrics.edgePaddingDp.toFloat())
+        val spacing = context.dp(metrics.gridGapDp.toFloat())
 
         if (newColumns != columns || list.layoutManager == null) {
             columns = newColumns
@@ -185,10 +180,11 @@ class SearchNativeView @JvmOverloads constructor(
             }
             list.layoutManager = manager
         }
-        // Giống lưới Thịnh hành: padding half-spacing cộng thêm 8dp để ô đầu/cuối
-        // thẳng hàng với chip và thanh tìm kiếm.
-        val gridEdgePadding = newPadding - context.dp(8f)
-        list.setPadding(gridEdgePadding, 0, gridEdgePadding, context.dp(32f))
+        list.applyGridSpacing(
+            horizontalSpacingPx = spacing,
+            edgePaddingPx = newPadding,
+            bottomEdgePx = spacing + context.dp(24f)
+        )
         render()
     }
 
@@ -798,7 +794,7 @@ class SearchNativeView @JvmOverloads constructor(
     }
 
     private companion object {
-        const val FILTER_PANE_WIDTH_DP = 240
+        const val FILTER_PANE_WIDTH_DP = PureDesign.Space.searchFilterPane
         const val TYPE_HEADER = 0
         const val TYPE_SUGGESTION = 1
         const val TYPE_CHIPS = 2

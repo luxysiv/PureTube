@@ -25,9 +25,7 @@ import com.luxysiv.puretube.R
 import com.luxysiv.puretube.data.model.SubscribedChannel
 import com.luxysiv.puretube.data.model.VideoItem
 import com.luxysiv.puretube.error.AppError
-import com.luxysiv.puretube.ui.adaptive.WindowWidthClass
-import com.luxysiv.puretube.ui.adaptive.subscriptionGridColumnsForWidth
-import com.luxysiv.puretube.ui.adaptive.windowWidthClassForWidth
+import com.luxysiv.puretube.ui.design.ContentMetrics
 
 /**
  * Nội dung trang Đăng ký native.
@@ -161,16 +159,11 @@ class SubscriptionsNativeView @JvmOverloads constructor(
 
     override fun onWindowWidthChanged(widthDp: Int) = updateLayoutMetrics(widthDp)
 
-    fun updateLayoutMetrics(widthDp: Int = currentWindowWidthDp()) {
-        val widthClass = windowWidthClassForWidth(widthDp)
-        val newColumns = subscriptionGridColumnsForWidth(widthDp)
-        val newPadding = context.dp(
-            when (widthClass) {
-                WindowWidthClass.Compact -> 16f
-                WindowWidthClass.Medium -> 24f
-                WindowWidthClass.Expanded -> 32f
-            }
-        )
+    fun updateLayoutMetrics(widthDp: Int = currentContentWidthDp()) {
+        val metrics = ContentMetrics.ofContent(widthDp)
+        val newColumns = metrics.subscriptionColumns
+        val newPadding = context.dp(metrics.edgePaddingDp.toFloat())
+        val spacing = context.dp(metrics.gridGapDp.toFloat())
 
         val columnsChanged = newColumns != columns
         columns = newColumns
@@ -184,15 +177,11 @@ class SubscriptionsNativeView @JvmOverloads constructor(
                     if (gridAdapter.isFullSpan(position)) columns else 1
             }
             grid.layoutManager = manager
-            if (grid.itemDecorationCount == 0) {
-                grid.addItemDecoration(SpacingItemDecoration(context.dp(16f)))
-            }
         }
-        grid.setPadding(
-            newPadding - context.dp(8f),
-            0,
-            newPadding - context.dp(8f),
-            context.dp(32f)
+        grid.applyGridSpacing(
+            horizontalSpacingPx = spacing,
+            edgePaddingPx = newPadding,
+            bottomEdgePx = spacing + context.dp(24f)
         )
         channelList.setPadding(newPadding, context.dp(8f), newPadding, context.dp(8f))
 

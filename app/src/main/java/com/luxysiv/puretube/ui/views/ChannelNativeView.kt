@@ -2,7 +2,6 @@ package com.luxysiv.puretube.ui.views
 import com.luxysiv.puretube.ui.adaptive.LayoutMetricsAwareView
 
 import android.content.Context
-import android.graphics.Rect
 import android.util.AttributeSet
 import android.view.LayoutInflater
 import android.view.View
@@ -19,9 +18,7 @@ import com.luxysiv.puretube.R
 import com.luxysiv.puretube.data.model.ChannelPage
 import com.luxysiv.puretube.data.model.VideoItem
 import com.luxysiv.puretube.error.AppError
-import com.luxysiv.puretube.ui.adaptive.WindowWidthClass
-import com.luxysiv.puretube.ui.adaptive.videoGridColumnsForWidth
-import com.luxysiv.puretube.ui.adaptive.windowWidthClassForWidth
+import com.luxysiv.puretube.ui.design.ContentMetrics
 import com.luxysiv.puretube.util.presentation
 
 class ChannelNativeView @JvmOverloads constructor(
@@ -93,22 +90,6 @@ class ChannelNativeView @JvmOverloads constructor(
         retryButton = findViewById(R.id.channel_page_retry)
         emptyView = findViewById(R.id.channel_page_empty)
 
-        list.addItemDecoration(object : RecyclerView.ItemDecoration() {
-            override fun getItemOffsets(
-                outRect: Rect,
-                view: View,
-                parent: RecyclerView,
-                state: RecyclerView.State
-            ) {
-                if (columns > 1) {
-                    val half = context.dp(8f)
-                    outRect.set(half, half, half, half)
-                } else {
-                    val verticalHalf = context.dp(4f)
-                    outRect.set(0, verticalHalf, 0, verticalHalf)
-                }
-            }
-        })
         updateLayoutMetrics()
         list.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
@@ -125,16 +106,11 @@ class ChannelNativeView @JvmOverloads constructor(
 
     override fun onWindowWidthChanged(widthDp: Int) = updateLayoutMetrics(widthDp)
 
-    fun updateLayoutMetrics(widthDp: Int = currentWindowWidthDp()) {
-        val widthClass = windowWidthClassForWidth(widthDp)
-        val newColumns = videoGridColumnsForWidth(widthDp)
-        val edge = context.dp(
-            when (widthClass) {
-                WindowWidthClass.Compact -> 16f
-                WindowWidthClass.Medium -> 24f
-                WindowWidthClass.Expanded -> 32f
-            }
-        )
+    fun updateLayoutMetrics(widthDp: Int = currentContentWidthDp()) {
+        val metrics = ContentMetrics.ofContent(widthDp)
+        val newColumns = metrics.videoColumns
+        val edge = context.dp(metrics.edgePaddingDp.toFloat())
+        val spacing = context.dp(metrics.gridGapDp.toFloat())
 
         (headerCard.layoutParams as? MarginLayoutParams)?.let { lp ->
             if (lp.marginStart != edge || lp.marginEnd != edge) {
@@ -150,12 +126,12 @@ class ChannelNativeView @JvmOverloads constructor(
             list.adapter = adapter
         }
 
-        if (columns > 1) {
-            val gridEdge = edge - context.dp(8f)
-            list.setPadding(gridEdge, context.dp(4f), gridEdge, context.dp(24f))
-        } else {
-            list.setPadding(edge, context.dp(4f), edge, context.dp(24f))
-        }
+        list.applyGridSpacing(
+            horizontalSpacingPx = if (columns > 1) spacing else 0,
+            verticalSpacingPx = if (columns > 1) spacing else context.dp(8f),
+            edgePaddingPx = edge,
+            bottomEdgePx = spacing + context.dp(16f)
+        )
     }
 
     fun setChannel(page: ChannelPage?, fallbackTitle: String = "") {

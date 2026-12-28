@@ -54,31 +54,31 @@
     -->
     <style name="TextAppearance.PureTube.TitleLarge" parent="TextAppearance.Material3.TitleLarge">
         <item name="fontFamily">@font/plus_jakarta_sans</item>
-        <item name="android:fontVariationSettings">'wght' 600</item>
+        <item name="android:fontVariationSettings">\'wght\' 600</item>
         <item name="android:textSize">20sp</item>
     </style>
 
     <style name="TextAppearance.PureTube.TitleMedium" parent="TextAppearance.Material3.TitleMedium">
         <item name="fontFamily">@font/plus_jakarta_sans</item>
-        <item name="android:fontVariationSettings">'wght' 600</item>
+        <item name="android:fontVariationSettings">\'wght\' 600</item>
         <item name="android:textSize">16sp</item>
     </style>
 
     <style name="TextAppearance.PureTube.TitleSmall" parent="TextAppearance.Material3.TitleSmall">
         <item name="fontFamily">@font/plus_jakarta_sans</item>
-        <item name="android:fontVariationSettings">'wght' 600</item>
+        <item name="android:fontVariationSettings">\'wght\' 600</item>
         <item name="android:textSize">14sp</item>
     </style>
 
     <style name="TextAppearance.PureTube.LabelLarge" parent="TextAppearance.Material3.LabelLarge">
         <item name="fontFamily">@font/plus_jakarta_sans</item>
-        <item name="android:fontVariationSettings">'wght' 600</item>
+        <item name="android:fontVariationSettings">\'wght\' 600</item>
         <item name="android:textSize">14sp</item>
     </style>
 
     <style name="TextAppearance.PureTube.LabelMedium" parent="TextAppearance.Material3.LabelMedium">
         <item name="fontFamily">@font/plus_jakarta_sans</item>
-        <item name="android:fontVariationSettings">'wght' 500</item>
+        <item name="android:fontVariationSettings">\'wght\' 500</item>
         <item name="android:textSize">12sp</item>
     </style>
 

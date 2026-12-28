@@ -144,6 +144,10 @@ data class ContentMetrics(
             hingeWidthDp: Int = 0,
             hasFilterPane: Boolean = false
         ) = ContentMetrics(windowWidthDp, sideNavWidthDp, hingeWidthDp, hasFilterPane)
+
+        /** Khi đã biết chiều rộng thực của pane nội dung (sau khi trừ nav/hinge). */
+        fun ofContent(contentWidthDp: Int): ContentMetrics =
+            ContentMetrics(contentWidthDp, 0)
     }
 }
 

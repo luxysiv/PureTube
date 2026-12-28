@@ -52,6 +52,7 @@ import com.luxysiv.puretube.ui.adaptive.FoldLayoutState
 import com.luxysiv.puretube.ui.adaptive.LayoutMetricsAwareView
 import com.luxysiv.puretube.ui.adaptive.WindowWidthClass
 import com.luxysiv.puretube.ui.adaptive.windowWidthClassForWidth
+import com.luxysiv.puretube.ui.design.PureDesign
 import com.luxysiv.puretube.ui.components.watchProgressMap
 import com.luxysiv.puretube.ui.navigation.AppTab
 import com.luxysiv.puretube.ui.navigation.PageNavigator
@@ -132,6 +133,8 @@ abstract class PageActivity : AppCompatActivity() {
 
     private var widthClass = WindowWidthClass.Compact
     private var foldState = FoldLayoutState.NONE
+    /** Book mode: độ lệch trái để toàn bộ shell nằm ở pane phải, không đè hinge. */
+    private var foldLeftInsetPx = 0
     private var pageView: View? = null
     private var snackbar: Snackbar? = null
 
@@ -721,12 +724,10 @@ abstract class PageActivity : AppCompatActivity() {
 
     private fun showSnackbar(text: String) {
         snackbar?.dismiss()
-        val anchor = if (widthClass == WindowWidthClass.Compact) {
-            bottomNav
-        } else if (miniPlayer.visibility == View.VISIBLE) {
-            miniPlayer
-        } else {
-            pageMain
+        val anchor = when {
+            bottomNav.visibility == View.VISIBLE -> bottomNav
+            miniPlayer.visibility == View.VISIBLE -> miniPlayer
+            else -> pageMain
         }
         snackbar = Snackbar.make(pageRoot, text, Snackbar.LENGTH_SHORT)
             .setAnchorView(anchor)
@@ -864,9 +865,10 @@ abstract class PageActivity : AppCompatActivity() {
     }
 
     private fun applyNavVisual(item: NavItem, selected: Boolean, drawerRow: Boolean) {
+        // Icon và nhãn cùng một màu trên pill chọn để đồng nhất tương phản.
         val iconColor = ContextCompat.getColor(
             this,
-            if (selected) R.color.pure_nav_pill_icon else R.color.pure_nav_unselected
+            if (selected) R.color.pure_nav_selected else R.color.pure_nav_unselected
         )
         val labelColor = ContextCompat.getColor(
             this,
@@ -901,6 +903,21 @@ abstract class PageActivity : AppCompatActivity() {
         return (bounds.width() / resources.displayMetrics.density).roundToInt()
     }
 
+    /**
+     * Chiều rộng thực của pane nội dung (đã trừ side nav và bản lề), tính bằng dp.
+     * Đây là giá trị duy nhất được đẩy xuống 7 màn hình để tính cột/lề.
+     */
+    protected fun currentContentWidthDp(): Int {
+        val density = resources.displayMetrics.density.coerceAtLeast(1f)
+        if (contentContainer.width > 0) {
+            return (contentContainer.width / density).roundToInt().coerceAtLeast(1)
+        }
+        val windowPx = (currentWindowWidthDp() * density).roundToInt()
+        val sideNavPx = if (sideNav.visibility == View.VISIBLE) sideNav.width else 0
+        return ((windowPx - foldLeftInsetPx - sideNavPx) / density)
+            .roundToInt().coerceAtLeast(1)
+    }
+
     /** Đọc FoldingFeature; không đoán posture bằng breakpoint (§4.6). */
     private fun observeFoldableLayout() {
         lifecycleScope.launch {
@@ -924,22 +941,25 @@ abstract class PageActivity : AppCompatActivity() {
 
     private fun dispatchFoldLayout() {
         (pageView as? FoldAwareView)?.onFoldLayoutChanged(foldState)
-        (pageView as? LayoutMetricsAwareView)?.onWindowWidthChanged(currentWindowWidthDp())
+        (pageView as? LayoutMetricsAwareView)?.onWindowWidthChanged(currentContentWidthDp())
         playerOverlay.onFoldLayoutChanged(foldState)
     }
 
     private fun applyResponsiveLayout() {
         val density = resources.displayMetrics.density.coerceAtLeast(1f)
-        val shellWidthDp = if (foldState.isBook && foldState.hingeStartX > 0) {
-            (foldState.hingeStartX / density).roundToInt()
+        val windowWidthDp = currentWindowWidthDp()
+        val windowWidthPx = (windowWidthDp * density).roundToInt()
+        // Book: bản lề dọc nằm giữa hai pane; đẩy toàn bộ shell sang pane phải
+        // (tránh rail 1dp và tránh page_main đè lên hinge).
+        foldLeftInsetPx = if (foldState.separatesHorizontally) {
+            foldState.hingeEndX.coerceIn(0, windowWidthPx)
         } else {
-            currentWindowWidthDp()
+            0
         }
+        val shellWidthDp = ((windowWidthPx - foldLeftInsetPx) / density).roundToInt()
         widthClass = windowWidthClassForWidth(shellWidthDp)
         val wide = widthClass != WindowWidthClass.Compact
-        // Khi hinge separating, điều hướng nằm hẳn trong pane trái (rail) để
-        // không đặt touch target lên vùng gập.
-        val useRailOnly = foldState.isSeparating
+        val useRailOnly = foldState.separatesHorizontally
 
         sideNav.visibility = if (wide || useRailOnly) View.VISIBLE else View.GONE
         bottomNav.visibility = if (wide || useRailOnly) View.GONE else View.VISIBLE
@@ -955,23 +975,21 @@ abstract class PageActivity : AppCompatActivity() {
         }
 
         if (sideNav.visibility == View.VISIBLE) {
+            // Rail/drawer luôn giữ chiều rộng thiết kế, không co giãn theo tọa độ hinge.
             val params = sideNav.layoutParams
-            params.width = if (useRailOnly && foldState.isBook) {
-                foldState.hingeStartX.coerceAtLeast(1)
-            } else {
-                resources.getDimensionPixelSize(
-                    if (widthClass == WindowWidthClass.Expanded) {
-                        R.dimen.page_drawer_width
-                    } else {
-                        R.dimen.page_rail_width
-                    }
-                )
-            }
+            params.width = resources.getDimensionPixelSize(
+                if (drawer.visibility == View.VISIBLE) {
+                    R.dimen.page_drawer_width
+                } else {
+                    R.dimen.page_rail_width
+                }
+            )
             sideNav.layoutParams = params
         }
 
         updateNavigationSelection()
         applyBarAppearance()
+        ViewCompat.requestApplyInsets(pageRoot)
     }
 
     private fun applyBarAppearance() {
@@ -988,26 +1006,25 @@ abstract class PageActivity : AppCompatActivity() {
             val bars = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
             )
-            val railBase = dp(4)
-            val drawerBase = dp(8)
+            val railBase = dp(PureDesign.Space.xs)
+            val drawerBase = dp(PureDesign.Space.sm)
 
-            pageRoot.setPadding(bars.left, 0, bars.right, 0)
+            pageRoot.setPadding(bars.left + foldLeftInsetPx, 0, bars.right, 0)
             contentContainer.updatePadding(top = bars.top)
 
-            if (widthClass == WindowWidthClass.Compact) {
-                pageMain.updatePadding(bottom = 0)
-                bottomNav.updatePadding(bottom = bars.bottom)
-                rail.updatePadding(top = railBase, bottom = railBase)
-                drawer.updatePadding(top = drawerBase, bottom = drawerBase)
-            } else {
-                pageMain.updatePadding(bottom = bars.bottom)
-                bottomNav.updatePadding(bottom = 0)
-                rail.updatePadding(top = bars.top + railBase, bottom = bars.bottom + railBase)
-                drawer.updatePadding(
-                    top = bars.top + drawerBase,
-                    bottom = bars.bottom + drawerBase
-                )
-            }
+            // Chia inset theo thanh điều hướng THỰC sự hiển thị, không theo
+            // widthClass: compact + rail (fold) vẫn cần bottom inset cho pageMain.
+            val bottomNavVisible = bottomNav.visibility == View.VISIBLE
+            pageMain.updatePadding(bottom = if (bottomNavVisible) 0 else bars.bottom)
+            bottomNav.updatePadding(bottom = if (bottomNavVisible) bars.bottom else 0)
+            rail.updatePadding(
+                top = bars.top + railBase,
+                bottom = bars.bottom + railBase
+            )
+            drawer.updatePadding(
+                top = bars.top + drawerBase,
+                bottom = bars.bottom + drawerBase
+            )
             insets
         }
         // Overlay là sibling của pageRoot nên không nhận inset từ listener trên;
@@ -1025,7 +1042,7 @@ abstract class PageActivity : AppCompatActivity() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         applyResponsiveLayout()
-        (pageView as? LayoutMetricsAwareView)?.onWindowWidthChanged(currentWindowWidthDp())
+        (pageView as? LayoutMetricsAwareView)?.onWindowWidthChanged(currentContentWidthDp())
         ViewCompat.requestApplyInsets(pageRoot)
         ViewCompat.requestApplyInsets(playerOverlay)
         // Trình phát xoay tự do theo màn hình nên cập nhật lại bố cục và inset

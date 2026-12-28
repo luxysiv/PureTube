@@ -18,10 +18,11 @@ internal fun Context.dp(value: Float): Int =
     (value * resources.displayMetrics.density).roundToInt()
 
 /**
- * Chiều rộng cửa sổ hiện tại tính bằng dp. Ưu tiên window metrics của Activity
- * (đúng trong split-screen/fold), fallback về configuration cho preview/tooling.
+ * Chiều rộng thực của pane nội dung tính bằng dp (đã trừ rail/drawer/hinge).
+ * Khi view chưa đo xong, fallback về window metrics của Activity rồi configuration.
  */
-internal fun View.currentWindowWidthDp(): Int {
+internal fun View.currentContentWidthDp(): Int {
+    if (width > 0) return (width / resources.displayMetrics.density).roundToInt()
     var ctx = context
     while (ctx is ContextWrapper && ctx !is Activity) ctx = ctx.baseContext
     if (ctx is Activity) {

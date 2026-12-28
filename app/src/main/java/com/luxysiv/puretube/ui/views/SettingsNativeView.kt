@@ -21,9 +21,9 @@ import com.luxysiv.puretube.R
 import com.luxysiv.puretube.data.model.SponsorCategory
 import com.luxysiv.puretube.data.model.SponsorMode
 import com.luxysiv.puretube.player.PurePlayerState
-import com.luxysiv.puretube.ui.adaptive.WindowWidthClass
-import com.luxysiv.puretube.ui.adaptive.settingsColumnsForWidth
-import com.luxysiv.puretube.ui.adaptive.windowWidthClassForWidth
+import com.luxysiv.puretube.ui.design.ContentMetrics
+import com.luxysiv.puretube.ui.design.DesignWidthClass
+import com.luxysiv.puretube.ui.design.PureDesign
 import com.luxysiv.puretube.util.Formatters
 
 /** Toàn bộ trạng thái cài đặt mà màn hình cần hiển thị. */
@@ -171,21 +171,16 @@ class SettingsNativeView @JvmOverloads constructor(
 
     override fun onWindowWidthChanged(widthDp: Int) = updateLayoutMetrics(widthDp)
 
-    fun updateLayoutMetrics(widthDp: Int = currentWindowWidthDp()) {
-        val widthClass = windowWidthClassForWidth(widthDp)
-        // §4.3: Expanded tách nhóm cài đặt sang pane trái; phần nội dung bên
-        // phải hẹp hơn nên dùng 1 cột để giữ chú thích dễ đọc.
-        val useSupportingPane = widthClass == WindowWidthClass.Expanded
+    fun updateLayoutMetrics(widthDp: Int = currentContentWidthDp()) {
+        val metrics = ContentMetrics.ofContent(widthDp)
+        // §4.3: Expanded tách nhóm cài đặt sang pane trái; nội dung luôn 1 cột
+        // để giữ chú thích dễ đọc.
+        val useSupportingPane = metrics.widthClass == DesignWidthClass.Expanded
         settingsNav.visibility = if (useSupportingPane) View.VISIBLE else View.GONE
         navDivider.visibility = if (useSupportingPane) View.VISIBLE else View.GONE
-        val newColumns = if (useSupportingPane) 1 else settingsColumnsForWidth(widthDp)
-        val padding = context.dp(
-            when (widthClass) {
-                WindowWidthClass.Compact -> 16f
-                WindowWidthClass.Medium -> 24f
-                WindowWidthClass.Expanded -> 32f
-            }
-        )
+        val newColumns = 1
+        val padding = context.dp(metrics.edgePaddingDp.toFloat())
+        val spacing = context.dp(PureDesign.Space.sm.toFloat())
 
         if (newColumns != columns || list.layoutManager == null) {
             columns = newColumns
@@ -196,14 +191,10 @@ class SettingsNativeView @JvmOverloads constructor(
             }
             list.layoutManager = manager
         }
-        if (list.itemDecorationCount == 0) {
-            list.addItemDecoration(SpacingItemDecoration(context.dp(8f)))
-        }
-        list.setPadding(
-            padding - context.dp(4f),
-            context.dp(4f),
-            padding - context.dp(4f),
-            context.dp(32f)
+        list.applyGridSpacing(
+            horizontalSpacingPx = spacing,
+            edgePaddingPx = padding,
+            bottomEdgePx = spacing + context.dp(24f)
         )
         if (useSupportingPane) refreshNav()
         adapter.notifyDataSetChanged()

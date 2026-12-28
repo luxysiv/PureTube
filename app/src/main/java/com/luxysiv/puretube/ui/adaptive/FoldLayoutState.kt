@@ -7,7 +7,7 @@ import androidx.window.layout.FoldingFeature
  * Trạng thái gập được đẩy từ `PageActivity` xuống các View nhạy fold.
  *
  * Không đoán posture bằng breakpoint: mọi giá trị đều đến từ `FoldingFeature`
- * của Jetpack WindowManager (§4.6). Với màn hình thường, [NONE] là giá trị mặc định.
+ * của Jetpack WindowManager. Với màn hình thường, [NONE] là giá trị mặc định.
  */
 data class FoldLayoutState(
     val isSeparating: Boolean = false,
@@ -24,6 +24,19 @@ data class FoldLayoutState(
     val hingeStartY: Int get() = hingeBounds?.top ?: 0
     val hingeEndY: Int get() = hingeBounds?.bottom ?: 0
 
+    /** Đường gập nằm ngang (tabletop): bounds rộng và thấp, chia màn hình trên/dưới. */
+    val isHorizontalHinge: Boolean
+        get() = hingeBounds != null && hingeWidthPx > hingeHeightPx && hingeHeightPx > 0
+
+    /** Đường gập nằm dọc (book / dual-screen): bounds cao và hẹp, chia trái/phải. */
+    val isVerticalHinge: Boolean
+        get() = hingeBounds != null && hingeHeightPx > hingeWidthPx && hingeWidthPx > 0
+
+    /** Book: tách pane trái/phải quanh đường gập dọc. */
+    val separatesHorizontally: Boolean get() = isSeparating && isVerticalHinge
+    /** Tabletop: tách pane trên/dưới quanh đường gập ngang. */
+    val separatesVertically: Boolean get() = isSeparating && isHorizontalHinge
+
     companion object {
         val NONE = FoldLayoutState()
 
@@ -39,7 +52,8 @@ data class FoldLayoutState(
                     feature.state == FoldingFeature.State.HALF_OPENED,
                 isFullOcclusion =
                     feature.occlusionType == FoldingFeature.OcclusionType.FULL,
-                hingeBounds = if (feature.isSeparating) Rect(feature.bounds) else null
+                // Giữ bounds cả khi không separating để biết vị trí nếp gập.
+                hingeBounds = Rect(feature.bounds)
             )
         }
     }
