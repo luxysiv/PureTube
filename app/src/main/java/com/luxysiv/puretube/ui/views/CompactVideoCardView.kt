@@ -9,6 +9,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
+import androidx.core.content.ContextCompat
 import coil.load
 import com.luxysiv.puretube.R
 import com.luxysiv.puretube.data.model.VideoItem
@@ -50,6 +51,7 @@ class CompactVideoCardView @JvmOverloads constructor(
      */
     private var thumbnailUrl: String? = null
     private var desktopRelated = false
+    private var playlistPanelItem = false
 
     init {
         orientation = HORIZONTAL
@@ -91,8 +93,22 @@ class CompactVideoCardView @JvmOverloads constructor(
      */
     fun setDesktopRelatedStyle() {
         desktopRelated = true
+        playlistPanelItem = false
         setPadding(0, context.dp(6f), 0, context.dp(6f))
         titleView.maxLines = 3
+    }
+
+    /**
+     * Item `ytd-playlist-panel-video-renderer` của cột phải desktop:
+     * thumbnail 100x56, tiêu đề 2 dòng, không nút menu để chừa chỗ cho chữ,
+     * nền tôn lên mục đang phát.
+     */
+    fun setPlaylistPanelStyle() {
+        desktopRelated = false
+        playlistPanelItem = true
+        setPadding(0, context.dp(4f), context.dp(4f), context.dp(4f))
+        titleView.maxLines = 2
+        menuButton.visibility = View.GONE
     }
 
     fun bind(
@@ -110,8 +126,15 @@ class CompactVideoCardView @JvmOverloads constructor(
         this.isCurrent = isCurrent
         this.actions = actions
 
+        background = if (playlistPanelItem && isCurrent) {
+            ContextCompat.getDrawable(context, R.drawable.bg_chip)
+        } else {
+            null
+        }
+
         val configuration = resources.configuration
         val thumbnailWidth = when {
+            playlistPanelItem -> 100
             desktopRelated -> 168
             configuration.screenWidthDp >= 600 -> 144
             else -> 128

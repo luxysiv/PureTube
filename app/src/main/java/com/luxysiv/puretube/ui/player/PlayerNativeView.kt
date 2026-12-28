@@ -108,6 +108,13 @@ class PlayerNativeView @JvmOverloads constructor(
     private val secondaryPane: FrameLayout
     private val secondaryScroll: ScrollView
     private val secondaryContainer: LinearLayout
+    /** Panel danh sách phát `ytd-playlist-panel-renderer` của màn hình lớn. */
+    private val playlistPanel: LinearLayout
+    private val playlistPanelHeader: View
+    private val playlistPanelNext: TextView
+    private val playlistPanelSubtitle: TextView
+    private val playlistPanelToggle: ImageView
+    private val playlistPanelList: LinearLayout
 
     private val infoView: View
     private val infoTitle: TextView
@@ -218,6 +225,8 @@ class PlayerNativeView @JvmOverloads constructor(
     private var inPip = false
     private var twoColumn = false
     private var desktopTwoColumn = false
+    private var playlistPanelExpanded = true
+    private var playlistPanelSignature: String? = null
     private var foldState = FoldLayoutState.NONE
 
     /** Tiến độ hiệu ứng thu nhỏ 0..1 và bản ghi vị trí gốc của khung video. */
@@ -428,6 +437,16 @@ class PlayerNativeView @JvmOverloads constructor(
         secondaryPane = findViewById(R.id.player_secondary_pane)
         secondaryScroll = findViewById(R.id.player_secondary_scroll)
         secondaryContainer = findViewById(R.id.player_secondary_container)
+        playlistPanel = findViewById(R.id.player_playlist_panel)
+        playlistPanelHeader = findViewById(R.id.player_playlist_panel_header)
+        playlistPanelNext = findViewById(R.id.player_playlist_panel_next)
+        playlistPanelSubtitle = findViewById(R.id.player_playlist_panel_subtitle)
+        playlistPanelToggle = findViewById(R.id.player_playlist_panel_toggle)
+        playlistPanelList = findViewById(R.id.player_playlist_panel_list)
+        playlistPanelHeader.setOnClickListener {
+            playlistPanelExpanded = !playlistPanelExpanded
+            applyPlaylistPanelExpanded()
+        }
 
         playerHud = PlayerHudView(context)
         videoContainer.addView(
@@ -596,6 +615,7 @@ class PlayerNativeView @JvmOverloads constructor(
         this.watchProgress = watchProgress
         renderPlayer()
         renderDetails()
+        renderPlaylistPanel()
         refreshDescriptionSheet()
         refreshMixSheet()
     }
@@ -1431,6 +1451,7 @@ class PlayerNativeView @JvmOverloads constructor(
         detailsSheet.translationX = 0f
         detailsSheet.translationY = 0f
         secondaryPane.alpha = 1f
+        playlistPanel.alpha = 1f
         if (!fullscreenDragActive && !fullscreenTransitionActive) {
             fullscreenDragProgress = if (fullscreen) 1f else 0f
         }
@@ -1448,11 +1469,16 @@ class PlayerNativeView @JvmOverloads constructor(
 
         if (!fullscreen && !inPip) {
             applyEmbeddedDetailsStyling(twoColumn, geometry.desktop)
-            reparentRelatedViews(desktop = geometry.desktop)
+            reparentRelatedViews(
+                desktop = geometry.desktop,
+                wideTwoColumn = geometry.twoColumn
+            )
+            renderPlaylistPanel()
         } else {
             detailsHeader.visibility = if (twoColumn) View.GONE else View.VISIBLE
             upNextOverlay.visibility = View.GONE
             upNextBar.visibility = View.GONE
+            playlistPanel.visibility = View.GONE
         }
         // Desktop: cột chính phẳng cùng nền trang (không bo góc sheet), cột phải
         // là sidebar liên quan tách biệt; tablet/mobile giữ sheet bo góc như cũ.
@@ -1494,7 +1520,9 @@ class PlayerNativeView @JvmOverloads constructor(
             lp.height = FrameLayout.LayoutParams.MATCH_PARENT
             detailsSheet.layoutParams = lp
 
-            secondaryPane.visibility = if (geometry.desktop && relatedContainer.childCount > 0) {
+            secondaryPane.visibility = if (geometry.desktop &&
+                (relatedContainer.childCount > 0 || playlistPanel.visibility == View.VISIBLE)
+            ) {
                 View.VISIBLE
             } else {
                 View.GONE
@@ -1751,7 +1779,10 @@ class PlayerNativeView @JvmOverloads constructor(
         relatedHeader.visibility = if (showRelated) View.VISIBLE else View.GONE
         relatedContainer.visibility = if (showRelated) View.VISIBLE else View.GONE
         if (showRelated) {
-            reparentRelatedViews(desktop = desktopTwoColumn)
+            reparentRelatedViews(
+                desktop = desktopTwoColumn,
+                wideTwoColumn = twoColumn
+            )
             relatedContainer.removeAllViews()
             related.forEach { relatedVideo ->
                 val actions = videoCardActions(
@@ -1799,10 +1830,14 @@ class PlayerNativeView @JvmOverloads constructor(
         } else {
             secondaryPane.visibility = View.GONE
         }
+        renderPlaylistPanel()
     }
 
-    /** Chuyển danh sách liên quan giữa cột phải desktop và sheet mobile/tablet. */
-    private fun reparentRelatedViews(desktop: Boolean) {
+    /**
+     * Chuyển danh sách liên quan và panel playlist giữa cột phải desktop, cột
+     * thông tin tablet 2 cột và sheet mobile 1 cột.
+     */
+    private fun reparentRelatedViews(desktop: Boolean, wideTwoColumn: Boolean = desktop) {
         val target = if (desktop) secondaryContainer else detailsContainer
         if (relatedHeader.parent !== target) {
             (relatedHeader.parent as? ViewGroup)?.removeView(relatedHeader)
@@ -1814,6 +1849,86 @@ class PlayerNativeView @JvmOverloads constructor(
                 relatedContainer,
                 if (desktop) matchWrap(top = 0) else fullBleedWrap(top = 0)
             )
+        }
+        val panelTarget = when {
+            desktop || wideTwoColumn -> target
+            else -> null
+        }
+        if (panelTarget == null) {
+            (playlistPanel.parent as? ViewGroup)?.removeView(playlistPanel)
+            playlistPanel.visibility = View.GONE
+        } else if (playlistPanel.parent !== panelTarget) {
+            (playlistPanel.parent as? ViewGroup)?.removeView(playlistPanel)
+            panelTarget.addView(playlistPanel, 0, matchWrap(top = 0))
+        }
+    }
+
+    private fun applyPlaylistPanelExpanded() {
+        playlistPanelList.visibility = if (playlistPanelExpanded) View.VISIBLE else View.GONE
+        playlistPanelToggle.rotation = if (playlistPanelExpanded) 180f else 0f
+    }
+
+    /**
+     * Dựng `ytd-playlist-panel-renderer` trong cột phải màn hình lớn: tiêu đề
+     * "Tiếp theo:" + nguồn playlist/mix, rồi danh sách video compact đánh dấu
+     * mục đang phát. Chỉ cập nhật khi nội dung hàng đợi thực sự đổi.
+     */
+    private fun renderPlaylistPanel() {
+        val content = queueSheetContent()
+        val wideVisible = twoColumn &&
+            (fullscreenTransitionActive || (!fullscreen && !inPip)) &&
+            content != null
+        if (!wideVisible) {
+            playlistPanel.visibility = View.GONE
+            playlistPanelSignature = null
+            return
+        }
+        val next = queue.nextVideo
+        val currentId = state.currentVideo?.id
+        val signature = buildString {
+            append(content.title).append('|').append(content.countText).append('|')
+            append(next?.id).append('|').append(currentId).append('|')
+            append(playlistPanelExpanded).append('|')
+            content.videos.forEach { append(it.id).append(',') }
+            append('|').append(favoriteIds.hashCode()).append('|')
+            append(watchLaterIds.hashCode()).append('|')
+            append(watchProgress.hashCode())
+        }
+        if (signature == playlistPanelSignature) {
+            playlistPanel.visibility = View.VISIBLE
+            return
+        }
+        playlistPanelSignature = signature
+        playlistPanel.visibility = View.VISIBLE
+        playlistPanelNext.text = if (next != null) {
+            getString(R.string.player_up_next_label, next.title)
+        } else {
+            content.title
+        }
+        playlistPanelSubtitle.text = listOf(content.title, content.countText)
+            .filter { it.isNotBlank() }
+            .joinToString(" • ")
+        applyPlaylistPanelExpanded()
+        playlistPanelList.removeAllViews()
+        content.videos.forEach { listVideo ->
+            val card = CompactVideoCardView(context).apply { setPlaylistPanelStyle() }
+            card.bind(
+                video = listVideo,
+                isFavorite = favoriteIds.contains(listVideo.id),
+                isWatchLater = watchLaterIds.contains(listVideo.id),
+                progressFraction = watchProgress[listVideo.id] ?: 0f,
+                isCurrent = listVideo.id == currentId,
+                actions = videoCardActions(
+                    onClick = { onSelectVideo(it) },
+                    onToggleFavorite = onToggleFavorite,
+                    onToggleWatchLater = onToggleWatchLater,
+                    onShare = { shareVideo(context, it) },
+                    currentVideoId = currentId,
+                    onPlayNext = onPlayNext,
+                    onAddToQueue = onAddToQueue
+                )
+            )
+            playlistPanelList.addView(card, matchWrap(top = 0))
         }
     }
 
@@ -3235,6 +3350,7 @@ class PlayerNativeView @JvmOverloads constructor(
         detailsSheet.translationY = 0f
         detailsSheet.alpha = 1f
         secondaryPane.alpha = 1f
+        playlistPanel.alpha = 1f
         if (wasActive && restoreLayout) updateLayoutMetrics()
     }
 
@@ -3300,8 +3416,12 @@ class PlayerNativeView @JvmOverloads constructor(
 
         captureFullscreenTransitionBounds()
         applyEmbeddedDetailsStyling(transitionTwoColumn, transitionDesktopTwoColumn)
-
+        reparentRelatedViews(
+            desktop = transitionDesktopTwoColumn,
+            wideTwoColumn = transitionTwoColumn
+        )
         fullscreenTransitionActive = true
+        renderPlaylistPanel()
         applyFullscreenTransitionProgress(startProgress)
         windowInsets?.let { applyInsetsToContentAndHud(it) }
 
@@ -3339,6 +3459,7 @@ class PlayerNativeView @JvmOverloads constructor(
         detailsSheet.translationY = 0f
         detailsSheet.alpha = 1f
         secondaryPane.alpha = 1f
+        playlistPanel.alpha = 1f
         windowInsets?.let { applyWindowInsets(it) } ?: updateLayoutMetrics()
     }
 
@@ -3418,6 +3539,7 @@ class PlayerNativeView @JvmOverloads constructor(
             detailsSheet.translationY = 0f
             detailsSheet.alpha = 1f - progress
             secondaryPane.alpha = 1f - progress
+            playlistPanel.alpha = 1f - progress
         } else {
             val top = (transitionEmbeddedTop * (1f - progress)).roundToInt()
             val embeddedBottom = transitionEmbeddedTop + transitionEmbeddedHeight
@@ -3459,6 +3581,7 @@ class PlayerNativeView @JvmOverloads constructor(
             detailsSheet.alpha = 1f - progress
             detailsSheet.translationY = progress * context.dp(24f)
             secondaryPane.alpha = 1f - progress
+            playlistPanel.alpha = 1f - progress
         }
     }
 
@@ -3508,13 +3631,14 @@ class PlayerNativeView @JvmOverloads constructor(
             fullscreenDragProgress = target
             detailsSheet.visibility = if (toFullscreen) View.GONE else View.VISIBLE
             secondaryPane.visibility = if (toFullscreen || !desktopTwoColumn ||
-                relatedContainer.childCount == 0
+                (relatedContainer.childCount == 0 && playlistPanel.visibility != View.VISIBLE)
             ) {
                 View.GONE
             } else {
                 View.VISIBLE
             }
             secondaryPane.alpha = 1f
+            playlistPanel.alpha = 1f
             detailsSheet.alpha = 1f
             detailsSheet.translationX = 0f
             detailsSheet.translationY = 0f

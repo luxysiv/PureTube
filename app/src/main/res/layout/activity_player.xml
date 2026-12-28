@@ -84,6 +84,18 @@
                 android:layout_height="wrap_content" />
 
             <!--
+                ytd-playlist-panel-renderer đặt ở đầu cột phải trên màn hình
+                lớn; PlayerNativeView chuyển nó vào cột sidebar hoặc cột thông
+                tin tuỳ kích thước cửa sổ.
+            -->
+            <include
+                android:id="@+id/player_playlist_panel"
+                layout="@layout/view_player_playlist_panel"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:visibility="gone" />
+
+            <!--
                 Cột phải của ytd-watch-grid trên màn hình rộng (desktop): danh
                 sách video liên quan dạng compact, tách khỏi cột chính chứa
                 player/tiêu đề/bình luận.
