@@ -14,10 +14,25 @@
     <color name="pure_surface_container_high">#FF322E2E</color>
     <color name="pure_tertiary">#FF7DD6C0</color>
 
+    <!-- Shimmer skeleton cho Trang chủ/danh sách (bản tối). -->
+    <color name="pure_shimmer_base">#FF262323</color>
+    <color name="pure_shimmer_highlight">#FF322E2E</color>
+
+    <!-- Chip bar kiểu m.youtube.com: chip thường nền tối, chip chọn nền sáng chữ tối. -->
+    <color name="pure_chip_background">#FF2A2626</color>
+    <color name="pure_chip_selected">#FFF2ECEB</color>
+    <color name="pure_badge_duration">#99000000</color>
+    <!-- Entry point nổi lấy màu từ khung hình video (bản tối). -->
+    <color name="pure_up_next_surface">#F2262222</color>
+    <color name="pure_up_next_icon">#FF4A2524</color>
+
     <color name="pure_hero_surface">#FF241E1E</color>
     <color name="pure_hero_stroke">#FF3A2A29</color>
     <color name="pure_card_stroke">#FF332D2D</color>
     <color name="pure_illustration_frame">#FF242121</color>
+    <color name="pure_mix_stack_1">#FF3A3333</color>
+    <color name="pure_mix_stack_2">#FF2E2929</color>
+    <color name="pure_sheet_handle">#3DF2ECEB</color>
 
     <color name="pure_avatar_1">#FFB3261E</color>
     <color name="pure_avatar_2">#FF1565C0</color>

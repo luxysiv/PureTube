@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- engagement-panel-drag-line: 40x4px, bo góc 4px, rgba(0,0,0,0.15). -->
+<!-- engagement-panel-drag-line: 40x4px, bo góc 4px, đổi màu theo sáng/tối. -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <solid android:color="#260F0F0F" />
+    <solid android:color="@color/pure_sheet_handle" />
     <corners android:radius="4dp" />
 </shape>

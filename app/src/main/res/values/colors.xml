@@ -31,6 +31,9 @@
     <color name="pure_hero_stroke">#FFF3DAD7</color>
     <color name="pure_card_stroke">#FFEAE3E2</color>
     <color name="pure_illustration_frame">#FFF6F1F0</color>
+    <color name="pure_mix_stack_1">#9C8D8A</color>
+    <color name="pure_mix_stack_2">#B8AAA7</color>
+    <color name="pure_sheet_handle">#260F0F0F</color>
 
     <!-- Bảng màu nền avatar khi kênh chưa có ảnh; màu là nội dung, không phải tín hiệu UI. -->
     <color name="pure_avatar_1">#FFB3261E</color>
