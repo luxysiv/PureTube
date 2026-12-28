@@ -121,6 +121,7 @@
 
     <!-- Danh sách phát -->
     <string name="playlist_label">Danh sách phát</string>
+    <string name="playlist_label_mix">Tuyển tập</string>
     <string name="playlist_video_count">%1$d video</string>
     <string name="playlist_back">Quay lại</string>
     <string name="playlist_empty">Danh sách phát chưa có video</string>

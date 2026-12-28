@@ -40,7 +40,7 @@ class PlaylistCardView @JvmOverloads constructor(
 
     init {
         orientation = HORIZONTAL
-        applyCardSurface(12f)
+        // Khớp m.youtube list item: phẳng, không nền card nổi.
         LayoutInflater.from(context).inflate(R.layout.view_playlist_card, this, true)
 
         thumbnailContainer = findViewById(R.id.playlist_thumbnail_container)

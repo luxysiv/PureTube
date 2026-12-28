@@ -3,39 +3,59 @@ package com.luxysiv.puretube.ui.views
 import android.content.Context
 import android.util.AttributeSet
 import android.view.LayoutInflater
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import coil.load
 import com.luxysiv.puretube.R
 import com.luxysiv.puretube.data.model.HomeMix
 import com.luxysiv.puretube.ui.components.mixDisplayTitle
 
-/** Thẻ "Danh sách kết hợp" native: bìa ghép 2x2 + tiêu đề + phụ đề. */
+/**
+ * Thẻ "Danh sách kết hợp" (RD mix) kiểu m.youtube collection lockup:
+ * stack 2 lớp + thumbnail 16:9 + badge "Tuyển tập", metadata bên dưới.
+ */
 class HomeMixCardView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
     defStyleAttr: Int = 0
 ) : LinearLayout(context, attrs, defStyleAttr) {
 
-    private val cover: MixCoverView
+    private val thumb: ImageView
     private val titleView: TextView
     private val subtitleView: TextView
+    private val badgeText: TextView
+    private val badgeIcon: ImageView
+    private var thumbnailUrl: String? = null
 
     init {
         orientation = VERTICAL
-        applyCardSurface()
         LayoutInflater.from(context).inflate(R.layout.view_home_mix_card, this, true)
-        cover = findViewById(R.id.mix_cover)
+        thumb = findViewById(R.id.mix_cover_image)
         titleView = findViewById(R.id.mix_title)
         subtitleView = findViewById(R.id.mix_subtitle)
+        badgeText = findViewById(R.id.mix_badge_text)
+        badgeIcon = findViewById(R.id.mix_badge_icon)
     }
 
     fun bind(mix: HomeMix, onClick: () -> Unit) {
-        cover.bind(mix.playlist.videos.take(4))
-        titleView.text = mixDisplayTitle(mix.playlist.title, mix.seed.title)
-        subtitleView.text = buildList {
-            mix.seed.channelTitle.takeIf { it.isNotBlank() }?.let(::add)
-            add(context.getString(R.string.playlist_label))
-        }.joinToString(" • ")
+        val seed = mix.seed
+        val cover = mix.playlist.videos.firstOrNull()?.thumbnailUrl?.takeIf { it.isNotBlank() }
+            ?: seed.thumbnailUrl
+        if (cover != thumbnailUrl) {
+            thumbnailUrl = cover
+            if (cover.isBlank()) thumb.setImageDrawable(null)
+            else thumb.load(cover) { crossfade(true) }
+        }
+
+        titleView.text = mixDisplayTitle(mix.playlist.title, seed.title)
+        // m.youtube mix: byline nghệ sĩ/kênh, nhãn "Danh sách phát".
+        val byline = seed.channelTitle.takeIf { it.isNotBlank() }
+        subtitleView.text = listOfNotNull(byline, context.getString(R.string.playlist_label))
+            .joinToString(" • ")
+
+        badgeText.text = context.getString(R.string.playlist_label_mix)
+        badgeIcon.setImageResource(R.drawable.ic_playlist_play)
         setOnClickListener { onClick() }
     }
 }
