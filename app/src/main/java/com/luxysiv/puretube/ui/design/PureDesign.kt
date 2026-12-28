@@ -62,6 +62,32 @@ object PureDesign {
         const val SubscriptionThreeColumns = 1010
         const val LibraryTwoColumns = 720
     }
+
+    /**
+     * Token HUD trình phát trích từ `ytp-delhi-modern` trong `.mht` watch:
+     * chrome dưới 72px (xsmall 64px), progress 6px ngay mép trên chrome,
+     * pill frosted `rgba(0,0,0,.3)` bo 28px, menu cài đặt bo 12px.
+     * Đồng bộ với `@dimen/pure_player_*` trong `res/values/dimens.xml`.
+     */
+    object Player {
+        const val chromeBottomFull = 72
+        const val chromeBottomCompact = 64
+        const val progressHeight = 6
+        const val progressTouchHeight = 48
+        const val pillHeightFull = 48
+        const val pillHeightCompact = 40
+        const val pillRadius = 28
+        const val gradientTop = 48
+        const val gradientBottom = 61
+        const val topBar = 56
+        const val centerButtonWidth = 68
+        const val centerButtonHeight = 48
+        const val settingsRadius = 12
+        const val settingsItemHeight = 48
+        const val settingsMenuRight = 12
+        const val settingsMenuBottom = 78
+        const val liveDot = 6
+    }
 }
 
 enum class DesignWidthClass { Compact, Medium, Expanded }

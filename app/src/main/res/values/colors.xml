@@ -72,9 +72,13 @@
     <color name="pure_player_surface_soft">#80090B10</color>
     <color name="pure_player_ripple">#40FFFFFF</color>
     <color name="pure_player_ripple_faint">#26FFFFFF</color>
-    <color name="pure_player_live_badge">#FFC62828</color>
-    <!-- Đỏ sáng cho thanh seek/núm kéo trên nền video, không đổi theo chủ đề. -->
-    <color name="pure_player_accent">#FFFF6B66</color>
+    <color name="pure_player_live_badge">#FFE1002D</color>
+    <!-- Đỏ YouTube chính hiệu cho thanh seek/núm kéo trên nền video. -->
+    <color name="pure_player_accent">#FFFF0033</color>
+    <color name="pure_player_accent_end">#FFFF2791</color>
+    <color name="pure_player_pill">#4D000000</color>
+    <color name="pure_player_pressed_indicator">#FFE1002D</color>
+    <color name="pure_player_center_fill">#CC212121</color>
     <color name="pure_player_surface_pill">#EB0B0E14</color>
 
     <!-- Màu phân loại đoạn SponsorBlock: nội dung dữ liệu, dùng chung sáng/tối. -->

@@ -1,33 +1,39 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+    Thanh tua kiểu YouTube (`ytp-delhi-modern`): rãnh 6dp, đoạn đã đệm
+    rgba(255,255,255,.4), đoạn đã phát đỏ #ff0033. Gradient đỏ 80% → hồng
+    #ff2791 theo đúng chiều rộng tổng được vẽ trong PlayerSeekBar.onDraw().
+    Chiều cao vùng chạm do SeekBar giữ 48dp, rãnh nằm sát mép dưới.
+-->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item
         android:id="@android:id/background"
         android:gravity="center_vertical"
-        android:height="3dp">
+        android:height="@dimen/pure_player_progress_height">
         <shape android:shape="rectangle">
-            <solid android:color="@color/pure_player_ripple" />
-            <corners android:radius="2dp" />
+            <solid android:color="@color/pure_player_pill" />
+            <corners android:radius="3dp" />
         </shape>
     </item>
     <item
         android:id="@android:id/secondaryProgress"
         android:gravity="center_vertical"
-        android:height="3dp">
+        android:height="@dimen/pure_player_progress_height">
         <clip>
             <shape android:shape="rectangle">
-                <solid android:color="@color/pure_player_scrim_medium" />
-                <corners android:radius="2dp" />
+                <solid android:color="#66FFFFFF" />
+                <corners android:radius="3dp" />
             </shape>
         </clip>
     </item>
     <item
         android:id="@android:id/progress"
         android:gravity="center_vertical"
-        android:height="3dp">
+        android:height="@dimen/pure_player_progress_height">
         <clip>
             <shape android:shape="rectangle">
                 <solid android:color="@color/pure_player_accent" />
-                <corners android:radius="2dp" />
+                <corners android:radius="3dp" />
             </shape>
         </clip>
     </item>

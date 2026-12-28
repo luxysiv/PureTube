@@ -1416,6 +1416,12 @@ class PlayerNativeView @JvmOverloads constructor(
         } else {
             renderUpNext()
         }
+        // `ytd-watch-metadata` title-headline-l 20sp/28sp trên desktop,
+        // title-headline-m 18sp/24sp trên mobile.
+        infoTitle.setTextSize(
+            TypedValue.COMPLEX_UNIT_SP,
+            if (desktop) 20f else 18f
+        )
         detailsContainer.setPadding(
             context.dp(if (desktop) 0f else if (twoCol) 20f else 16f),
             context.dp(if (desktop) 8f else if (twoCol) 16f else 4f),
@@ -2959,8 +2965,8 @@ class PlayerNativeView @JvmOverloads constructor(
         val skipRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(context.dp(4f), context.dp(4f), context.dp(4f), context.dp(4f))
-            minimumHeight = context.dp(52f)
+            setPadding(context.dp(8f), context.dp(4f), context.dp(8f), context.dp(4f))
+            minimumHeight = context.dp(PureDesign.Player.settingsItemHeight.toFloat())
         }
         skipRow.addView(TextView(context).apply {
             text = getString(R.string.player_skip_silence)
@@ -3123,8 +3129,8 @@ class PlayerNativeView @JvmOverloads constructor(
         val row = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(context.dp(4f), context.dp(4f), context.dp(4f), context.dp(4f))
-            minimumHeight = context.dp(52f)
+            setPadding(context.dp(8f), context.dp(4f), context.dp(8f), context.dp(4f))
+            minimumHeight = context.dp(PureDesign.Player.settingsItemHeight.toFloat())
             isClickable = true
             contentDescription = title
             setOnClickListener { onClick() }
@@ -3160,7 +3166,8 @@ class PlayerNativeView @JvmOverloads constructor(
         return LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = context.dp(52f)
+            minimumHeight = context.dp(PureDesign.Player.settingsItemHeight.toFloat())
+            setPadding(context.dp(8f), context.dp(4f), context.dp(8f), context.dp(4f))
             isClickable = true
             contentDescription = label
             setOnClickListener { onClick() }

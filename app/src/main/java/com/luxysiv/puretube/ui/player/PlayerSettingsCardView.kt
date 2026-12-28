@@ -43,7 +43,8 @@ class PlayerSettingsCardView(context: Context) : FrameLayout(context) {
     /** Nơi [PlayerNativeView] dựng nội dung (danh sách hoặc lựa chọn chi tiết). */
     val content = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(context.dp(20f), context.dp(4f), context.dp(20f), context.dp(12f))
+        // `.ytp-delhi-modern .ytp-settings-menu .ytp-panel-menu { padding: 8px }`
+        setPadding(context.dp(8f), context.dp(4f), context.dp(8f), context.dp(8f))
     }
 
     private val scroll = MaxHeightScrollView(context).apply {
@@ -104,7 +105,7 @@ class PlayerSettingsCardView(context: Context) : FrameLayout(context) {
             isClickable = true
             isFocusable = true
             contentDescription = context.getString(R.string.player_settings_drag_hint)
-            setPadding(context.dp(12f), context.dp(10f), context.dp(12f), context.dp(6f))
+            setPadding(context.dp(12f), context.dp(6f), context.dp(12f), context.dp(4f))
             setOnClickListener { requestDismiss() }
         }
 
@@ -200,8 +201,8 @@ class PlayerSettingsCardView(context: Context) : FrameLayout(context) {
                 LayoutParams.MATCH_PARENT,
                 LayoutParams.WRAP_CONTENT
             ).apply {
-                leftMargin = context.dp(20f)
-                rightMargin = context.dp(20f)
+                leftMargin = context.dp(8f)
+                rightMargin = context.dp(8f)
                 bottomMargin = context.dp(8f)
             }
         )

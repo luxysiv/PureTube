@@ -38,4 +38,21 @@
     <dimen name="pure_watch_sidebar_min">300dp</dimen>
     <dimen name="pure_watch_sidebar_max">402dp</dimen>
     <dimen name="pure_watch_primary_max">1280dp</dimen>
+
+    <!-- HUD player theo ytp-delhi-modern (đồng bộ PureDesign.Player). -->
+    <dimen name="pure_player_chrome_bottom_full">72dp</dimen>
+    <dimen name="pure_player_chrome_bottom_compact">64dp</dimen>
+    <dimen name="pure_player_progress_height">6dp</dimen>
+    <dimen name="pure_player_progress_touch">48dp</dimen>
+    <dimen name="pure_player_pill_height_full">48dp</dimen>
+    <dimen name="pure_player_pill_height_compact">40dp</dimen>
+    <dimen name="pure_player_pill_radius">28dp</dimen>
+    <dimen name="pure_player_gradient_top">48dp</dimen>
+    <dimen name="pure_player_gradient_bottom">61dp</dimen>
+    <dimen name="pure_player_top_bar">56dp</dimen>
+    <dimen name="pure_player_center_width">68dp</dimen>
+    <dimen name="pure_player_center_height">48dp</dimen>
+    <dimen name="pure_player_settings_radius">12dp</dimen>
+    <dimen name="pure_player_settings_item">48dp</dimen>
+    <dimen name="pure_player_live_dot">6dp</dimen>
 </resources>

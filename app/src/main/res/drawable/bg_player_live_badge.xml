@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<shape xmlns:android="http://schemas.android.com/apk/res/android"
-    android:shape="rectangle">
-    <solid android:color="@color/pure_player_live_badge" />
-    <corners android:radius="@dimen/pure_space_xs" />
-</shape>
+<!-- Huy hiệu LIVE nằm trong pill thời gian: chấm đỏ #e1002d + chữ trắng. -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+    android:color="@color/pure_player_ripple">
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="@color/pure_player_pill" />
+            <corners android:radius="@dimen/pure_player_pill_radius" />
+        </shape>
+    </item>
+</ripple>

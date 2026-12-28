@@ -1,23 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Núm tua tròn 12dp màu đỏ YouTube, viền trắng mỏng để nổi trên mọi khung hình. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item>
         <shape android:shape="oval">
-            <solid android:color="@color/pure_player_scrim_control" />
-            <size
-                android:width="18dp"
-                android:height="18dp" />
-        </shape>
-    </item>
-    <item
-        android:bottom="2dp"
-        android:left="2dp"
-        android:right="2dp"
-        android:top="2dp">
-        <shape android:shape="oval">
-            <solid android:color="@color/pure_player_accent" />
+            <solid android:color="@color/pure_player_on_scrim" />
             <size
                 android:width="14dp"
                 android:height="14dp" />
+        </shape>
+    </item>
+    <item
+        android:bottom="1dp"
+        android:left="1dp"
+        android:right="1dp"
+        android:top="1dp">
+        <shape android:shape="oval">
+            <solid android:color="@color/pure_player_accent" />
+            <size
+                android:width="12dp"
+                android:height="12dp" />
         </shape>
     </item>
 </layer-list>

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Chấm tròn 6px đỏ nhãn hiệu YouTube (.ytp-live-badge::before). -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="oval">
+    <solid android:color="@color/pure_player_live_badge" />
+    <size
+        android:width="@dimen/pure_player_live_dot"
+        android:height="@dimen/pure_player_live_dot" />
+</shape>

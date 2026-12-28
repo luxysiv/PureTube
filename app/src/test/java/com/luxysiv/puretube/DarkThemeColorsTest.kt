@@ -93,6 +93,7 @@ class DayThemeContrastTest {
     }
     assertTrue("Nút đặc sáng", ratio(primary, onPrimary) >= 4.5)
     assertTrue("Huy hiệu LIVE sáng", ratio(live, onScrim) >= 4.5)
-    assertTrue("Huy hiệu LIVE không đổi giữa sáng/tối", live == Color.parseColor("#C62828"))
+    // Đỏ nhãn hiệu YouTube (.ytp-live-badge::before / --static-brand-red).
+    assertTrue("Huy hiệu LIVE không đổi giữa sáng/tối", live == Color.parseColor("#E1002D"))
   }
 }

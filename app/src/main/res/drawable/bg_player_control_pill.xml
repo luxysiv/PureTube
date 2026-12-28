@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Pill frosted của thanh điều khiển: rgba(0,0,0,.3), bo 28px như ytp-delhi-modern. -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+    android:color="@color/pure_player_ripple">
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="@color/pure_player_pill" />
+            <corners android:radius="@dimen/pure_player_pill_radius" />
+        </shape>
+    </item>
+</ripple>

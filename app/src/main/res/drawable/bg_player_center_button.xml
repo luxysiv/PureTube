@@ -1,12 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+    Nút play lớn giữa kh hình khi tạm dừng: 68x48px, bo 12px, nền #212121/80%
+    chuyển đỏ #f03 khi chạm, đúng `.ytp-large-play-button-bg` của YouTube.
+-->
 <ripple xmlns:android="http://schemas.android.com/apk/res/android"
-    android:color="@color/pure_player_ripple">
+    android:color="@color/pure_player_accent">
     <item>
-        <shape android:shape="oval">
-            <solid android:color="@color/pure_player_surface_soft" />
-            <stroke
-                android:width="1.5dp"
-                android:color="@color/pure_player_ripple" />
+        <shape android:shape="rectangle">
+            <solid android:color="@color/pure_player_center_fill" />
+            <corners android:radius="@dimen/pure_radius_thumb" />
         </shape>
     </item>
 </ripple>

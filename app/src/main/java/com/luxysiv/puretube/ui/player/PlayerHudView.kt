@@ -78,12 +78,16 @@ class PlayerHudView @JvmOverloads constructor(
     private val pipButton: ImageButton
 
     private val centerControls: View
+    private val centerPlayButton: ImageButton
     private val playPauseButton: ImageButton
     private val previousButton: ImageButton
     private val nextButton: ImageButton
     private val bufferingView: View
 
     private val bottomControls: View
+    private val transportPill: View
+    private val timePill: View
+    private val rightControls: View
     private val currentTimeView: TextView
     private val totalTimeView: TextView
     private val remainingTimeView: TextView
@@ -260,12 +264,16 @@ class PlayerHudView @JvmOverloads constructor(
         pipButton = findViewById(R.id.hud_pip)
 
         centerControls = findViewById(R.id.hud_center_controls)
+        centerPlayButton = findViewById(R.id.hud_center_play)
         playPauseButton = findViewById(R.id.hud_play_pause)
         previousButton = findViewById(R.id.hud_previous)
         nextButton = findViewById(R.id.hud_next)
         bufferingView = findViewById(R.id.hud_buffering)
 
         bottomControls = findViewById(R.id.hud_bottom_controls)
+        transportPill = findViewById(R.id.hud_transport_pill)
+        timePill = findViewById(R.id.hud_time_pill)
+        rightControls = findViewById(R.id.hud_right_controls)
         currentTimeView = findViewById(R.id.hud_time_current)
         totalTimeView = findViewById(R.id.hud_time_total)
         remainingTimeView = findViewById(R.id.hud_time_remaining)
@@ -332,6 +340,10 @@ class PlayerHudView @JvmOverloads constructor(
                 showControls()
                 onClose()
             }
+        }
+        centerPlayButton.setOnClickListener {
+            showControls()
+            onTogglePlayPause()
         }
         playPauseButton.setOnClickListener {
             showControls()
@@ -603,7 +615,7 @@ class PlayerHudView @JvmOverloads constructor(
             true
         }
 
-        seekPreview.translationY = -context.dp(28f).toFloat()
+        seekPreview.translationY = -context.dp(30f).toFloat()
         applyControlsVisibility()
     }
 
@@ -764,14 +776,17 @@ class PlayerHudView @JvmOverloads constructor(
         updateMixButtonIcon()
 
         captionsButton.visibility = if (hasCaptions) View.VISIBLE else View.GONE
+        // `[aria-pressed]::after`: gạch đỏ 3px khi phụ đề bật, giữ icon trắng.
+        captionsButton.setBackgroundResource(
+            if (state.captionsEnabled) {
+                R.drawable.bg_player_control_pressed
+            } else {
+                R.drawable.bg_player_control_ripple
+            }
+        )
         ImageViewCompat.setImageTintList(
             captionsButton,
-            ColorStateList.valueOf(
-                ContextCompat.getColor(
-                    context,
-                    if (state.captionsEnabled) R.color.pure_primary else R.color.pure_player_on_scrim
-                )
-            )
+            ColorStateList.valueOf(ContextCompat.getColor(context, R.color.pure_player_on_scrim))
         )
 
         if (!state.isFullscreen) isLocked = false
@@ -855,10 +870,11 @@ class PlayerHudView @JvmOverloads constructor(
         val fullscreen = state?.isFullscreen == true
         val overlay = playlistOverlayTitle?.takeIf { fullscreen }
         titleView.text = overlay ?: state?.currentVideo?.title ?: getString(R.string.player_now_playing)
-        // Fullscreen không còn tiêu đề video; khi mở playlist thì hiện tên danh sách.
-        titleView.visibility = if (fullscreen && overlay == null) View.GONE else View.VISIBLE
+        // Top chrome của YouTube hiện tiêu đề 18sp + tên kênh 14sp ở fullscreen;
+        // khi mở playlist thì tiêu đề đổi thành tên danh sách.
+        titleView.visibility = View.VISIBLE
         channelView.text = state?.currentVideo?.channelTitle.orEmpty()
-        channelView.visibility = if (fullscreen || compact || channelView.text.isNullOrBlank()) {
+        channelView.visibility = if (compact || channelView.text.isNullOrBlank()) {
             View.GONE
         } else {
             View.VISIBLE
@@ -927,51 +943,86 @@ class PlayerHudView @JvmOverloads constructor(
         updateSubtitleLayout(subtitleWidth, subtitleHeight)
     }
 
+    /**
+     * Áp token `ytp-delhi-modern` cho hai chế độ:
+     * - full: chrome 72dp, pill 48dp, đủ nút chuyển bài và thời gian còn lại;
+     * - compact (xsmall): chrome 64dp, pill 40dp, ẩn nút trước/sau như YouTube
+     *   xsmall để vẫn vừa khung 16:9 trên điện thoại.
+     */
     private fun applyCompactMetrics() {
         val s = PureDesign.Space
-        setHeight(topBar, context.dp((if (compact) 40 else s.topBarCompact).toFloat()))
-        setHeight(topScrim, context.dp((if (compact) 76 else 136).toFloat()))
-        setHeight(bottomScrim, context.dp((if (compact) 132 else 204).toFloat()))
-        titleView.setTextSize(
-            TypedValue.COMPLEX_UNIT_SP,
-            if (compact) 14f else 16f
-        )
-
-        // Mọi control tương tác giữ touch target 48x48dp trong cả hai chế độ.
+        val p = PureDesign.Player
+        val chrome = context.dp((if (compact) p.chromeBottomCompact else p.chromeBottomFull).toFloat())
+        val pill = context.dp((if (compact) p.pillHeightCompact else p.pillHeightFull).toFloat())
+        val iconPadding = ((pill - context.dp(24f)) / 2).coerceAtLeast(0)
         val topIconSize = context.dp(s.touchTarget.toFloat())
         val topIconPadding = context.dp(s.md.toFloat())
+
+        setHeight(topBar, context.dp(p.topBar.toFloat()))
+        setHeight(topScrim, context.dp(p.gradientTop.toFloat()))
+        setHeight(bottomScrim, context.dp(p.gradientBottom.toFloat()))
+        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+        channelView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
         listOf(closeButton, pipButton).forEach { button ->
             setSize(button, topIconSize)
             button.setPadding(topIconPadding, topIconPadding, topIconPadding, topIconPadding)
         }
 
-        val playSize = context.dp((if (compact) s.touchTarget else 72).toFloat())
-        val playPadding = context.dp((if (compact) s.md else 18).toFloat())
-        setSize(playPauseButton, playSize)
-        playPauseButton.setPadding(playPadding, playPadding, playPadding, playPadding)
+        setHeight(buttonRow, chrome)
+        setHeight(seekContainer, context.dp(p.progressTouchHeight.toFloat()))
+        setHeight(seekBar, context.dp(p.progressTouchHeight.toFloat()))
+        val trackPadding = (p.progressTouchHeight - p.progressHeight).let { context.dp(it.toFloat()) }
+        val side = context.dp(s.sm.toFloat())
+        seekBar.setPadding(side, trackPadding, side, 0)
+        seekPreview.translationY = -context.dp(30f).toFloat()
 
-        // Khớp view_player_hud.xml: seek/row luôn cao 48dp để vùng chạm không nhỏ đi.
-        val controlHeight = context.dp(s.touchTarget.toFloat())
-        setHeight(seekBar, controlHeight)
-        setHeight(seekContainer, controlHeight)
-        setHeight(buttonRow, controlHeight)
-        seekPreview.translationY = -context.dp((if (compact) 24 else 28).toFloat()).toFloat()
-
-        val actionPadding = context.dp(s.md.toFloat())
-        listOf(mixButton, captionsButton, settingsButton, fullscreenButton).forEach { button ->
-            setSize(button, topIconSize)
+        listOf(playPauseButton, previousButton, nextButton, mixButton,
+            captionsButton, settingsButton, fullscreenButton).forEach { button ->
+            setSize(button, pill)
         }
-        listOf(captionsButton, settingsButton, fullscreenButton).forEach { button ->
-            button.setPadding(actionPadding, actionPadding, actionPadding, actionPadding)
+        listOf(playPauseButton, previousButton, nextButton,
+            captionsButton, settingsButton, fullscreenButton).forEach { button ->
+            button.setPadding(iconPadding, iconPadding, iconPadding, iconPadding)
         }
+        listOf(transportPill, timePill, rightControls).forEach { group ->
+            setHeight(group, pill)
+        }
+        transportPill.visibility = if (compact) View.GONE else View.VISIBLE
+        val timePadding = context.dp((if (compact) s.md else p.pillHeightFull / 3).toFloat())
+        timePill.setPadding(timePadding, 0, timePadding, 0)
+        currentTimeView.setTextSize(
+            TypedValue.COMPLEX_UNIT_SP,
+            if (compact) 12f else 14f
+        )
+        totalTimeView.setTextSize(
+            TypedValue.COMPLEX_UNIT_SP,
+            if (compact) 12f else 14f
+        )
         updateMixButtonIcon()
 
-        // Nút nổi nằm trên cụm điều khiển dưới (thời gian + seek + hàng nút).
-        val floatingBottom = context.dp((if (compact) 92 else 104).toFloat())
+        // Nút play lớn giữa khung chỉ hiện khi tạm dừng (68x48dp như YouTube).
+        setSize(
+            centerControls,
+            context.dp((if (compact) 60 else p.centerButtonWidth).toFloat()),
+            context.dp((if (compact) 42 else p.centerButtonHeight).toFloat())
+        )
+        val centerPadding = context.dp((if (compact) 9 else s.md).toFloat())
+        centerPlayButton.setPadding(centerPadding, centerPadding, centerPadding, centerPadding)
+
+        // Nút nổi nằm trên cụm điều khiển dưới (seek 48dp + chrome 72/64dp + 12dp).
+        val floatingBottom = context.dp((p.progressTouchHeight +
+            (if (compact) p.chromeBottomCompact else p.chromeBottomFull) + s.md).toFloat())
         setBottomMargin(sponsorSkipButton, floatingBottom)
         setBottomMargin(lockButton, floatingBottom)
         setBottomMargin(unlockButton, context.dp(s.lg.toFloat()))
         positionCenterControls()
+    }
+
+    private fun setSize(view: View, width: Int, height: Int) {
+        val lp = view.layoutParams ?: return
+        lp.width = width
+        lp.height = height
+        view.layoutParams = lp
     }
 
     private fun setHeight(view: View, height: Int) {
@@ -1231,11 +1282,8 @@ class PlayerHudView @JvmOverloads constructor(
                 view.visibility = View.GONE
             } else {
                 view.animate().alpha(0f).setDuration(duration).withEndAction {
-                    if (!controlsVisible || isLocked || playbackFailed) {
-                        view.visibility = View.GONE
-                    } else {
-                        view.alpha = 1f
-                    }
+                    view.visibility = View.GONE
+                    view.alpha = 1f
                 }.start()
             }
         }
@@ -1244,7 +1292,7 @@ class PlayerHudView @JvmOverloads constructor(
     private fun applyControlsVisibility(animate: Boolean = true) {
         val overlayOpen = playlistOverlayActive
         val visible = controlsVisible && !isLocked && !playbackFailed && !overlayOpen
-        val hudViews = mutableListOf<View>(topScrim, bottomScrim, centerControls, bottomControls)
+        val hudViews = mutableListOf<View>(topScrim, bottomScrim, bottomControls)
         if (overlayOpen) {
             // Grid playlist thay hàng nút/thanh tua, nhưng thanh trên vẫn giữ
             // tên danh sách nên luôn hiện.
@@ -1254,6 +1302,10 @@ class PlayerHudView @JvmOverloads constructor(
             hudViews.add(topBar)
         }
         animateHudVisibility(hudViews, visible, animate)
+        // Nút play lớn giữa khung như YouTube: chỉ khi tạm dừng, không đè lên
+        // khung hình đang phát dù thanh điều khiển đang hiện.
+        val centerVisible = visible && state?.isPlaying == false && !inPip
+        animateHudVisibility(listOf(centerControls), centerVisible, animate)
         lockButton.visibility =
             if (!overlayOpen && state?.isFullscreen == true && visible) View.VISIBLE else View.GONE
         unlockButton.visibility = if (!overlayOpen && isLocked) View.VISIBLE else View.GONE
@@ -1400,8 +1452,10 @@ class PlayerHudView @JvmOverloads constructor(
         // Khi thanh điều khiển đang hiện, chừa đủ chỗ cho thanh tua + hàng nút;
         // lúc ẩn chỉ cần một khoảng đệm nhỏ để phụ đề không sát mép.
         val controlsOnScreen = controlsVisible && !isLocked && !playbackFailed
+        val p = PureDesign.Player
         val reservedDp = if (controlsOnScreen) {
-            if (compact) 82f else 104f
+            p.progressTouchHeight + (if (compact) p.chromeBottomCompact else p.chromeBottomFull) +
+                PureDesign.Space.md.toFloat()
         } else {
             22f
         }
