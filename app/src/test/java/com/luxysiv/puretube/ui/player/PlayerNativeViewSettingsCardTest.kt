@@ -11,6 +11,7 @@ import com.luxysiv.puretube.R
 import com.luxysiv.puretube.data.model.VideoItem
 import com.luxysiv.puretube.player.PlaybackPosition
 import com.luxysiv.puretube.player.PurePlayerState
+import com.luxysiv.puretube.ui.views.dp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
