@@ -51,6 +51,18 @@
                         <include layout="@layout/view_player_sheet_handle" />
                     </FrameLayout>
 
+                    <!--
+                        ytm-playlist-engagement-panel: "Tiếp theo" nằm ngay dưới player,
+                        trước metadata (phần tử đầu watch-next). Không lơ lửng đè video.
+                    -->
+                    <include
+                        layout="@layout/view_player_up_next"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:layout_marginEnd="8dp"
+                        android:layout_marginBottom="8dp" />
+
                     <ScrollView
                         android:id="@+id/player_details_scroll"
                         android:layout_width="match_parent"
@@ -83,16 +95,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content" />
 
-            <!--
-                thanh "Tiếp theo:" nổi sát mép dưới khung video (vẽ trên cùng,
-                vị trí do PlayerNativeView tính theo chiều cao video). Playlist
-                đầy đủ vẫn nằm ở sheet/fullscreenPanel, không nằm trong player.
-            -->
-            <include
-                layout="@layout/view_player_up_next"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_gravity="top" />
+
         </FrameLayout>
     </com.luxysiv.puretube.ui.player.MinimizeClipLayout>
 </FrameLayout>

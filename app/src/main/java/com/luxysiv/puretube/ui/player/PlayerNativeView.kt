@@ -1352,7 +1352,6 @@ class PlayerNativeView @JvmOverloads constructor(
             lp.width = FrameLayout.LayoutParams.MATCH_PARENT
             lp.height = FrameLayout.LayoutParams.MATCH_PARENT
             detailsSheet.layoutParams = lp
-            positionUpNextBar(contentTop, videoHeight)
         }
         updateOpenSheetsLayout()
     }
@@ -3113,26 +3112,6 @@ class PlayerNativeView @JvmOverloads constructor(
             .coerceAtMost((metrics.heightPixels - topInset).coerceAtLeast(1))
     }
 
-    /**
-     * Đặt thanh nổi "Tiếp theo:" sát mép dưới khung video, theo đúng
-     * `ytm-playlist-panel-entry-point` (phần tử đầu của watch-next results).
-     * Thanh nằm trên cả video lẫn sheet nhờ elevation và được vẽ sau cùng
-     * trong `player_page_root`; không chiếm chỗ trong nội dung metadata.
-     */
-    private fun positionUpNextBar(contentTopPx: Int, videoHeightPx: Int) {
-        val margin = context.dp(8f)
-        val overlap = context.dp(6f)
-        upNextBar.layoutParams = FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.MATCH_PARENT,
-            FrameLayout.LayoutParams.WRAP_CONTENT,
-            Gravity.TOP
-        ).apply {
-            leftMargin = margin
-            rightMargin = margin
-            topMargin = contentTopPx + videoHeightPx - overlap
-        }
-    }
-
     private fun setFullscreenDragProgress(value: Float) {
         applyFullscreenTransitionProgress(value)
     }
@@ -3141,9 +3120,6 @@ class PlayerNativeView @JvmOverloads constructor(
         val progress = value.coerceIn(0f, 1f)
         fullscreenDragProgress = progress
         if (!fullscreenDragActive && !fullscreenTransitionActive) return
-        // Entry point nổi chỉ thuộc chế độ nhúng: mờ dần khi video phóng to.
-        upNextBar.alpha = 1f - progress
-        if (progress > 0.15f) upNextBar.visibility = View.GONE
 
         if (transitionTwoColumn) {
             val top = (transitionEmbeddedTop * (1f - progress)).roundToInt()
