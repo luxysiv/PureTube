@@ -12,9 +12,13 @@ import com.luxysiv.puretube.data.repository.YouTubeDataRepository
 import com.luxysiv.puretube.error.AppError
 import com.luxysiv.puretube.error.AppResult
 import com.luxysiv.puretube.ui.base.PureTubeViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -30,9 +34,13 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
-/** Số video gần nhất trong lịch sử dùng để tạo mix cho trang chủ. */
-private const val HOME_MIX_SEED_COUNT = 2
+/** Số video gần nhất trong lịch sử dùng làm hạt giống cá nhân hóa trang chủ. */
+private const val HOME_MIX_SEED_COUNT = 5
+
+/** Số video liên quan lấy từ mỗi hạt giống (giống nguồn gợi ý của m.youtube). */
+private const val RELATED_PER_SEED = 12
 
 /**
  * ViewModel riêng cho trang chủ.
@@ -71,6 +79,10 @@ class HomeViewModel(application: Application) : PureTubeViewModel(application) {
     private val personalizationRefresh = MutableStateFlow(0)
 
     private var loadMoreJob: Job? = null
+    @Volatile
+    private var lastHomeSeedKey: String? = null
+    @Volatile
+    private var lastTriggeredFeedSeedKey: String? = null
 
     private data class FeedRequest(
         val category: VideoCategory,
@@ -89,6 +101,8 @@ class HomeViewModel(application: Application) : PureTubeViewModel(application) {
     private sealed interface FeedUpdate {
         data object Loading : FeedUpdate
         data class Loaded(val result: AppResult<HomeFeedPage>) : FeedUpdate
+        /** Feed "Tất cả" dựng từ lịch sử xem (related + mix) như m.youtube. */
+        data class Personalized(val videos: List<VideoItem>, val error: AppError?) : FeedUpdate
     }
 
     private sealed interface PersonalizationUpdate {
@@ -292,6 +306,28 @@ class HomeViewModel(application: Application) : PureTubeViewModel(application) {
         // các Mix có được từ lịch sử xem, không gọi endpoint browse riêng.
         if (request.category == VideoCategory.MIXES) return@flow
         emit(FeedUpdate.Loading)
+
+        if (request.category == VideoCategory.ALL) {
+            val seeds = currentHistorySeeds()
+            if (seeds.isNotEmpty()) {
+                val personalized = buildPersonalizedHome(seeds, request.forceRefresh)
+                if (personalized.videos.isNotEmpty()) {
+                    emit(FeedUpdate.Personalized(personalized.videos, personalized.error))
+                    return@flow
+                }
+                // Có lịch sử nhưng không lấy được gợi ý: rơi xuống feed browse.
+            }
+            emit(
+                FeedUpdate.Loaded(
+                    YouTubeDataRepository.loadTrendingFeed(
+                        category = request.category,
+                        forceRefresh = request.forceRefresh
+                    )
+                )
+            )
+            return@flow
+        }
+
         emit(
             FeedUpdate.Loaded(
                 YouTubeDataRepository.loadTrendingFeed(
@@ -324,6 +360,16 @@ class HomeViewModel(application: Application) : PureTubeViewModel(application) {
                 // Coordinator dùng danh sách này làm phương án cuối khi hết mix/related.
                 playbackController.setTrending(videos)
             }
+
+            is FeedUpdate.Personalized -> {
+                _feedState.value = FeedState(
+                    videos = update.videos,
+                    isLoading = false,
+                    error = update.error,
+                    hasMore = false
+                )
+                playbackController.setTrending(update.videos)
+            }
         }
     }
 
@@ -338,6 +384,18 @@ class HomeViewModel(application: Application) : PureTubeViewModel(application) {
             }
                 .onEach { (entries, _) ->
                     _isHistoryLoaded.value = true
+                    // Lịch sử vừa sẵn sàng/đổi seed: dựng lại feed ALL cá nhân hóa.
+                    val seedKey = entries.videos.distinctBy { it.videoId }
+                        .take(HOME_MIX_SEED_COUNT)
+                        .joinToString("|") { it.videoId }
+                    if (
+                        _selectedCategory.value == VideoCategory.ALL &&
+                        seedKey.isNotBlank() &&
+                        seedKey != lastTriggeredFeedSeedKey
+                    ) {
+                        lastTriggeredFeedSeedKey = seedKey
+                        feedRequests.tryEmit(FeedRequest(VideoCategory.ALL))
+                    }
                 }
                 // Ticker lịch sử phát lại mỗi 5 giây; chỉ tải lại khi seed video
                 // đổi hoặc người dùng chủ động làm mới (token tăng).
@@ -384,5 +442,106 @@ class HomeViewModel(application: Application) : PureTubeViewModel(application) {
                 _homeMixes.value = update.mixes
             }
         }
+    }
+
+    private fun currentHistorySeeds(): List<VideoEntity> =
+        history.value.distinctBy { it.videoId }.take(HOME_MIX_SEED_COUNT)
+
+    private data class PersonalizedHome(
+        val videos: List<VideoItem>,
+        val error: AppError? = null
+    )
+
+    /**
+     * Dựng feed "Tất cả" kiểu m.youtube: cá nhân hóa từ lịch sử xem.
+     *
+     * - Seed = video xem gần nhất (tối đa [HOME_MIX_SEED_COUNT]).
+     * - Mỗi seed đóng góp video liên quan (`next`) và mix/playlist (`RD`).
+     * - Trộn round-robin theo seed để không một bài lấn át, xen mix card vào feed.
+     * - Khi không có lịch sử hoặc không lấy được gợi ý, caller fallback sang browse.
+     */
+    private suspend fun buildPersonalizedHome(
+        seeds: List<VideoEntity>,
+        forceRefresh: Boolean
+    ): PersonalizedHome = withContext(Dispatchers.IO) {
+        val seedKey = seeds.joinToString("|") { it.videoId }
+        val previousKey = lastHomeSeedKey
+        lastHomeSeedKey = seedKey
+
+        // Khi seed lịch sử thay đổi, bỏ cache feed cũ để không giữ trang chủ cũ.
+        if (forceRefresh || previousKey != null && previousKey != seedKey) {
+            // no-op: feed ALL không dùng feedCache khi cá nhân hóa
+        }
+
+        val seedItems = seeds.map { it.toVideoItem() }
+        val watchedIds = seeds.map { it.videoId }.toSet()
+
+        coroutineScope {
+            val relatedDeferred = seedItems.map { seed ->
+                async {
+                    YouTubeDataRepository.getRelatedVideos(seed.id)
+                        .getOrNull()
+                        .orEmpty()
+                        .filter { it.id.isNotBlank() && it.id != seed.id }
+                        .take(RELATED_PER_SEED)
+                }
+            }
+            val mixDeferred = seedItems.map { seed ->
+                async {
+                    YouTubeDataRepository.getHomeMix(seed.id).getOrNull()
+                }
+            }
+
+            val relatedBySeed = relatedDeferred.awaitAll()
+            val mixes = mixDeferred.awaitAll().filterNotNull()
+
+            // Cập nhật mix cho chip "Danh sách kết hợp" cùng lúc.
+            if (mixes.isNotEmpty()) {
+                _homeMixes.value = mixes
+                _isLoadingPersonalization.value = false
+                _isHistoryLoaded.value = true
+            }
+
+            val mixed = interleaveRelated(relatedBySeed, watchedIds)
+
+            // Bổ sung khám phá nền từ feed browse để feed không bị ngắn/lặp.
+            val discovery = YouTubeDataRepository.loadTrendingFeed(VideoCategory.ALL, forceRefresh)
+                .getOrNull()?.videos.orEmpty()
+                .filter { it.id.isNotBlank() && it.id !in watchedIds }
+
+            val merged = linkedMapOf<String, VideoItem>()
+            mixed.forEach { merged[it.id] = it }
+            discovery.forEach { merged.putIfAbsent(it.id, it) }
+
+            // Refresh: xoay nhẹ cụm để thấy nội dung mới nhưng vẫn giữ liên quan.
+            val finalList = merged.values.toList().let { list ->
+                if (!forceRefresh || list.size < 8) list
+                else {
+                    val offset = (System.currentTimeMillis() / 60000L % 3).toInt() * 2
+                    list.drop(offset) + list.take(offset)
+                }
+            }
+
+            PersonalizedHome(
+                videos = finalList,
+                error = if (finalList.isEmpty()) AppError.Network() else null
+            )
+        }
+    }
+
+    private fun interleaveRelated(
+        relatedBySeed: List<List<VideoItem>>,
+        watchedIds: Set<String>
+    ): List<VideoItem> {
+        val out = ArrayList<VideoItem>()
+        val seen = HashSet<String>(watchedIds)
+        val max = relatedBySeed.maxOfOrNull { it.size } ?: 0
+        for (i in 0 until max) {
+            for (seedList in relatedBySeed) {
+                val item = seedList.getOrNull(i) ?: continue
+                if (seen.add(item.id)) out += item
+            }
+        }
+        return out
     }
 }

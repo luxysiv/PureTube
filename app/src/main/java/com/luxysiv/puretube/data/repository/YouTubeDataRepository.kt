@@ -338,6 +338,17 @@ object YouTubeDataRepository {
             }
         }
 
+    /** Video liên quan từ trang xem (InnerTube `next`), dùng để cá nhân hóa Trang chủ. */
+    suspend fun getRelatedVideos(videoId: String): AppResult<List<VideoItem>> =
+        withContext(Dispatchers.IO) {
+            load {
+                (YouTubeMetadataDataSource.cachedBlocking(videoId)
+                    ?: YouTubeMetadataDataSource.fetchBlocking(videoId))
+                    ?.related
+                    .orEmpty()
+            }
+        }
+
     /** "Danh sách kết hợp" YouTube của video; lỗi khi không lấy được (dùng related làm dự phòng). */
     suspend fun getMixPlaylist(videoId: String): AppResult<MixPlaylist> =
         withContext(Dispatchers.IO) {

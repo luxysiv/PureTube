@@ -228,24 +228,23 @@ class HomeNativeView @JvmOverloads constructor(
             }
 
             else -> {
-                // Feed phẳng một cột kiểu m.youtube.com: Mix/Radio được chen
-                // thẳng vào dòng video (item đầu tiên là Mix của lịch sử gần
-                // nhất), không tách thành kệ có tiêu đề riêng.
-                val inlineMixes = if (columns == 1) homeMixes.take(2) else emptyList()
-                var firstInserted = inlineMixes.isEmpty()
-                var secondInserted = inlineMixes.size < 2
+                // Feed phẳng kiểu m.youtube.com: video liên quan cá nhân hóa +
+                // thẻ Mix/Radio (`RD...`) chen thẳng trong dòng (không section riêng).
+                // Khi chưa có lịch sử (trending browse), vẫn chen mix nếu có.
+                val inlineMixes = homeMixes
+                var mixIndex = 0
                 trendingVideos.forEachIndexed { index, video ->
-                    if (!firstInserted) {
-                        rows += HomeRow.MixCard(inlineMixes[0])
-                        firstInserted = true
-                    }
                     rows += HomeRow.Video(video)
-                    if (!secondInserted && index >= 5) {
-                        rows += HomeRow.MixCard(inlineMixes[1])
-                        secondInserted = true
+                    val shouldInsertMix = columns == 1 &&
+                        mixIndex < inlineMixes.size &&
+                        ((index == 1 && mixIndex == 0) || (index > 1 && (index + 1) % 6 == 0))
+                    if (shouldInsertMix) {
+                        rows += HomeRow.MixCard(inlineMixes[mixIndex++])
                     }
                 }
-                if (!firstInserted) rows += HomeRow.MixCard(inlineMixes[0])
+                while (columns == 1 && mixIndex < inlineMixes.size && mixIndex < 3) {
+                    rows += HomeRow.MixCard(inlineMixes[mixIndex++])
+                }
                 val loadMoreError = feedLoadMoreError
                 when {
                     loadMoreError != null -> rows += HomeRow.LoadMoreError(loadMoreError)
