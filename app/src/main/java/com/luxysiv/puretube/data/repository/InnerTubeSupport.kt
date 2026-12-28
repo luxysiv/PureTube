@@ -55,9 +55,12 @@ internal object InnerTubeHttp {
      * dụng connection pool/dispatcher thay vì tạo OkHttpClient riêng.
      */
     internal val client = OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(25, TimeUnit.SECONDS)
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(20, TimeUnit.SECONDS)
         .writeTimeout(15, TimeUnit.SECONDS)
+        // Giới hạn tổng thời gian một request để feed/đề xuất chậm không làm
+        // trang chủ đợi đến 30-40 giây mới hiện nội dung hoặc rơi xuống dự phòng.
+        .callTimeout(15, TimeUnit.SECONDS)
         .retryOnConnectionFailure(true)
         .build()
 

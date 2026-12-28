@@ -2,6 +2,10 @@ package com.luxysiv.puretube.data.repository
 
 import com.luxysiv.puretube.data.model.MixPlaylist
 import com.luxysiv.puretube.error.runAppCatchingBlocking
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * "Danh sách kết hợp" (mix) của YouTube, lấy từ `ytInitialData` của trang watch.
@@ -18,6 +22,26 @@ object YouTubeMixDataSource {
 
     /** Số video gần nhất tránh lặp liền khi mix quay vòng. */
     private const val RECENT_WINDOW = 60
+
+    private const val HOME_MIX_CACHE_TTL_MS = 5 * 60 * 1000L
+    private const val HOME_MIX_CACHE_MAX_ENTRIES = 8
+    private const val IN_FLIGHT_TIMEOUT_MS = 20_000L
+
+    private class InFlightMix {
+        val result = AtomicReference<MixPlaylist?>()
+        val latch = CountDownLatch(1)
+    }
+
+    /**
+     * Cache + gộp request đồng thời cho mix của Trang chủ: luồng feed cá nhân
+     * hóa và luồng chip "Danh sách kết hợp" thường xin cùng một seed lúc khởi
+     * động, không nên tải lại trang watch HTML (~1MB) hai lần.
+     */
+    private val homeMixCache = ExpiringLruCache<String, MixPlaylist>(
+        ttlMs = HOME_MIX_CACHE_TTL_MS,
+        maxEntries = HOME_MIX_CACHE_MAX_ENTRIES
+    )
+    private val homeMixInFlight = ConcurrentHashMap<String, InFlightMix>()
 
     private class MixSession(
         val id: String,
@@ -85,12 +109,32 @@ object YouTubeMixDataSource {
      */
     fun homeMixBlocking(videoId: String): MixPlaylist? {
         if (videoId.isBlank()) return null
-        val mixId = "RD$videoId"
-        val page = runAppCatchingBlocking {
-            YouTubeWebDataSource.mixPageBlocking(videoId, mixId, includeAnchor = true)
-        }.getOrNull() ?: return null
-        if (page.videos.size <= 1) return null
-        return page.copy(id = mixId)
+        homeMixCache.get(videoId)?.let { return it }
+
+        val call = InFlightMix()
+        val existing = homeMixInFlight.putIfAbsent(videoId, call)
+        if (existing != null) {
+            try {
+                existing.latch.await(IN_FLIGHT_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+            }
+            return existing.result.get() ?: homeMixCache.get(videoId)
+        }
+
+        try {
+            val mixId = "RD$videoId"
+            val page = runAppCatchingBlocking {
+                YouTubeWebDataSource.mixPageBlocking(videoId, mixId, includeAnchor = true)
+            }.getOrNull()
+            val mix = page?.takeIf { it.videos.size > 1 }?.copy(id = mixId)
+            if (mix != null) homeMixCache.put(videoId, mix)
+            call.result.set(mix)
+            return mix
+        } finally {
+            call.latch.countDown()
+            homeMixInFlight.remove(videoId, call)
+        }
     }
 
     /**
