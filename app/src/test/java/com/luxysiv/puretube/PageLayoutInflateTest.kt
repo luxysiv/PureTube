@@ -4,6 +4,7 @@ import android.content.Context
 import android.view.ContextThemeWrapper
 import android.view.LayoutInflater
 import androidx.test.core.app.ApplicationProvider
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -121,5 +122,34 @@ class PageLayoutInflateTest {
     assertNotNull(com.luxysiv.puretube.ui.views.LibraryNativeView(themed))
     assertNotNull(com.luxysiv.puretube.ui.views.SearchNativeView(themed))
     assertNotNull(com.luxysiv.puretube.ui.views.SettingsNativeView(themed))
+  }
+
+  @Test
+  fun `home chips are vertically centered in 48dp mobile chip bar`() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val themed = ContextThemeWrapper(context, R.style.Theme_MyApplication)
+    val home = com.luxysiv.puretube.ui.views.HomeNativeView(themed)
+    val chipBar = home.findViewById<android.view.View>(R.id.home_chip_bar)
+    val chips = home.findViewById<android.view.View>(R.id.home_category_list)
+
+    val density = themed.resources.displayMetrics.density
+    assertEquals(48f * density, chipBar.layoutParams.height.toFloat(), 1f)
+    assertEquals(8f * density, chips.paddingTop.toFloat(), 1f)
+    assertEquals(8f * density, chips.paddingBottom.toFloat(), 1f)
+  }
+
+  @Test
+  @Config(sdk = [36], qualifiers = "w1280dp-h800dp")
+  fun `home chips are vertically centered in 56dp desktop chip bar`() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val themed = ContextThemeWrapper(context, R.style.Theme_MyApplication)
+    val home = com.luxysiv.puretube.ui.views.HomeNativeView(themed)
+    val chipBar = home.findViewById<android.view.View>(R.id.home_chip_bar)
+    val chips = home.findViewById<android.view.View>(R.id.home_category_list)
+
+    val density = themed.resources.displayMetrics.density
+    assertEquals(56f * density, chipBar.layoutParams.height.toFloat(), 1f)
+    assertEquals(12f * density, chips.paddingTop.toFloat(), 1f)
+    assertEquals(12f * density, chips.paddingBottom.toFloat(), 1f)
   }
 }

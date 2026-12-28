@@ -296,13 +296,18 @@ class HomeNativeView @JvmOverloads constructor(
 
         // Chip bar desktop cao 56px, có nút cuộn trái/phải và không có nút Explore
         // tròn (ytd-feed-filter-chip-bar-renderer), mobile giữ 48dp + Explore.
-        chipBar.layoutParams.height = context.dp(if (wide) 56f else 48f)
+        // RecyclerView xếp item từ đỉnh nên phải tự căn giữa theo chiều dọc:
+        // 8dp trên mobile (48 - 32) và 12dp trên desktop (56 - 32), khớp tâm
+        // của nút Explore 32dp và hai nút mũi tên 40dp.
+        val chipBarHeightDp = if (wide) 56f else 48f
+        val chipVerticalPadding = context.dp((chipBarHeightDp - 32f) / 2f)
+        chipBar.layoutParams.height = context.dp(chipBarHeightDp)
         chipBar.setPadding(newPadding, 0, newPadding, 0)
         exploreChip.visibility = if (wide) View.GONE else View.VISIBLE
         exploreDivider.visibility = if (wide) View.GONE else View.VISIBLE
         chipsArrowLeft.visibility = if (wide) View.VISIBLE else View.GONE
         chipsArrowRight.visibility = if (wide) View.VISIBLE else View.GONE
-        categoryList.setPadding(0, 0, 0, 0)
+        categoryList.setPadding(0, chipVerticalPadding, 0, chipVerticalPadding)
         updateChipArrows()
 
         if (metricsChanged || trendingAdapter == null) {
