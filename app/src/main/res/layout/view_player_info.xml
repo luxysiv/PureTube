@@ -241,25 +241,40 @@
                     android:textSize="12sp" />
             </LinearLayout>
 
-            <!-- Tính năng riêng của PureTube gom dạng icon phẳng ở cuối hàng. -->
+            <!-- Tính năng riêng của PureTube ở cuối hàng, cùng kiểu icon + nhãn với hẹn giờ. -->
             <LinearLayout
                 android:id="@+id/player_info_background"
-                android:layout_width="48dp"
+                android:layout_width="wrap_content"
                 android:layout_height="48dp"
                 android:layout_marginEnd="8dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:clickable="true"
                 android:focusable="true"
-                android:gravity="center"
-                android:orientation="horizontal">
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="8dp"
+                android:paddingEnd="8dp">
 
                 <ImageView
                     android:id="@+id/player_info_background_icon"
                     android:layout_width="24dp"
                     android:layout_height="24dp"
-                    android:contentDescription="@string/player_background_play"
+                    android:contentDescription="@null"
                     android:src="@drawable/ic_headphones"
                     android:tint="@color/pure_on_surface" />
+
+                <TextView
+                    android:id="@+id/player_info_background_text"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:fontFamily="@font/plus_jakarta_sans"
+                    android:fontVariationSettings="'wght' 500"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:text="@string/player_background_play"
+                    android:textColor="@color/pure_on_surface"
+                    android:textSize="12sp" />
             </LinearLayout>
 
             <LinearLayout

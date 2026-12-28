@@ -344,7 +344,7 @@
     <string name="player_subscribe">Đăng ký</string>
     <string name="player_subscribed">Đã đăng ký</string>
     <string name="player_share">Chia sẻ</string>
-    <string name="player_background_play">Phát nền</string>
+    <string name="player_background_play">Nghe nền</string>
     <string name="player_sleep_timer">Hẹn giờ</string>
     <string name="player_sleep_minutes">%1$d phút</string>
     <string name="player_sleep_remaining">Còn %1$s</string>
