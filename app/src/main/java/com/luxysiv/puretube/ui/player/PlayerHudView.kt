@@ -1654,8 +1654,10 @@ class PlayerHudView @JvmOverloads constructor(
                 view.visibility = View.VISIBLE
                 view.animate().alpha(1f).setDuration(duration).start()
             } else if (duration == 0L) {
-                view.alpha = 0f
+                // Giữ alpha = 1 khi đã GONE để lần áp visibility sau không thấy
+                // "khác trạng thái" mà chạy lại animation ẩn không cần thiết.
                 view.visibility = View.GONE
+                view.alpha = 1f
             } else {
                 view.animate().alpha(0f).setDuration(duration).withEndAction {
                     // Chỉ ẩn nếu không có lượt hiện mới chạy sau lượt ẩn này.
