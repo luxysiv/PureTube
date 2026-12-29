@@ -984,8 +984,11 @@ class PlayerHudView @JvmOverloads constructor(
         }
 
         updateSponsorButton(state)
-        applyControlsVisibility()
+        // Cập nhật chế độ thanh tua trước, rồi mới áp quyền ẩn/hiện của HUD:
+        // updateSeekBarMode() đổi visibility các view con, không được ghi đè
+        // trạng thái ẩn của container do applyControlsVisibility() quản lý.
         updateSeekBarMode()
+        applyControlsVisibility()
         // Chỉ đặt lại hẹn giờ ẩn khi trạng thái phát hoặc video đổi. Nếu đặt
         // lại ở mọi lần render, bộ đếm ngược hẹn giờ ngủ (cập nhật mỗi giây)
         // sẽ khiến thanh điều khiển không bao giờ tự ẩn.
@@ -1434,7 +1437,7 @@ class PlayerHudView @JvmOverloads constructor(
                 .forEach { it.visibility = View.GONE }
             liveBadge.visibility = View.VISIBLE
             mobileLiveBadge.visibility = View.VISIBLE
-            listOf(seekContainer, seekBar, mobileProgress).forEach { it.visibility = View.GONE }
+            listOf(seekContainer, seekBar, mobileSeekBar).forEach { it.visibility = View.GONE }
         } else {
             currentTimeView.visibility = View.VISIBLE
             currentTimeView.setTextColor(ContextCompat.getColor(context, R.color.pure_player_on_scrim))
@@ -1448,7 +1451,9 @@ class PlayerHudView @JvmOverloads constructor(
             mobileTimeTotal.visibility = View.VISIBLE
             seekContainer.visibility = View.VISIBLE
             seekBar.visibility = View.VISIBLE
-            mobileProgress.visibility = View.VISIBLE
+            // hud_mobile_progress là container do applyControlsVisibility() điều
+            // khiển; chỉ đổi visibility seekbar con, không tự bật container này
+            // (nếu không, mỗi lần render sẽ làm thanh tua chớp lên rồi tắt).
             mobileSeekBar.visibility = View.VISIBLE
             // Khi người dùng đang kéo thì không ghi đè vị trí đang xem trước.
             if (!isSeeking) updatePosition(position) else updateBufferedProgress(position)
@@ -1653,8 +1658,11 @@ class PlayerHudView @JvmOverloads constructor(
                 view.visibility = View.GONE
             } else {
                 view.animate().alpha(0f).setDuration(duration).withEndAction {
-                    view.visibility = View.GONE
-                    view.alpha = 1f
+                    // Chỉ ẩn nếu không có lượt hiện mới chạy sau lượt ẩn này.
+                    if (view.alpha == 0f) {
+                        view.visibility = View.GONE
+                        view.alpha = 1f
+                    }
                 }.start()
             }
         }

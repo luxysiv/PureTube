@@ -214,6 +214,29 @@ class PlayerHudDesignTest {
     }
 
     @Test
+    fun `state renders never flash hidden mobile controls back on`() {
+        val c = context()
+        val hud = PlayerHudView(c)
+        render(hud, isPlaying = true)
+        hud.hideControlsForMinimize()
+        ShadowLooper.idleMainLooper()
+        val progress = hud.findViewById<View>(R.id.hud_mobile_progress)
+        val bottom = hud.findViewById<View>(R.id.hud_mobile_bottom)
+        assertEquals(View.GONE, progress.visibility)
+        assertEquals(View.GONE, bottom.visibility)
+
+        // Mỗi lần state đổi (buffering / play-pause / duration) đều gọi render();
+        // không được làm hud_mobile_progress hiện lên rồi tự ẩn theo chu kỳ.
+        repeat(4) { index ->
+            render(hud, isPlaying = index % 2 == 0)
+            ShadowLooper.idleMainLooper()
+            assertEquals(View.GONE, progress.visibility)
+            assertEquals(View.GONE, bottom.visibility)
+            assertEquals(1f, progress.alpha, 0.01f)
+        }
+    }
+
+    @Test
     fun `youtube red progress and live dot colors are theme independent`() {
         val c = context()
         assertEquals(
