@@ -320,6 +320,8 @@
     <string name="player_settings_desc">Cài đặt trình phát</string>
     <string name="player_fullscreen">Toàn màn hình</string>
     <string name="player_exit_fullscreen">Thoát toàn màn hình</string>
+    <string name="player_mute">Tắt tiếng</string>
+    <string name="player_unmute">Bật tiếng</string>
     <string name="player_lock_controls">Khóa điều khiển</string>
     <string name="player_unlock_controls">Mở khóa điều khiển</string>
     <string name="player_skip_segment">Bỏ qua đoạn</string>

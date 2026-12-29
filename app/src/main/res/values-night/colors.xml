@@ -61,6 +61,8 @@
     <color name="pure_player_on_scrim">#FFFFFFFF</color>
     <color name="pure_player_on_scrim_secondary">#CCFFFFFF</color>
     <color name="pure_player_on_scrim_tertiary">#94FFFFFF</color>
+    <!-- opacity: .7 của delimiter/duration trong time pill mobile. -->
+    <color name="pure_player_on_scrim_70">#B3FFFFFF</color>
     <color name="pure_player_scrim_control">#66000000</color>
     <color name="pure_player_scrim_solid">#F2090B10</color>
     <color name="pure_player_scrim_panel">#96000000</color>
@@ -78,6 +80,13 @@
     <color name="pure_player_pressed_indicator">#FFE1002D</color>
     <color name="pure_player_center_fill">#CC212121</color>
     <color name="pure_player_surface_pill">#EB0B0E14</color>
+    <!-- Rãnh tua & scrim riêng từng biến thể; không đổi theo day/night. -->
+    <color name="pure_player_track_desktop">#99282828</color>
+    <color name="pure_player_track_mobile">#4DFFFFFF</color>
+    <color name="pure_player_loaded_mobile">#99FFFFFF</color>
+    <color name="pure_player_hovered_mobile">#B3FFFFFF</color>
+    <color name="pure_player_scrim_mobile_60">#99000000</color>
+    <color name="pure_player_scrim_progress_bottom">#80000000</color>
 
     <color name="pure_sponsor_sponsor">#FFFFC107</color>
     <color name="pure_sponsor_self_promo">#FFFFF176</color>

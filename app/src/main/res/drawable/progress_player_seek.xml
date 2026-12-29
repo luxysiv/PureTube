@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    Thanh tua kiểu YouTube (`ytp-delhi-modern`): rãnh 6dp, đoạn đã đệm
-    rgba(255,255,255,.4), đoạn đã phát đỏ #ff0033. Gradient đỏ 80% → hồng
-    #ff2791 theo đúng chiều rộng tổng được vẽ trong PlayerSeekBar.onDraw().
-    Chiều cao vùng chạm do SeekBar giữ 48dp, rãnh nằm sát mép dưới.
+    Thanh tua PC Delhi (`ytp-delhi-modern`): rãnh 6dp `rgba(40,40,40,.6)`,
+    đoạn đã đệm rgba(255,255,255,.4), đoạn đã phát gradient đỏ #ff0033 80% →
+    hồng #ff2791 vẽ theo toàn chiều rộng trong PlayerSeekBar.onDraw(). Rãnh nằm
+    sát mép dưới vùng chạm 48dp, tức `bottom: 72px` của `.ytp-progress-bar-container`.
 -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item
@@ -11,7 +11,7 @@
         android:gravity="center_vertical"
         android:height="@dimen/pure_player_progress_height">
         <shape android:shape="rectangle">
-            <solid android:color="@color/pure_player_pill" />
+            <solid android:color="@color/pure_player_track_desktop" />
             <corners android:radius="3dp" />
         </shape>
     </item>

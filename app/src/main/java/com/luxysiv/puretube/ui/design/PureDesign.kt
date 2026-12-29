@@ -64,21 +64,27 @@ object PureDesign {
     }
 
     /**
-     * Token HUD trình phát trích từ `ytp-delhi-modern` trong `.mht` watch:
-     * chrome dưới 72px (xsmall 64px), progress 6px ngay mép trên chrome,
-     * pill frosted `rgba(0,0,0,.3)` bo 28px, menu cài đặt bo 12px.
+     * Token HUD trình phát trích trực tiếp từ Hai biến thể trong `.mht` watch:
+     * - **PC** `ytp-delhi-modern`: chrome dưới 72px (xsmall 64px), rãnh 6px ngay
+     *   mép trên chrome, pill frosted `rgba(0,0,0,.3)` bo 28px, không gradient
+     *   scrim (`ytp-disable-bottom-gradient`), menu cài đặt bo 12px.
+     * - **Mobile** `ytm-watch-player-controls` (`new-controls bigbar`): ba dải
+     *   riêng — trên CC+settings (`right 24px`), giữa prev/play 56/next, dưới
+     *   time pill 24px + fullscreen 48px (`bottom 30px`), thanh tua 3px lề 30px
+     *   sát đáy với scrim riêng.
      * Đồng bộ với `@dimen/pure_player_*` trong `res/values/dimens.xml`.
      */
     object Player {
+        // PC Delhi
         const val chromeBottomFull = 72
         const val chromeBottomCompact = 64
+        const val chromeInset = 12
         const val progressHeight = 6
         const val progressTouchHeight = 48
         const val pillHeightFull = 48
         const val pillHeightCompact = 40
         const val pillRadius = 28
-        const val gradientTop = 48
-        const val gradientBottom = 61
+        const val volumeSliderWidth = 40
         const val topBar = 56
         const val centerButtonWidth = 68
         const val centerButtonHeight = 48
@@ -91,6 +97,37 @@ object PureDesign {
         const val settingsContentMaxWidth = 250
         const val settingsMenuWidth = 266
         const val liveDot = 6
+
+        // Mobile 3 dải
+        const val mobileTopInset = 24
+        const val mobileTopIcon = 48
+        const val mobileTopIconPadding = 12
+        const val mobileCenterPlay = 56
+        const val mobileCenterPlayPadding = 10
+        const val mobileCenterSpacing = 34
+        const val mobilePrevNext = 48
+        const val mobilePrevNextCircle = 36
+        const val mobilePrevNextIconPadding = 12
+        const val mobileBottomInset = 30
+        const val mobileBottomHeight = 44
+        const val mobileTimeLeft = 12
+        const val mobileTimeRight = 78
+        const val mobileTimePillHeight = 24
+        const val mobileTimePillRadius = 16
+        const val mobileTimePaddingHorizontal = 6
+        const val mobileTimePaddingVertical = 4
+        const val mobileTimeText = 14
+        const val mobileFullscreenInset = 24
+        const val mobileFullscreenCircle = 36
+        const val mobileProgressInset = 30
+        const val mobileProgressHeight = 44
+        const val mobileProgressTrack = 3
+        const val mobilePlayheadDot = 12
+        const val mobilePlayheadDotDragging = 16
+        const val mobileSeekArrow = 22
+        const val mobileSeekOverlayInset = 48
+        const val mobileSeekOverlayGap = 20
+        const val mobileSeekDurationText = 20
     }
 }
 

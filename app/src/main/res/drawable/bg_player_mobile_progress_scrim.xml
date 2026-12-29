@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Nền sau thanh tua mobile (`.ytPlayerProgressBarBackground`):
+    linear-gradient(rgba(0,0,0,0), rgba(0,0,0,.5)).
+-->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <gradient
+        android:angle="270"
+        android:endColor="@color/pure_player_scrim_progress_bottom"
+        android:startColor="@color/pure_player_scrim_transparent" />
+</shape>

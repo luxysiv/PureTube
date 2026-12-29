@@ -580,6 +580,9 @@ class PlayerNativeView @JvmOverloads constructor(
         playerHud.onVideoAspectRatioChanged = { onPipParamsInvalidated() }
         playerHud.onOpenSettings = { showPlayerSettings() }
         playerHud.onOpenMix = { showMixSheet() }
+        playerHud.onVariantChanged = { desktop ->
+            settingsCard.setMobileVariant(!desktop)
+        }
 
         updateLayoutMetrics()
     }
@@ -1500,6 +1503,10 @@ class PlayerNativeView @JvmOverloads constructor(
         // điều khiển không chồng lên nhau.
         playerHud.setCompactMode(!fullscreen && !inPip)
         settingsCard.setCompactMode(!fullscreen && !inPip)
+        // Biến thể HUD đã được chọn theo chiều rộng thật của khung video;
+        // đồng bộ lại menu cài đặt (lần đầu init chưa có callback onVariantChanged).
+        playerHud.refreshVariant()
+        settingsCard.setMobileVariant(!playerHud.isDesktopVariant)
 
         if (!fullscreen && !inPip) {
             applyEmbeddedDetailsStyling(twoColumn, geometry.desktop)

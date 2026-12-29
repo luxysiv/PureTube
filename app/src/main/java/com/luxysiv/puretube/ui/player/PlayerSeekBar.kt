@@ -36,6 +36,15 @@ class PlayerSeekBar @JvmOverloads constructor(
         invalidate()
     }
 
+    /**
+     * Ẩn/hiện núm tua. Mobile chỉ hiện chấm đỏ 12/16px khi đang kéo
+     * (`.ytProgressBarPlayheadProgressBarPlayheadDotHide`), PC luôn hiện.
+     */
+    fun setThumbVisible(visible: Boolean) {
+        thumb?.alpha = if (visible) 255 else 0
+        invalidate()
+    }
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         drawProgressGradient(canvas)

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Nút trước/sau giữa của HUD mobile: khung chạm 48x48px chứa vòng
+    36x36px rgba(0,0,0,.3) (`.player-middle-controls-prev-next-visible-area`).
+-->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+    android:color="@color/pure_player_ripple">
+    <item>
+        <layer-list>
+            <item
+                android:width="@dimen/pure_player_mobile_prev_next_circle"
+                android:height="@dimen/pure_player_mobile_prev_next_circle"
+                android:gravity="center">
+                <shape android:shape="oval">
+                    <solid android:color="@color/pure_player_pill" />
+                </shape>
+            </item>
+        </layer-list>
+    </item>
+    <item android:id="@android:id/mask">
+        <shape android:shape="oval">
+            <solid android:color="@color/pure_player_on_scrim" />
+        </shape>
+    </item>
+</ripple>

@@ -1,9 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Scrim trên 48px theo `.ytp-gradient-top` (mờ dần xuống dưới). -->
+<!--
+    Nửa trên scrim của HUD mobile (`.player-controls-background.contrast-audit-fixes`):
+    rgba(0,0,0,.6) ở đỉnh mờ dần về trong suốt ở giữa khung hình.
+-->
 <shape xmlns:android="http://schemas.android.com/apk/res/android"
     android:shape="rectangle">
     <gradient
         android:angle="270"
         android:endColor="@color/pure_player_scrim_transparent"
-        android:startColor="@color/pure_player_scrim_strong" />
+        android:startColor="@color/pure_player_scrim_mobile_60" />
 </shape>

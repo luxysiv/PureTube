@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Pill thời gian mobile: height 24px, padding 4px 6px, bo 16px, rgba(0,0,0,.3). -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="@color/pure_player_pill" />
+    <corners android:radius="@dimen/pure_player_mobile_time_pill_radius" />
+</shape>

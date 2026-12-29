@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Thanh tua mobile (`.ytProgressBarLineProgressBarLine`): rãnh 3px bo 1.5px,
+    nền trắng 30%, đã đệm trắng 60%, đã phát gradient đỏ #ff0033 → hồng #ff2791
+    vẽ theo toàn chiều rộng trong PlayerSeekBar.onDraw().
+-->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:id="@android:id/background"
+        android:gravity="center_vertical"
+        android:height="@dimen/pure_player_mobile_progress_track">
+        <shape android:shape="rectangle">
+            <solid android:color="@color/pure_player_track_mobile" />
+            <corners android:radius="1.5dp" />
+        </shape>
+    </item>
+    <item
+        android:id="@android:id/secondaryProgress"
+        android:gravity="center_vertical"
+        android:height="@dimen/pure_player_mobile_progress_track">
+        <clip>
+            <shape android:shape="rectangle">
+                <solid android:color="@color/pure_player_loaded_mobile" />
+                <corners android:radius="1.5dp" />
+            </shape>
+        </clip>
+    </item>
+    <item
+        android:id="@android:id/progress"
+        android:gravity="center_vertical"
+        android:height="@dimen/pure_player_mobile_progress_track">
+        <clip>
+            <shape android:shape="rectangle">
+                <solid android:color="@color/pure_player_accent" />
+                <corners android:radius="1.5dp" />
+            </shape>
+        </clip>
+    </item>
+</layer-list>

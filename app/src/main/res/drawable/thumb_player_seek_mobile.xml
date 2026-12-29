@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Chấm tua mobile 12px #ff0033 (`.ytProgressBarPlayheadProgressBarPlayheadDot`). -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="oval">
+    <solid android:color="@color/pure_player_accent" />
+    <size
+        android:width="@dimen/pure_player_mobile_playhead"
+        android:height="@dimen/pure_player_mobile_playhead" />
+</shape>

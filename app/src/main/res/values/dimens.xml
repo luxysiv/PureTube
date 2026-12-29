@@ -39,16 +39,16 @@
     <dimen name="pure_watch_sidebar_max">402dp</dimen>
     <dimen name="pure_watch_primary_max">1280dp</dimen>
 
-    <!-- HUD player theo ytp-delhi-modern (đồng bộ PureDesign.Player). -->
+    <!-- HUD player: PC ytp-delhi-modern + mobile ytm-watch-player-controls. -->
     <dimen name="pure_player_chrome_bottom_full">72dp</dimen>
     <dimen name="pure_player_chrome_bottom_compact">64dp</dimen>
+    <dimen name="pure_player_chrome_inset">12dp</dimen>
     <dimen name="pure_player_progress_height">6dp</dimen>
     <dimen name="pure_player_progress_touch">48dp</dimen>
     <dimen name="pure_player_pill_height_full">48dp</dimen>
     <dimen name="pure_player_pill_height_compact">40dp</dimen>
     <dimen name="pure_player_pill_radius">28dp</dimen>
-    <dimen name="pure_player_gradient_top">48dp</dimen>
-    <dimen name="pure_player_gradient_bottom">61dp</dimen>
+    <dimen name="pure_player_volume_slider">40dp</dimen>
     <dimen name="pure_player_top_bar">56dp</dimen>
     <dimen name="pure_player_center_width">68dp</dimen>
     <dimen name="pure_player_center_height">48dp</dimen>
@@ -61,4 +61,34 @@
     <dimen name="pure_player_settings_content_max">250dp</dimen>
     <dimen name="pure_player_settings_menu_width">266dp</dimen>
     <dimen name="pure_player_live_dot">6dp</dimen>
+
+    <dimen name="pure_player_mobile_top_inset">24dp</dimen>
+    <dimen name="pure_player_mobile_top_icon">48dp</dimen>
+    <dimen name="pure_player_mobile_top_icon_padding">12dp</dimen>
+    <dimen name="pure_player_mobile_center_play">56dp</dimen>
+    <dimen name="pure_player_mobile_center_play_padding">10dp</dimen>
+    <dimen name="pure_player_mobile_center_spacing">34dp</dimen>
+    <dimen name="pure_player_mobile_prev_next">48dp</dimen>
+    <dimen name="pure_player_mobile_prev_next_circle">36dp</dimen>
+    <dimen name="pure_player_mobile_prev_next_padding">12dp</dimen>
+    <dimen name="pure_player_mobile_bottom_inset">30dp</dimen>
+    <dimen name="pure_player_mobile_bottom_height">44dp</dimen>
+    <dimen name="pure_player_mobile_time_left">12dp</dimen>
+    <dimen name="pure_player_mobile_time_right">78dp</dimen>
+    <dimen name="pure_player_mobile_time_pill_height">24dp</dimen>
+    <dimen name="pure_player_mobile_time_pill_radius">16dp</dimen>
+    <dimen name="pure_player_mobile_time_padding_h">6dp</dimen>
+    <dimen name="pure_player_mobile_time_padding_v">4dp</dimen>
+    <dimen name="pure_player_mobile_time_text">14sp</dimen>
+    <dimen name="pure_player_mobile_fullscreen_inset">24dp</dimen>
+    <dimen name="pure_player_mobile_fullscreen_circle">36dp</dimen>
+    <dimen name="pure_player_mobile_progress_inset">30dp</dimen>
+    <dimen name="pure_player_mobile_progress_height">44dp</dimen>
+    <dimen name="pure_player_mobile_progress_track">3dp</dimen>
+    <dimen name="pure_player_mobile_playhead">12dp</dimen>
+    <dimen name="pure_player_mobile_playhead_large">16dp</dimen>
+    <dimen name="pure_player_mobile_seek_arrow">22dp</dimen>
+    <dimen name="pure_player_mobile_seek_overlay_inset">48dp</dimen>
+    <dimen name="pure_player_mobile_seek_overlay_gap">20dp</dimen>
+    <dimen name="pure_player_mobile_seek_duration_text">20sp</dimen>
 </resources>

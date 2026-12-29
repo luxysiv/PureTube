@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Hugeicons (MIT) — biểu tượng loa có tiếng trên nền video tối. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M14 9.5C14 6.3548 14.026 4.46866 13.1 4.0773C12.1481 3.6664 11.0583 4.7784 8.8787 7.0024C7.7499 8.1544 7.106 8.4094 5.5 8.4094C4.3879 8.4094 3.02749 8.2619 2.33706 9.3164C2 9.8319 2 10.5485 2 12C2 13.4515 2 14.1681 2.33706 14.6836C3.02749 15.7381 4.3879 15.5906 5.5 15.5906C7.106 15.5906 7.7499 15.8456 8.8787 16.9976C11.0583 19.2216 12.1481 20.3336 13.1 19.9227C14.026 19.5313 14 17.6452 14 14.5V9.5Z"
+        android:strokeColor="@color/pure_player_on_scrim"
+        android:strokeWidth="1.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M17 10C17.6296 10.7667 18 11.7054 18 12.7195C18 13.1635 17.929 13.593 17.7963 14"
+        android:strokeColor="@color/pure_player_on_scrim"
+        android:strokeWidth="1.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M20 8C21.2508 9.22951 22 10.7952 22 12.5C22 13.9164 21.4829 15.2367 20.5906 16.348"
+        android:strokeColor="@color/pure_player_on_scrim"
+        android:strokeWidth="1.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

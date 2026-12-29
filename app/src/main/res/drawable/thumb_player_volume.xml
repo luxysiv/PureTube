@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Tay nắm âm lượng 10px trắng (`.ytp-volume-slider-handle`). -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="oval">
+    <solid android:color="@color/pure_player_on_scrim" />
+    <size
+        android:width="10dp"
+        android:height="10dp" />
+</shape>

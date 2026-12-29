@@ -36,6 +36,7 @@ class PlayerSettingsCardView(context: Context) : FrameLayout(context) {
     var onDismiss: (() -> Unit)? = null
 
     private var compact = false
+    private var mobileVariant = false
     private var rightInsetPx = 0
     private var bottomInsetPx = 0
 
@@ -274,6 +275,16 @@ class PlayerSettingsCardView(context: Context) : FrameLayout(context) {
         updateSize()
     }
 
+    /**
+     * HUD mobile có dải dưới `bottom 30px; height 44px` thay cho chrome 72dp
+     * của PC Delhi: đẩy chân menu lên trên dải time/fullscreen.
+     */
+    fun setMobileVariant(value: Boolean) {
+        if (mobileVariant == value) return
+        mobileVariant = value
+        updateSize()
+    }
+
     /** Inset hệ thống của HUD, để menu không đè lên gesture/cutout. */
     fun setHudInsets(right: Int, bottom: Int) {
         if (rightInsetPx == right && bottomInsetPx == bottom) return
@@ -289,6 +300,11 @@ class PlayerSettingsCardView(context: Context) : FrameLayout(context) {
 
     private fun menuBottomMargin(): Int {
         val p = PureDesign.Player
+        if (mobileVariant) {
+            return bottomInsetPx + context.dp(
+                (p.mobileBottomInset + p.mobileBottomHeight + PureDesign.Space.sm).toFloat()
+            )
+        }
         val chrome = if (compact) p.chromeBottomCompact else p.chromeBottomFull
         return bottomInsetPx + context.dp((chrome + p.progressHeight).toFloat())
     }
