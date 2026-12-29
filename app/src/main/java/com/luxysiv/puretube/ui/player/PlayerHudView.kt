@@ -700,7 +700,12 @@ class PlayerHudView @JvmOverloads constructor(
     private fun bindToggle(vararg buttons: View, action: () -> Unit) {
         buttons.forEach { button ->
             button.setOnClickListener {
-                showControls()
+                // Nút play/pause giữa/dưới chỉ thực hiện action, không tự bật HUD
+                // (tránh "chớp" thanh điều khiển khi đang ẩn).
+                val isPlayPause = button === playPauseButton ||
+                    button === mobilePlayPauseButton ||
+                    button === centerPlayButton
+                if (!isPlayPause) showControls()
                 action()
             }
         }
@@ -986,7 +991,13 @@ class PlayerHudView @JvmOverloads constructor(
         // sẽ khiến thanh điều khiển không bao giờ tự ẩn.
         if (state.isPlaying != previousPlaying || state.currentVideo?.id != previousVideoId) {
             if (state.currentVideo?.id != previousVideoId) resetZoom()
-            if (state.isPlaying) scheduleAutoHide() else showControls()
+            // Không tự bật HUD khi pause/seek/buffering đổi state (double-tap
+            // play/pause sẽ làm chớp thanh điều khiển/tiến trình). Chỉ gia hạn
+            // tự ẩn khi đang phát và HUD đã hiện.
+            removeCallbacks(hideRunnable)
+            if (state.isPlaying && controlsVisible && !isLocked && !settingsOpen && !isSeeking) {
+                postDelayed(hideRunnable, CONTROLS_TIMEOUT_MS)
+            }
         }
     }
 
