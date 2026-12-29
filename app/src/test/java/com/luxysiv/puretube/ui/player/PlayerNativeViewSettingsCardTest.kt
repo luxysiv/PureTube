@@ -31,7 +31,7 @@ class PlayerNativeViewSettingsCardTest {
     private fun dragEvent(action: Int, y: Float, eventTime: Long = 0L): MotionEvent =
         MotionEvent.obtain(0L, eventTime, action, 8f, y, 0)
 
-    private fun assertFloatingSettingsCard() {
+    private fun assertFloatingSettingsCard(expectedMenuBottomDp: Int) {
         ShadowDialog.reset()
         val baseContext = ApplicationProvider.getApplicationContext<Context>()
         val context = ContextThemeWrapper(baseContext, R.style.Theme_MyApplication)
@@ -129,11 +129,7 @@ class PlayerNativeViewSettingsCardTest {
             context.dp(com.luxysiv.puretube.ui.design.PureDesign.Player.settingsMenuRight.toFloat()),
             restoredLp.rightMargin
         )
-        assertEquals(
-            context.dp((com.luxysiv.puretube.ui.design.PureDesign.Player.chromeBottomCompact +
-                com.luxysiv.puretube.ui.design.PureDesign.Player.progressHeight).toFloat()),
-            restoredLp.bottomMargin
-        )
+        assertEquals(context.dp(expectedMenuBottomDp.toFloat()), restoredLp.bottomMargin)
 
         // Kéo đủ xa thì thẻ tự ẩn.
         handle.onTouchEvent(dragEvent(MotionEvent.ACTION_DOWN, 8f))
@@ -146,12 +142,19 @@ class PlayerNativeViewSettingsCardTest {
     @Test
     @Config(sdk = [36], qualifiers = "w412dp-h915dp-port")
     fun `embedded portrait settings reuses card and option dismisses then drag hides`() {
-        assertFloatingSettingsCard()
+        // Khung < 600dp dùng HUD mobile 3 dải: menu nằm trên dải time/fullscreen.
+        val p = com.luxysiv.puretube.ui.design.PureDesign.Player
+        assertFloatingSettingsCard(
+            p.mobileBottomInset + p.mobileBottomHeight +
+                com.luxysiv.puretube.ui.design.PureDesign.Space.sm
+        )
     }
 
     @Test
     @Config(sdk = [36], qualifiers = "w840dp-h412dp-land")
     fun `embedded landscape settings reuses card and option dismisses then drag hides`() {
-        assertFloatingSettingsCard()
+        // Khung ≥ 600dp dùng PC Delhi gọn: menu neo trên thanh tua 6px + chrome 64dp.
+        val p = com.luxysiv.puretube.ui.design.PureDesign.Player
+        assertFloatingSettingsCard(p.chromeBottomCompact + p.progressHeight)
     }
 }

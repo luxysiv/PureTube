@@ -3,6 +3,7 @@ package com.luxysiv.puretube.ui.player
 import android.content.Context
 import android.view.ContextThemeWrapper
 import android.view.View
+import android.view.ViewGroup
 import android.widget.LinearLayout
 import androidx.core.content.ContextCompat
 import androidx.test.core.app.ApplicationProvider
@@ -174,7 +175,7 @@ class PlayerHudDesignTest {
 
         assertEquals(dp(c, p.mobileCenterPlay), hud.findViewById<View>(R.id.hud_mobile_play_pause).layoutParams.width)
         assertEquals(dp(c, p.mobileCenterSpacing),
-            (hud.findViewById<View>(R.id.hud_mobile_play_pause).layoutParams as android.widget.FrameLayout.LayoutParams).leftMargin)
+            (hud.findViewById<View>(R.id.hud_mobile_play_pause).layoutParams as ViewGroup.MarginLayoutParams).leftMargin)
         assertEquals(dp(c, p.mobileTopIconPadding), hud.findViewById<View>(R.id.hud_mobile_captions).paddingLeft)
 
         val bottomLp = hud.findViewById<View>(R.id.hud_mobile_bottom).layoutParams as android.widget.FrameLayout.LayoutParams
