@@ -283,6 +283,11 @@ class PlayerHudView @JvmOverloads constructor(
             .start()
     }
 
+    private val hideSeekOverlayRunnable = Runnable {
+        mobileSeekOverlay.visibility = View.GONE
+        doubleTapAccumulatedSeconds = 0
+    }
+
     private val gestureDetector: GestureDetector
     private val scaleDetector: ScaleGestureDetector
     private var zoomBase = 1f
@@ -533,18 +538,16 @@ class PlayerHudView @JvmOverloads constructor(
 
             override fun onDoubleTap(e: MotionEvent): Boolean {
                 if (isLocked || playbackFailed) return false
+                // Double-tap chỉ là cử chỉ tua: hiển thị feedback nhưng không
+                // bật HUD (giống YouTube). Tap đơn mới hiện/ẩn điều khiển.
                 val third = width / 3f
                 when {
                     e.x < third && !isLive -> {
-                        onRewind10()
-                        showFlash(R.drawable.ic_replay_10, -0.24f)
-                        showControls()
+                        showSeekFeedback(forward = false, deltaSeconds = SEEK_DOUBLE_TAP_SECONDS)
                     }
 
                     e.x > third * 2 && !isLive -> {
-                        onForward10()
-                        showFlash(R.drawable.ic_forward_10, 0.24f)
-                        showControls()
+                        showSeekFeedback(forward = true, deltaSeconds = SEEK_DOUBLE_TAP_SECONDS)
                     }
 
                     else -> {
@@ -552,11 +555,11 @@ class PlayerHudView @JvmOverloads constructor(
                         onTogglePlayPause()
                         // `state` chỉ cập nhật bất đồng bộ sau toggle, nên suy
                         // trạng thái kết quả để icon flash luôn khớp video.
+                        // Double-tap không bật thanh điều khiển/tiến trình.
                         showFlash(
                             if (wasPlaying) R.drawable.ic_play_arrow else R.drawable.ic_pause,
                             0f
                         )
-                        showControls()
                     }
                 }
                 return true
@@ -767,6 +770,10 @@ class PlayerHudView @JvmOverloads constructor(
     private var dragTotalX = 0f
     private var dragTotalY = 0f
     private var seekDragSeconds = 0f
+    private var lastDoubleTapTimeMs = 0L
+    private var doubleTapAccumulatedSeconds = 0
+    private var doubleTapBaseSeconds = 0f
+    private var lastDoubleTapForward = true
     private var minimizeFling = false
     /** Vận tốc dọc lúc thả tay (px/s, dương = đi xuống). */
     private var minimizeVelocityY = 0f
@@ -852,6 +859,7 @@ class PlayerHudView @JvmOverloads constructor(
         player = null
         removeCallbacks(hideRunnable)
         removeCallbacks(flashRunnable)
+        removeCallbacks(hideSeekOverlayRunnable)
         flashPill.animate().cancel()
     }
 
@@ -879,6 +887,7 @@ class PlayerHudView @JvmOverloads constructor(
         resetZoom()
         removeCallbacks(hideRunnable)
         removeCallbacks(flashRunnable)
+        removeCallbacks(hideSeekOverlayRunnable)
         flashPill.animate().cancel()
         super.onDetachedFromWindow()
     }
@@ -1485,6 +1494,70 @@ class PlayerHudView @JvmOverloads constructor(
         seekDragSeconds = 0f
     }
 
+    /**
+     * Double-tap tua kiểu YouTube: cộng dồn số giây nếu tap liên tiếp cùng phía,
+     * tua thật từ mốc vị trí lúc bắt đầu chuỗi tap, và KHÔNG bật HUD điều khiển.
+     */
+    private fun showSeekFeedback(forward: Boolean, deltaSeconds: Int) {
+        if (position.durationSeconds <= 0f) return
+        val now = android.os.SystemClock.uptimeMillis()
+        val sameSide = (forward == lastDoubleTapForward) &&
+            (now - lastDoubleTapTimeMs <= DOUBLE_TAP_ACCUMULATE_MS)
+        if (!sameSide) {
+            // Mốc vị trí cố định cho cả chuỗi tap để tính giây chính xác.
+            doubleTapBaseSeconds = position.currentSeconds
+            doubleTapAccumulatedSeconds = 0
+        }
+        doubleTapAccumulatedSeconds += deltaSeconds
+        lastDoubleTapForward = forward
+        lastDoubleTapTimeMs = now
+
+        val signed = if (forward) {
+            doubleTapAccumulatedSeconds
+        } else {
+            -doubleTapAccumulatedSeconds
+        }
+        val target = (doubleTapBaseSeconds + signed)
+            .coerceIn(0f, position.durationSeconds)
+        onSeekTo(target)
+
+        val label = formatPlayerTime(doubleTapAccumulatedSeconds.toLong())
+        if (desktopVariantActive) {
+            // Desktop không có lớp overlay mũi tên mobile; hiện icon + số giây
+            // gọn, không bật thanh điều khiển/thanh tiến trình.
+            showSeekFlash(forward = forward, label = label)
+        } else {
+            mobileSeekBackGroup.visibility = if (forward) View.GONE else View.VISIBLE
+            mobileSeekForwardGroup.visibility = if (forward) View.VISIBLE else View.GONE
+            if (forward) {
+                mobileSeekDurationForward.text = label
+            } else {
+                mobileSeekDurationBack.text = label
+            }
+            mobileSeekOverlay.visibility = View.VISIBLE
+            removeCallbacks(hideSeekOverlayRunnable)
+            postDelayed(hideSeekOverlayRunnable, DOUBLE_TAP_OVERLAY_TIMEOUT_MS)
+        }
+    }
+
+    private fun showSeekFlash(forward: Boolean, label: String) {
+        flashPill.animate().cancel()
+        removeCallbacks(flashRunnable)
+        flashIcon.setImageResource(
+            if (forward) R.drawable.ic_player_seek_forward else R.drawable.ic_player_seek_back
+        )
+        flashPill.setBackgroundResource(0)
+        flashText.visibility = View.VISIBLE
+        flashText.text = if (forward) "+$label" else "-$label"
+        flashPill.translationX = width * (if (forward) 0.24f else -0.24f)
+        flashPill.translationY = 0f
+        flashPill.alpha = 1f
+        flashPill.scaleX = 1f
+        flashPill.scaleY = 1f
+        flashOverlay.visibility = View.VISIBLE
+        postDelayed(flashRunnable, DOUBLE_TAP_OVERLAY_TIMEOUT_MS)
+    }
+
     // ------------------------------------------------------------------
     // Nút và điều khiển
     // ------------------------------------------------------------------
@@ -1870,6 +1943,12 @@ class PlayerHudView @JvmOverloads constructor(
         const val MOBILE_CONTROLS_FADE_IN_MS = 700L
         const val FLASH_TIMEOUT_MS = 620L
         const val LEVEL_TIMEOUT_MS = 700L
+        /** Mỗi lần double-tap tua đúng 10 giây (giống YouTube). */
+        const val SEEK_DOUBLE_TAP_SECONDS = 10
+        /** Tap liên tiếp cùng phía trong cửa sổ này sẽ cộng dồn giây tua. */
+        const val DOUBLE_TAP_ACCUMULATE_MS = 700L
+        /** Thời gian giữ overlay mũi tên + số giây sau double-tap. */
+        const val DOUBLE_TAP_OVERLAY_TIMEOUT_MS = 700L
 
         /** Kéo quá tỉ lệ này đường tới mini player là chốt thu nhỏ khi thả tay. */
         const val MINIMIZE_COMMIT_FRACTION = 0.4f
