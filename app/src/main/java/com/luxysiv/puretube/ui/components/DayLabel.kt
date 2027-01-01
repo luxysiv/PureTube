@@ -22,7 +22,7 @@ fun dayLabel(timestamp: Long): String {
     val yesterday = (now.clone() as Calendar).apply {
         add(Calendar.DAY_OF_YEAR, -1)
     }
-    if (sameYear && yesterday.get(Calendar.YEAR) == then.get(Calendar.YEAR) &&
+    if (yesterday.get(Calendar.YEAR) == then.get(Calendar.YEAR) &&
         yesterday.get(Calendar.DAY_OF_YEAR) == then.get(Calendar.DAY_OF_YEAR)
     ) {
         return "Hôm qua"
