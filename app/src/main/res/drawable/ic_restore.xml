@@ -1,15 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Hugeicons (MIT) — https://hugeicons.com -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
     <path
-        android:fillColor="@android:color/transparent"
-        android:pathData="M20.0092 2V5.13219C20.0092 5.42605 19.6418 5.55908 19.4537 5.33333C17.6226 3.2875 14.9617 2 12 2C6.47715 2 2 6.47715 2 12C2 17.5228 6.47715 22 12 22C17.5228 22 22 17.5228 22 12"
-        android:strokeColor="@color/pure_on_surface"
-        android:strokeWidth="1.5"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
+        android:fillColor="@color/pure_on_surface"
+        android:pathData="M 3 2 a 1 1 0 0 0 -1 1 v 6 h 6 a 1 1 0 0 0 0 -2 H 5.757 a 8 8 0 1 1 -1.485 7.07 a 1 1 0 1 0 -1.931 0.517 a 10.002 10.002 0 0 0 18.093 2.782 A 9.999 9.999 0 0 0 4 6 V 3 a 1 1 0 0 0 -1 -1 Z" />
 </vector>

@@ -1,57 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Hugeicons (MIT) — https://hugeicons.com -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
     <path
-        android:fillColor="@android:color/transparent"
-        android:pathData="M9 3V21"
-        android:strokeColor="@color/pure_on_surface"
-        android:strokeWidth="1.5"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
-    <path
-        android:fillColor="@android:color/transparent"
-        android:pathData="M6 7V17"
-        android:strokeColor="@color/pure_on_surface"
-        android:strokeWidth="1.5"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
-    <path
-        android:fillColor="@android:color/transparent"
-        android:pathData="M12 6V18"
-        android:strokeColor="@color/pure_on_surface"
-        android:strokeWidth="1.5"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
-    <path
-        android:fillColor="@android:color/transparent"
-        android:pathData="M15 9L15 15"
-        android:strokeColor="@color/pure_on_surface"
-        android:strokeWidth="1.5"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
-    <path
-        android:fillColor="@android:color/transparent"
-        android:pathData="M18 7L18 17"
-        android:strokeColor="@color/pure_on_surface"
-        android:strokeWidth="1.5"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
-    <path
-        android:fillColor="@android:color/transparent"
-        android:pathData="M21 11L21 13"
-        android:strokeColor="@color/pure_on_surface"
-        android:strokeWidth="1.5"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
-    <path
-        android:fillColor="@android:color/transparent"
-        android:pathData="M3 11L3 13"
-        android:strokeColor="@color/pure_on_surface"
-        android:strokeWidth="1.5"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
+        android:fillColor="@color/pure_on_surface"
+        android:pathData="M 14 3 a 1 1 0 0 0 -1 1 v 16 a 1 1 0 0 0 2 0 V 4 a 1 1 0 0 0 -1 -1 Z M 8 7 v 10 a 1 1 0 1 0 2 0 V 7 a 1 1 0 0 0 -2 0 Z m 11 2 a 1 1 0 0 0 -1 1 v 4 a 1 1 0 0 0 2 0 v -4 a 1 1 0 0 0 -1 -1 Z M 4 10 a 1 1 0 0 0 -1 1 v 2 a 1 1 0 1 0 2 0 v -2 a 1 1 0 0 0 -1 -1 Z" />
 </vector>

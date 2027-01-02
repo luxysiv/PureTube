@@ -1,36 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Hugeicons (MIT) — https://hugeicons.com -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
     <path
-        android:fillColor="@android:color/transparent"
-        android:pathData="M3.0000,13.0000 A9.0000,9.0000 0 1,0 21.0000,13.0000 A9.0000,9.0000 0 1,0 3.0000,13.0000 Z"
-        android:strokeColor="@color/pure_on_surface"
-        android:strokeWidth="1.5"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
-    <path
-        android:fillColor="@android:color/transparent"
-        android:pathData="M12 3.5V2"
-        android:strokeColor="@color/pure_on_surface"
-        android:strokeWidth="1.5"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
-    <path
-        android:fillColor="@android:color/transparent"
-        android:pathData="M10 2H14"
-        android:strokeColor="@color/pure_on_surface"
-        android:strokeWidth="1.5"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
-    <path
-        android:fillColor="@android:color/transparent"
-        android:pathData="M14.7728 10.2571C15.5061 10.9837 14.3328 16.8933 13.1289 16.9974C12.1189 17.0848 11.8041 15.0928 11.5914 14.4614C11.3815 13.8383 11.1478 13.6139 10.5298 13.4095C8.95989 12.8901 8.17492 12.6304 8.0195 12.2192C7.60796 11.1304 13.8362 9.32902 14.7728 10.2571Z"
-        android:strokeColor="@color/pure_on_surface"
-        android:strokeWidth="1.5"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
+        android:fillColor="@color/pure_on_surface"
+        android:pathData="M 12 1 C 5.925 1 1 5.925 1 12 s 4.925 11 11 11 s 11 -4.925 11 -11 S 18.075 1 12 1 Z m 0 2 a 9 9 0 1 1 0 18.001 A 9 9 0 0 1 12 3 Z m 3.73 2.775 L 9.028 7.604 a 2 2 0 0 0 -1.405 1.412 l -1.811 6.76 a 2 2 0 0 0 2.458 2.448 l 6.701 -1.828 a 2 2 0 0 0 1.406 -1.412 l 1.812 -6.761 a 2.001 2.001 0 0 0 -2.459 -2.448 Z M 9.555 9.533 l 6.702 -1.828 l -1.812 6.762 l -6.702 1.826 l 1.812 -6.76 Z m 1.238 2.143 a 1.25 1.25 0 1 0 2.415 0.647 a 1.25 1.25 0 0 0 -2.415 -0.647 Z" />
 </vector>

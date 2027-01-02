@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Hugeicons (MIT) — filled heart, cùng ngôn ngữ với ic_favorite_border -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
@@ -7,8 +6,5 @@
     android:viewportHeight="24">
     <path
         android:fillColor="@color/pure_on_surface"
-        android:strokeColor="@color/pure_on_surface"
-        android:strokeWidth="1.5"
-        android:strokeLineJoin="round"
-        android:pathData="M10.4107 19.9677C7.58942 17.858 2 13.0348 2 8.69444C2 5.82563 4.10526 3.5 7 3.5C8.5 3.5 10 4 12 6C14 4 15.5 3.5 17 3.5C19.8947 3.5 22 5.82563 22 8.69444C22 13.0348 16.4106 17.858 13.5893 19.9677C12.6399 20.6776 11.3601 20.6776 10.4107 19.9677Z" />
+        android:pathData="M 16.25 3.5 c -1.697 0 -3.206 0.765 -4.25 1.96 C 10.956 4.265 9.447 3.5 7.75 3.5 C 4.527 3.5 2 6.235 2 9.5 c 0 3.99 2.53 6.996 4.862 8.929 c 2.355 1.95 4.703 2.972 4.74 2.988 l 0.398 0.174 l 0.398 -0.174 c 0.037 -0.016 2.385 -1.038 4.74 -2.988 C 19.471 16.495 22 13.49 22 9.5 c 0 -3.265 -2.527 -6 -5.75 -6 Z" />
 </vector>
