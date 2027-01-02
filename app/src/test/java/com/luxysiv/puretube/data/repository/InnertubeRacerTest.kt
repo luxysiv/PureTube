@@ -52,6 +52,12 @@ class InnertubeRacerTest {
 
     private fun ok(body: String) = RacerHttpResponse(200, body)
 
+    private fun clientOf(body: String): String =
+        JSONObject(body).getJSONObject("context").getJSONObject("client").getString("clientName")
+
+    private fun cpnOf(body: String): String =
+        JSONObject(body).optString("cpn")
+
     private fun playerJson(withCaptions: Boolean = true, status: String = "OK"): JSONObject {
         val root = JSONObject(
             """
@@ -217,22 +223,23 @@ class InnertubeRacerTest {
     @Test
     fun `races clients in parallel and takes first playable response`() = runBlocking {
         val androidResponded = CompletableDeferred<Unit>()
+        val allowVr = CompletableDeferred<Unit>()
         val visitorCache = InnertubeRacer.VisitorCache(fetch = { "VISITOR_RACE" })
         val transport = FakeTransport(
-            postHandler = { url, _, _ ->
-                when {
-                    url.contains("youtubei.googleapis.com") -> {
+            postHandler = { _, body, _ ->
+                when (clientOf(body)) {
+                    "VISIONOS" -> {
                         // Nếu chạy tuần tự, test sẽ treo ở đây → chứng minh race song song.
                         androidResponded.await()
                         ok(playerJson(status = "UNPLAYABLE").toString())
                     }
-                    url == InnertubeRacer.PLAYER_URL -> {
+                    "ANDROID" -> {
                         val result = ok(playerJson().toString())
                         androidResponded.complete(Unit)
                         result
                     }
                     else -> {
-                        androidResponded.await()
+                        allowVr.await()
                         ok(playerJson().toString())
                     }
                 }
@@ -242,6 +249,7 @@ class InnertubeRacerTest {
         val result = withTimeout(5_000) {
             InnertubeRacer.extract("dQw4w9WgXcQ", transport, visitorCache)
         }
+        allowVr.complete(Unit)
         assertNotNull(result)
         assertEquals("ANDROID", result!!.clientName)
         assertEquals(16, result.cpn.length)
@@ -250,24 +258,32 @@ class InnertubeRacerTest {
 
     @Test
     fun `rejects client failing tail range verification`() = runBlocking {
-        val visitorCache = InnertubeRacer.VisitorCache(fetch = { "VISITOR_RANGE" })
+        val visionCpn = CompletableDeferred<String>()
         val capturedRange = AtomicReference<String>()
         val transport = FakeTransport(
-            postHandler = { url, _, _ ->
-                if (url.contains("youtubei.googleapis.com")) {
-                    ok(playerJson().toString())
-                } else {
-                    RacerHttpResponse(403, "bot")
+            postHandler = { _, body, _ ->
+                when (clientOf(body)) {
+                    "VISIONOS" -> {
+                        visionCpn.complete(cpnOf(body))
+                        ok(playerJson().toString())
+                    }
+                    "ANDROID" -> ok(playerJson().toString())
+                    else -> RacerHttpResponse(403, "bot")
                 }
             },
             rangeHandler = { url, range ->
                 capturedRange.set(range)
                 // VISIONOS bị cắt ~60s → 403 ở đoạn cuối; ANDROID (params=2AMB) → 206.
-                if (url.contains("&cpn=") && range == "bytes=1349850-1349950") 403 else 206
+                val badCpn = visionCpn.await()
+                if (url.contains("cpn=$badCpn")) 403 else 206
             }
         )
 
-        val result = InnertubeRacer.extract("dQw4w9WgXcQ", transport, visitorCache)
+        val result = InnertubeRacer.extract(
+            "dQw4w9WgXcQ",
+            transport,
+            InnertubeRacer.VisitorCache(fetch = { "VISITOR_RANGE" })
+        )
         assertNotNull(result)
         assertEquals("ANDROID", result!!.clientName)
         // Audio-only nhỏ nhất (contentLength 1500000) được chọn để verify.
@@ -276,6 +292,8 @@ class InnertubeRacerTest {
 
     @Test
     fun `falls back to separate caption request when player has none`() = runBlocking {
+        val androidResponded = CompletableDeferred<Unit>()
+        val allowVr = CompletableDeferred<Unit>()
         val fallbackCalls = AtomicInteger()
         val captionTracks = JSONArray().put(
             JSONObject()
@@ -285,10 +303,8 @@ class InnertubeRacerTest {
                 .put("name", JSONObject().put("simpleText", "Tiếng Việt"))
         )
         val transport = FakeTransport(
-            postHandler = { url, _, _ ->
+            postHandler = { url, body, _ ->
                 when {
-                    url.contains("youtubei.googleapis.com") -> ok(playerJson(withCaptions = false).toString())
-                    url == InnertubeRacer.PLAYER_URL -> RacerHttpResponse(403, "bot")
                     url == InnertubeRacer.PLAYER_URL_NO_PARAMS -> {
                         fallbackCalls.incrementAndGet()
                         ok(
@@ -303,15 +319,31 @@ class InnertubeRacerTest {
                                 .toString()
                         )
                     }
-                    else -> RacerHttpResponse(404, "")
+                    clientOf(body) == "VISIONOS" -> {
+                        androidResponded.await()
+                        RacerHttpResponse(403, "bot")
+                    }
+                    clientOf(body) == "ANDROID" -> {
+                        val response = ok(playerJson(withCaptions = false).toString())
+                        androidResponded.complete(Unit)
+                        response
+                    }
+                    else -> {
+                        allowVr.await()
+                        RacerHttpResponse(403, "bot")
+                    }
                 }
             }
         )
 
-        val result = InnertubeRacer.extract("dQw4w9WgXcQ", transport, InnertubeRacer.VisitorCache(fetch = { "V" }))
+        val result = withTimeout(5_000) {
+            InnertubeRacer.extract("dQw4w9WgXcQ", transport, InnertubeRacer.VisitorCache(fetch = { "V" }))
+        }
+        allowVr.complete(Unit)
         assertNotNull(result)
+        assertEquals("ANDROID", result!!.clientName)
         assertEquals(1, fallbackCalls.get())
-        val tracks = InnertubeRacer.captionTracksFrom(result!!.player)
+        val tracks = InnertubeRacer.captionTracksFrom(result.player)
         assertEquals(1, tracks.length())
         assertEquals("vi", tracks.getJSONObject(0).getString("languageCode"))
     }
@@ -319,21 +351,33 @@ class InnertubeRacerTest {
     @Test
     fun `retries once on server errors`() = runBlocking {
         val calls = AtomicInteger()
+        val androidRecovered = CompletableDeferred<Unit>()
         val transport = FakeTransport(
-            postHandler = { url, _, _ ->
-                if (url.contains("youtubei.googleapis.com")) {
-                    ok(playerJson().toString())
-                } else if (calls.incrementAndGet() == 1) {
-                    RacerHttpResponse(503, "unavailable")
-                } else {
-                    ok(playerJson().toString())
+            postHandler = { _, body, _ ->
+                when (clientOf(body)) {
+                    "VISIONOS" -> {
+                        androidRecovered.await()
+                        ok(playerJson().toString())
+                    }
+                    "ANDROID" -> {
+                        if (calls.incrementAndGet() == 1) {
+                            RacerHttpResponse(503, "unavailable")
+                        } else {
+                            androidRecovered.complete(Unit)
+                            ok(playerJson().toString())
+                        }
+                    }
+                    else -> RacerHttpResponse(403, "bot")
                 }
             }
         )
 
-        val result = InnertubeRacer.extract("dQw4w9WgXcQ", transport, InnertubeRacer.VisitorCache(fetch = { "V" }))
+        val result = withTimeout(5_000) {
+            InnertubeRacer.extract("dQw4w9WgXcQ", transport, InnertubeRacer.VisitorCache(fetch = { "V" }))
+        }
         assertNotNull(result)
-        assertTrue(calls.get() >= 2)
+        assertEquals("ANDROID", result!!.clientName)
+        assertEquals(2, calls.get())
     }
 
     @Test
