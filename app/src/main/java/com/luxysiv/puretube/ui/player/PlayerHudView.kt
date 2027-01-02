@@ -36,6 +36,7 @@ import com.luxysiv.puretube.player.PlaybackPosition
 import com.luxysiv.puretube.player.PurePlayerState
 import com.luxysiv.puretube.ui.design.PureDesign
 import com.luxysiv.puretube.ui.views.dp
+import com.luxysiv.puretube.ui.views.getString
 import com.luxysiv.puretube.ui.views.motionDuration
 import java.util.Locale
 import kotlin.math.abs
@@ -281,7 +282,7 @@ class PlayerHudView @JvmOverloads constructor(
     private val flashRunnable = Runnable {
         flashPill.animate()
             .alpha(0f)
-            .setDuration(motionDuration(160L))
+            .setDuration(context.motionDuration(160L))
             .withEndAction {
                 if (flashPill.alpha == 0f) {
                     flashOverlay.visibility = View.GONE
@@ -311,7 +312,7 @@ class PlayerHudView @JvmOverloads constructor(
 
     private fun animateSeekArrow(arrow: ImageView, forward: Boolean) {
         val distance = context.dp(14f).toFloat() * if (forward) 1f else -1f
-        val duration = motionDuration(420L)
+        val duration = context.motionDuration(420L)
         arrow.animate().cancel()
         arrow.translationX = 0f
         arrow.alpha = 1f
@@ -942,8 +943,6 @@ class PlayerHudView @JvmOverloads constructor(
         flashPill.animate().cancel()
         super.onDetachedFromWindow()
     }
-
-    private fun getString(id: Int, vararg args: Any): String = context.getString(id, *args)
 
     // ------------------------------------------------------------------
     // Render trạng thái
@@ -1687,7 +1686,7 @@ class PlayerHudView @JvmOverloads constructor(
         fadeInMs: Long = HUD_FADE_IN_MS
     ) {
         val duration = if (animate) {
-            motionDuration(if (visible) fadeInMs else HUD_FADE_OUT_MS)
+            context.motionDuration(if (visible) fadeInMs else HUD_FADE_OUT_MS)
         } else 0L
         val targetAlpha = if (visible) 1f else 0f
         views.forEach { view ->
@@ -1726,7 +1725,7 @@ class PlayerHudView @JvmOverloads constructor(
     private fun applyMobileMiddleVisibility(visible: Boolean, active: Boolean, animate: Boolean) {
         val targetAlpha = if (active) 1f else 0f
         val duration = if (animate) {
-            motionDuration(if (active) MOBILE_CONTROLS_FADE_IN_MS else HUD_FADE_OUT_MS)
+            context.motionDuration(if (active) MOBILE_CONTROLS_FADE_IN_MS else HUD_FADE_OUT_MS)
         } else 0L
         mobileMiddle.animate().cancel()
         if (!visible) {
@@ -1852,7 +1851,7 @@ class PlayerHudView @JvmOverloads constructor(
             .alpha(1f)
             .scaleX(1f)
             .scaleY(1f)
-            .setDuration(motionDuration(120L))
+            .setDuration(context.motionDuration(120L))
             .start()
         postDelayed(flashRunnable, FLASH_TIMEOUT_MS)
     }

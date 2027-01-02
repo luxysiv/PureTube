@@ -28,6 +28,9 @@ internal fun Context.motionDuration(baseMs: Long): Long {
     return if (scale <= 0f) 0L else (baseMs * scale).roundToInt().toLong()
 }
 
+/** Lấy chuỗi tài nguyên từ context của view (dùng chung cho HUD và trang xem). */
+internal fun View.getString(id: Int, vararg args: Any): String = context.getString(id, *args)
+
 /**
  * Chiều rộng thực của pane nội dung tính bằng dp (đã trừ rail/drawer/hinge).
  * Khi view chưa đo xong, fallback về window metrics của Activity rồi configuration.

@@ -37,6 +37,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.widget.ImageViewCompat
+import androidx.dynamicanimation.animation.DynamicAnimation
 import androidx.dynamicanimation.animation.FloatPropertyCompat
 import androidx.dynamicanimation.animation.SpringAnimation
 import androidx.dynamicanimation.animation.SpringForce
@@ -70,6 +71,7 @@ import com.luxysiv.puretube.ui.views.VideoCardView
 import com.luxysiv.puretube.ui.views.applyChipSpacing
 import com.luxysiv.puretube.ui.views.bindPureChip
 import com.luxysiv.puretube.ui.views.dp
+import com.luxysiv.puretube.ui.views.getString
 import com.luxysiv.puretube.ui.views.shareVideo
 import com.luxysiv.puretube.ui.views.videoCardActions
 import com.luxysiv.puretube.util.Formatters
@@ -254,14 +256,10 @@ class PlayerNativeView @JvmOverloads constructor(
     private var transitionFullHeight = 0
     // Phải dùng toạ độ thô: sheet (và tay cầm) bị dời theo đúng ngón tay trong
     // lúc kéo, nên event.x/y của chính tay cầm bị triệt tiêu chuyển động.
-    private var fullscreenDragStartRawY = 0f
-    private var fullscreenDragStartRawX = 0f
-    private var fullscreenDragVelocity: VelocityTracker? = null
-    // Cú vuốt lên thoát fullscreen dùng chung máy chuyển cảnh ở trên nhưng
-    // có điểm bắt đầu và tracker vận tốc riêng.
-    private var exitDragStartRawY = 0f
-    private var exitDragStartRawX = 0f
-    private var exitDragVelocity: VelocityTracker? = null
+    // Hai cử chỉ (kéo xuống vào fullscreen, vuốt lên thoát fullscreen) dùng
+    // chung máy chuyển cảnh nhưng mỗi cử chỉ có điểm bắt đầu và tracker riêng.
+    private val enterFullscreenDrag = FullscreenDragSession()
+    private val exitFullscreenDrag = FullscreenDragSession()
     // ACTION_MOVE có thể tới nhiều lần trong một frame. Gom các cập nhật lại
     // bằng postOnAnimation và sửa trực tiếp LayoutParams hiện có thay vì cấp
     // phát đối tượng mới: đây là nguồn chính gây giật lúc kéo fullscreen.
@@ -993,7 +991,7 @@ class PlayerNativeView @JvmOverloads constructor(
         current: Float,
         target: Float,
         startVelocity: Float,
-        onEnd: (SpringAnimation, Boolean) -> Unit
+        onEnd: (DynamicAnimation<*>?, Boolean) -> Unit
     ): SpringAnimation {
         val omega = sqrt(PROGRESS_SPRING_STIFFNESS)
         val velocity = startVelocity.coerceIn(
@@ -1680,24 +1678,42 @@ class PlayerNativeView @JvmOverloads constructor(
         )
     }
 
-    private fun bindInfo(video: VideoItem) {
-        infoTitle.text = video.title
-        val views = details?.viewCount
+    /** Nhãn lượt xem ưu tiên metadata `next`, fallback về thẻ video trong feed. */
+    private fun viewsLabel(video: VideoItem): String =
+        details?.viewCount
             ?.takeIf { it > 0 }
             ?.let { getString(R.string.player_views_count, formatCompactCount(it)) }
             ?: video.viewCount
-        val published = details?.publishedTime?.takeIf { it.isNotBlank() }
-            ?: video.publishedTime
-        val meta = listOf(views, published)
+
+    /** Nhãn thời gian đăng ưu tiên metadata `next`. */
+    private fun publishedLabel(video: VideoItem): String =
+        details?.publishedTime?.takeIf { it.isNotBlank() } ?: video.publishedTime
+
+    /**
+     * Metadata `next` có thể thiếu avatar (hoặc chưa tải xong) dù thẻ video
+     * đã có URL từ feed, nên dùng URL của video làm dự phòng.
+     */
+    private fun avatarUrlFor(video: VideoItem): String? =
+        details?.channelAvatarUrl?.takeIf { it.isNotBlank() } ?: video.channelAvatarUrl
+
+    private fun likeLabel(): String =
+        formatCompactCount(details?.likeCount ?: 0).ifBlank { getString(R.string.player_like) }
+
+    private fun saveLabel(): String =
+        getString(if (state.isWatchLater) R.string.player_saved else R.string.player_save)
+
+    private fun saveIcon(): Int =
+        if (state.isWatchLater) R.drawable.ic_bookmark else R.drawable.ic_bookmark_border
+
+    private fun bindInfo(video: VideoItem) {
+        infoTitle.text = video.title
+        val meta = listOf(viewsLabel(video), publishedLabel(video))
             .filter { it.isNotBlank() }
             .joinToString(" • ")
         infoMeta.text = meta
         infoMeta.visibility = if (meta.isBlank()) View.GONE else View.VISIBLE
 
-        // Metadata `next` có thể thiếu avatar (hoặc chưa tải xong) dù thẻ video
-        // đã có URL từ feed, nên dùng URL của video làm dự phòng.
-        val avatarUrl = details?.channelAvatarUrl?.takeIf { it.isNotBlank() }
-            ?: video.channelAvatarUrl
+        val avatarUrl = avatarUrlFor(video)
         val avatarKey = "${video.channelTitle}|$avatarUrl"
         if (avatarKey != boundAvatarKey) {
             boundAvatarKey = avatarKey
@@ -1718,20 +1734,14 @@ class PlayerNativeView @JvmOverloads constructor(
         // Đăng ký là cục bộ: nút đổi nhãn/màu ngay, không mở trang kênh YouTube.
         bindSubscribeButton(infoSubscribe, video)
 
-        val likeLabel = formatCompactCount(details?.likeCount ?: 0)
-            .ifBlank { getString(R.string.player_like) }
-        infoLikeText.text = likeLabel
+        infoLikeText.text = likeLabel()
         infoLikeIcon.setImageResource(R.drawable.ic_thumb_up)
         updatePill(infoLikePill, state.isFavorite)
         // "Bỏ thích" chỉ có ý nghĩa khi video đã được thích; không mở YouTube.
         infoDislike.visibility = if (state.isFavorite) View.VISIBLE else View.GONE
 
-        infoSaveIcon.setImageResource(
-            if (state.isWatchLater) R.drawable.ic_bookmark else R.drawable.ic_bookmark_border
-        )
-        infoSaveText.text = getString(
-            if (state.isWatchLater) R.string.player_saved else R.string.player_save
-        )
+        infoSaveIcon.setImageResource(saveIcon())
+        infoSaveText.text = saveLabel()
         updatePill(infoSavePill, state.isWatchLater)
 
         updatePill(infoBackgroundPill, state.isBackgroundPlayEnabled)
@@ -2500,14 +2510,9 @@ class PlayerNativeView @JvmOverloads constructor(
         val video = state.currentVideo ?: return
 
         content.findViewById<TextView>(R.id.description_sheet_title).text = video.title
-        val views = details?.viewCount
-            ?.takeIf { it > 0 }
-            ?.let { getString(R.string.player_views_count, formatCompactCount(it)) }
-            ?: video.viewCount
         val meta = listOfNotNull(
-            views.takeIf { it.isNotBlank() },
-            (details?.publishedTime?.takeIf { it.isNotBlank() } ?: video.publishedTime)
-                .takeIf { it.isNotBlank() },
+            viewsLabel(video).takeIf { it.isNotBlank() },
+            publishedLabel(video).takeIf { it.isNotBlank() },
             details?.likeCount
                 ?.takeIf { it > 0 }
                 ?.let { getString(R.string.player_likes_count, formatCompactCount(it)) }
@@ -2517,10 +2522,8 @@ class PlayerNativeView @JvmOverloads constructor(
             visibility = if (meta.isBlank()) View.GONE else View.VISIBLE
         }
 
-        val avatarUrl = details?.channelAvatarUrl?.takeIf { it.isNotBlank() }
-            ?: video.channelAvatarUrl
         content.findViewById<ChannelAvatarView>(R.id.description_sheet_avatar)
-            .bind(video.channelTitle, avatarUrl)
+            .bind(video.channelTitle, avatarUrlFor(video))
         content.findViewById<TextView>(R.id.description_sheet_channel).text =
             video.channelTitle
         val subscriberCount = details?.subscriberCount ?: 0
@@ -2540,21 +2543,16 @@ class PlayerNativeView @JvmOverloads constructor(
             video
         )
 
-        val likeLabel = formatCompactCount(details?.likeCount ?: 0)
-            .ifBlank { getString(R.string.player_like) }
-        content.findViewById<TextView>(R.id.description_sheet_like_text).text = likeLabel
+        content.findViewById<TextView>(R.id.description_sheet_like_text).text = likeLabel()
         content.findViewById<ImageView>(R.id.description_sheet_like_icon)
             .setImageResource(R.drawable.ic_thumb_up)
         updatePill(content.findViewById(R.id.description_sheet_like), state.isFavorite)
         content.findViewById<View>(R.id.description_sheet_dislike).visibility =
             if (state.isFavorite) View.VISIBLE else View.GONE
 
-        content.findViewById<ImageView>(R.id.description_sheet_save_icon).setImageResource(
-            if (state.isWatchLater) R.drawable.ic_bookmark else R.drawable.ic_bookmark_border
-        )
-        content.findViewById<TextView>(R.id.description_sheet_save_text).text = getString(
-            if (state.isWatchLater) R.string.player_saved else R.string.player_save
-        )
+        content.findViewById<ImageView>(R.id.description_sheet_save_icon)
+            .setImageResource(saveIcon())
+        content.findViewById<TextView>(R.id.description_sheet_save_text).text = saveLabel()
         updatePill(content.findViewById(R.id.description_sheet_save), state.isWatchLater)
 
         val description = details?.description
@@ -3244,82 +3242,121 @@ class PlayerNativeView @JvmOverloads constructor(
     private fun attachSwipeDownToFullscreen(view: View) {
         val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
         view.setOnTouchListener { _, event ->
-            when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    fullscreenDragStartRawX = event.rawX
-                    fullscreenDragStartRawY = event.rawY
-                    fullscreenDragVelocity?.recycle()
-                    fullscreenDragVelocity = VelocityTracker.obtain()
-                    addRawMovement(event)
+            handleFullscreenDragTouch(event, exiting = false, touchSlop)
+        }
+    }
+
+    /**
+     * Xử lý chung hai chiều kéo fullscreen: xuống từ tay cầm sheet và lên từ
+     * vùng video/HUD. Khác biệt nằm ở hướng, điều kiện bắt đầu và điểm chốt.
+     */
+    private fun handleFullscreenDragTouch(
+        event: MotionEvent,
+        exiting: Boolean,
+        touchSlop: Int
+    ): Boolean {
+        val session = if (exiting) exitFullscreenDrag else enterFullscreenDrag
+        return when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                session.onDown(event)
+                false
+            }
+
+            MotionEvent.ACTION_MOVE -> {
+                addRawMovement(event, session.ensureVelocity())
+                val dy = event.rawY - session.startRawY
+                val dx = abs(event.rawX - session.startRawX)
+                val directionOk = if (exiting) {
+                    dy < -touchSlop && -dy > dx * FULLSCREEN_SWIPE_AXIS_RATIO
+                } else {
+                    dy > touchSlop && dy > dx * FULLSCREEN_SWIPE_AXIS_RATIO
+                }
+                val mayStart = !fullscreenDragActive &&
+                    (exiting || canStartFullscreenDrag())
+                if (mayStart && directionOk) {
+                    fullscreenDragSpring?.cancel()
+                    if (exiting) {
+                        captureFullscreenTransitionBounds()
+                        fullscreenDragProgress = 1f
+                        fullscreenDragPendingProgress = 1f
+                        playerHud.cancelGestureDetection(event)
+                    } else {
+                        captureFullscreenDragBase()
+                    }
+                    fullscreenDragActive = true
+                }
+                if (fullscreenDragActive) {
+                    val embeddedBottom = transitionEmbeddedTop + transitionEmbeddedHeight
+                    val distance = (transitionFullHeight - embeddedBottom).coerceAtLeast(1)
+                    val rawProgress = if (exiting) 1f + dy / distance else dy / distance
+                    fullscreenDragPendingProgress = rawProgress.coerceIn(0f, 1f)
+                    if (!fullscreenDragUpdatePosted) {
+                        fullscreenDragUpdatePosted = true
+                        postOnAnimation(fullscreenDragUpdateRunnable)
+                    }
+                    true
+                } else {
                     false
                 }
+            }
 
-                MotionEvent.ACTION_MOVE -> {
-                    if (fullscreenDragVelocity == null) {
-                        fullscreenDragVelocity = VelocityTracker.obtain()
-                    }
-                    addRawMovement(event)
-                    val dy = event.rawY - fullscreenDragStartRawY
-                    val dx = abs(event.rawX - fullscreenDragStartRawX)
-                    if (!fullscreenDragActive &&
-                        dy > touchSlop &&
-                        dy > dx * FULLSCREEN_SWIPE_AXIS_RATIO &&
-                        canStartFullscreenDrag()
-                    ) {
-                        fullscreenDragSpring?.cancel()
-                        captureFullscreenDragBase()
-                        fullscreenDragActive = true
-                    }
-                    if (fullscreenDragActive) {
-                        val embeddedBottom = transitionEmbeddedTop + transitionEmbeddedHeight
-                        val distance =
-                            (transitionFullHeight - embeddedBottom).coerceAtLeast(1)
-                        fullscreenDragPendingProgress = (dy / distance).coerceIn(0f, 1f)
-                        if (!fullscreenDragUpdatePosted) {
-                            fullscreenDragUpdatePosted = true
-                            postOnAnimation(fullscreenDragUpdateRunnable)
-                        }
-                        true
-                    } else {
-                        false
-                    }
-                }
-
-                MotionEvent.ACTION_UP -> {
-                    addRawMovement(event)
-                    val tracker = fullscreenDragVelocity
-                    tracker?.computeCurrentVelocity(1000)
-                    val velocityY = tracker?.yVelocity ?: 0f
-                    tracker?.recycle()
-                    fullscreenDragVelocity = null
-                    if (fullscreenDragActive) {
-                        removeCallbacks(fullscreenDragUpdateRunnable)
-                        fullscreenDragUpdatePosted = false
-                        // Áp đúng vị trí cuối cùng của ngón tay trước khi chốt
-                        // spring, nếu frame gom còn chưa kịp chạy.
-                        setFullscreenDragProgress(fullscreenDragPendingProgress)
-                        finishFullscreenDrag(velocityY)
-                        true
-                    } else {
-                        false
-                    }
-                }
-
-                MotionEvent.ACTION_CANCEL -> {
-                    fullscreenDragVelocity?.recycle()
-                    fullscreenDragVelocity = null
+            MotionEvent.ACTION_UP -> {
+                val velocityY = session.finishVelocity(event)
+                if (fullscreenDragActive) {
                     removeCallbacks(fullscreenDragUpdateRunnable)
                     fullscreenDragUpdatePosted = false
-                    if (fullscreenDragActive) {
-                        animateFullscreenDragTo(0f, 0f, commit = false)
-                        true
-                    } else {
-                        false
-                    }
+                    // Áp đúng vị trí cuối cùng của ngón tay trước khi chốt
+                    // spring, nếu frame gom còn chưa kịp chạy.
+                    setFullscreenDragProgress(fullscreenDragPendingProgress)
+                    if (exiting) finishExitFullscreenDrag(velocityY) else finishFullscreenDrag(velocityY)
+                    true
+                } else {
+                    false
                 }
-
-                else -> false
             }
+
+            MotionEvent.ACTION_CANCEL -> {
+                session.recycle()
+                removeCallbacks(fullscreenDragUpdateRunnable)
+                fullscreenDragUpdatePosted = false
+                if (fullscreenDragActive) {
+                    animateFullscreenDragTo(if (exiting) 1f else 0f, 0f, commit = false)
+                    true
+                } else {
+                    false
+                }
+            }
+
+            else -> false
+        }
+    }
+
+    private inner class FullscreenDragSession {
+        var startRawX = 0f
+        var startRawY = 0f
+        private var velocity: VelocityTracker? = null
+
+        fun onDown(event: MotionEvent) {
+            startRawX = event.rawX
+            startRawY = event.rawY
+            velocity?.recycle()
+            velocity = VelocityTracker.obtain()
+            addRawMovement(event, velocity)
+        }
+
+        fun ensureVelocity(): VelocityTracker =
+            velocity ?: VelocityTracker.obtain().also { velocity = it }
+
+        fun finishVelocity(event: MotionEvent): Float {
+            val tracker = ensureVelocity()
+            addRawMovement(event, tracker)
+            tracker.computeCurrentVelocity(1000)
+            return tracker.yVelocity.also { recycle() }
+        }
+
+        fun recycle() {
+            velocity?.recycle()
+            velocity = null
         }
     }
 
@@ -3327,10 +3364,7 @@ class PlayerNativeView @JvmOverloads constructor(
      * VelocityTracker chỉ đọc x/y cục bộ của MotionEvent. Dịch bản sao về toạ
      * độ thô để vận tốc fling không bị méo khi tay cầm đi theo ngón tay.
      */
-    private fun addRawMovement(
-        event: MotionEvent,
-        tracker: VelocityTracker? = fullscreenDragVelocity
-    ) {
+    private fun addRawMovement(event: MotionEvent, tracker: VelocityTracker?) {
         if (tracker == null) return
         val copy = MotionEvent.obtain(event)
         copy.offsetLocation(event.rawX - event.x, event.rawY - event.y)
@@ -3671,82 +3705,11 @@ class PlayerNativeView @JvmOverloads constructor(
      */
     private fun handleExitFullscreenTouch(event: MotionEvent): Boolean {
         if (!state.isFullscreen || inPip || fullscreenTransitionActive) return false
-        val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
-        return when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN -> {
-                exitDragStartRawX = event.rawX
-                exitDragStartRawY = event.rawY
-                exitDragVelocity?.recycle()
-                exitDragVelocity = VelocityTracker.obtain()
-                addRawMovement(event, exitDragVelocity)
-                false
-            }
-
-            MotionEvent.ACTION_MOVE -> {
-                if (exitDragVelocity == null) {
-                    exitDragVelocity = VelocityTracker.obtain()
-                }
-                addRawMovement(event, exitDragVelocity)
-                val dy = event.rawY - exitDragStartRawY
-                val dx = abs(event.rawX - exitDragStartRawX)
-                if (!fullscreenDragActive && dy < -touchSlop &&
-                    -dy > dx * FULLSCREEN_SWIPE_AXIS_RATIO
-                ) {
-                    fullscreenDragSpring?.cancel()
-                    captureFullscreenTransitionBounds()
-                    fullscreenDragProgress = 1f
-                    fullscreenDragPendingProgress = 1f
-                    fullscreenDragActive = true
-                    playerHud.cancelGestureDetection(event)
-                }
-                if (fullscreenDragActive) {
-                    val embeddedBottom = transitionEmbeddedTop + transitionEmbeddedHeight
-                    val distance =
-                        (transitionFullHeight - embeddedBottom).coerceAtLeast(1)
-                    fullscreenDragPendingProgress = (1f + dy / distance).coerceIn(0f, 1f)
-                    if (!fullscreenDragUpdatePosted) {
-                        fullscreenDragUpdatePosted = true
-                        postOnAnimation(fullscreenDragUpdateRunnable)
-                    }
-                    true
-                } else {
-                    false
-                }
-            }
-
-            MotionEvent.ACTION_UP -> {
-                addRawMovement(event, exitDragVelocity)
-                val tracker = exitDragVelocity
-                tracker?.computeCurrentVelocity(1000)
-                val velocityY = tracker?.yVelocity ?: 0f
-                tracker?.recycle()
-                exitDragVelocity = null
-                if (fullscreenDragActive) {
-                    removeCallbacks(fullscreenDragUpdateRunnable)
-                    fullscreenDragUpdatePosted = false
-                    setFullscreenDragProgress(fullscreenDragPendingProgress)
-                    finishExitFullscreenDrag(velocityY)
-                    true
-                } else {
-                    false
-                }
-            }
-
-            MotionEvent.ACTION_CANCEL -> {
-                exitDragVelocity?.recycle()
-                exitDragVelocity = null
-                removeCallbacks(fullscreenDragUpdateRunnable)
-                fullscreenDragUpdatePosted = false
-                if (fullscreenDragActive) {
-                    animateFullscreenDragTo(1f, 0f, commit = false)
-                    true
-                } else {
-                    false
-                }
-            }
-
-            else -> false
-        }
+        return handleFullscreenDragTouch(
+            event,
+            exiting = true,
+            ViewConfiguration.get(context).scaledTouchSlop
+        )
     }
 
     private fun matchWrap(top: Int): LinearLayout.LayoutParams =
@@ -3764,8 +3727,6 @@ class PlayerNativeView @JvmOverloads constructor(
             leftMargin = -inset
             rightMargin = -inset
         }
-
-    private fun getString(id: Int, vararg args: Any): String = context.getString(id, *args)
 
     private fun openUrl(url: String) {
         try {

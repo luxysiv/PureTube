@@ -335,12 +335,12 @@ class PlayerFullscreenPanelView(context: Context) : FrameLayout(context) {
         scrim.alpha = 0f
         scrim.animate().cancel()
         scrim.animate().alpha(if (queueStrip || isPortrait) 0f else PANEL_SCRIM_ALPHA)
-            .setDuration(motionDuration(PANEL_FADE_MS)).start()
+            .setDuration(context.motionDuration(PANEL_FADE_MS)).start()
         panel.animate().cancel()
         panel.translationX = collapsedX
         panel.translationY = collapsedY
         panel.animate().translationX(0f).translationY(0f)
-            .setDuration(motionDuration(PANEL_SLIDE_MS)).start()
+            .setDuration(context.motionDuration(PANEL_SLIDE_MS)).start()
     }
 
     fun hide(immediate: Boolean = false) {
@@ -353,9 +353,9 @@ class PlayerFullscreenPanelView(context: Context) : FrameLayout(context) {
             panel.translationY = collapsedY
             scrim.alpha = 0f
         } else {
-            scrim.animate().alpha(0f).setDuration(motionDuration(PANEL_FADE_MS)).start()
+            scrim.animate().alpha(0f).setDuration(context.motionDuration(PANEL_FADE_MS)).start()
             panel.animate().translationX(collapsedX).translationY(collapsedY)
-                .setDuration(motionDuration(PANEL_FADE_MS))
+                .setDuration(context.motionDuration(PANEL_FADE_MS))
                 .withEndAction {
                     visibility = View.GONE
                     scrim.alpha = 0f

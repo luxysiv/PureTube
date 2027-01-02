@@ -328,7 +328,7 @@ class PlayerSettingsCardView(context: Context) : FrameLayout(context) {
         scrim.animate().cancel()
         card.alpha = 0f
         scrim.alpha = 0f
-        scrim.animate().alpha(BASE_SCRIM_ALPHA).setDuration(motionDuration(180L)).start()
+        scrim.animate().alpha(BASE_SCRIM_ALPHA).setDuration(context.motionDuration(180L)).start()
         // Hiện lên: lộ dần từ trên xuống, chân card đứng yên.
         card.post {
             if (visibility != View.VISIBLE) return@post
@@ -337,7 +337,7 @@ class PlayerSettingsCardView(context: Context) : FrameLayout(context) {
             val startHeight = (fullHeight * 0.15f).toInt().coerceAtLeast(1)
             applyCardBounds(baseWidth, startHeight)
             card.alpha = 1f
-            animateCardHeight(fullHeight, baseWidth, motionDuration(220L)) {
+            animateCardHeight(fullHeight, baseWidth, context.motionDuration(220L)) {
                 // Trả về layout tự nhiên để nội dung mới có thể tự đo chiều cao.
                 if (!dismissing && isShowing) resetCardLayout()
             }
@@ -361,10 +361,10 @@ class PlayerSettingsCardView(context: Context) : FrameLayout(context) {
             val baseWidth = card.width.takeIf { it > 0 } ?: cardMeasuredWidth()
             applyCardBounds(baseWidth, currentHeight)
             scrim.animate().alpha(0f)
-                .setDuration(motionDuration(200L))
+                .setDuration(context.motionDuration(200L))
                 .setInterpolator(DecelerateInterpolator())
                 .start()
-            animateCardHeight(1, baseWidth, motionDuration(200L)) {
+            animateCardHeight(1, baseWidth, context.motionDuration(200L)) {
                 finishHide()
                 if (notify) onDismiss?.invoke()
             }
@@ -391,11 +391,11 @@ class PlayerSettingsCardView(context: Context) : FrameLayout(context) {
             resetCardLayout()
             return
         }
-        animateCardHeight(fullHeight, baseWidth, motionDuration(220L)) {
+        animateCardHeight(fullHeight, baseWidth, context.motionDuration(220L)) {
             if (!dismissing && isShowing) resetCardLayout()
         }
         scrim.animate().alpha(BASE_SCRIM_ALPHA)
-            .setDuration(motionDuration(180L))
+            .setDuration(context.motionDuration(180L))
             .start()
     }
 
