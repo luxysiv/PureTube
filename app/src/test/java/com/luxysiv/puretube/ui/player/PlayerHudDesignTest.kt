@@ -206,11 +206,40 @@ class PlayerHudDesignTest {
         assertEquals(dp(c, p.mobileSeekOverlayInset),
             (hud.findViewById<View>(R.id.hud_mobile_seek_back_group).layoutParams as android.widget.FrameLayout.LayoutParams).leftMargin)
 
-        // Dải giữa mờ đi khi video đang phát.
+        // Dải giữa hiện cùng HUD khi tap đơn, kể cả lúc video đang phát.
         render(hud, isPlaying = true)
+        hud.hideControlsForMinimize()
         ShadowLooper.idleMainLooper()
-        assertEquals(0f, hud.findViewById<View>(R.id.hud_mobile_middle).alpha, 0.01f)
-        assertFalse(hud.findViewById<View>(R.id.hud_mobile_play_pause).isClickable)
+        hud.showControlsAfterMinimizeCancel()
+        ShadowLooper.idleMainLooper(1500)
+        assertEquals(1f, hud.findViewById<View>(R.id.hud_mobile_middle).alpha, 0.01f)
+        assertTrue(hud.findViewById<View>(R.id.hud_mobile_play_pause).isClickable)
+    }
+
+    @Test
+    fun `single tap while playing reveals mobile progress and middle transport controls`() {
+        val c = context()
+        val hud = PlayerHudView(c)
+        render(hud, isPlaying = true)
+        hud.hideControlsForMinimize()
+        ShadowLooper.idleMainLooper()
+
+        val down = android.view.MotionEvent.obtain(0L, 0L, android.view.MotionEvent.ACTION_DOWN, 100f, 100f, 0)
+        val up = android.view.MotionEvent.obtain(0L, 50L, android.view.MotionEvent.ACTION_UP, 100f, 100f, 0)
+        hud.dispatchTouchEvent(down)
+        hud.dispatchTouchEvent(up)
+        // Chạy xác nhận tap đơn (~300ms) và fade-in 700ms, trước hẹn tự ẩn 3.5s.
+        ShadowLooper.idleMainLooper(1500)
+
+        assertEquals(View.VISIBLE, hud.findViewById<View>(R.id.hud_mobile_progress).visibility)
+        assertEquals(View.VISIBLE, hud.findViewById<View>(R.id.hud_mobile_bottom).visibility)
+        val middle = hud.findViewById<View>(R.id.hud_mobile_middle)
+        assertEquals(View.VISIBLE, middle.visibility)
+        assertEquals(1f, middle.alpha, 0.01f)
+        listOf(R.id.hud_mobile_previous, R.id.hud_mobile_play_pause, R.id.hud_mobile_next)
+            .forEach { id -> assertTrue(hud.findViewById<View>(id).isClickable) }
+        down.recycle()
+        up.recycle()
     }
 
     @Test

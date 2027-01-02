@@ -52,9 +52,9 @@ import kotlin.math.roundToInt
  * HUD dựng ĐÚNG hai biến thể đã đối chiếu từ hai file watch `.mht`, chọn theo
  * chiều rộng thực của khung video (không đè control lên bản lề gập):
  * - **Mobile** (`ytm-watch-player-controls`, khung < 600dp): ba dải riêng —
- *   trên CC+settings, giữa prev / play-pause 56px / next (mờ khi đang phát),
- *   dưới time pill + fullscreen; thanh tua 3px lề 30px sát đáy có scrim riêng
- *   và overlay mũi tên khi vuốt tua ngang.
+ *   trên CC+settings, giữa prev / play-pause 56px / next, dưới time pill +
+ *   fullscreen; thanh tua 3px lề 30px sát đáy có scrim riêng và overlay mũi tên
+ *   khi vuốt tua ngang. Cả ba dải hiện/ẩn cùng nhau khi tap đơn, kể cả đang phát.
  * - **PC Delhi** (`ytp-delhi-modern`, khung ≥ 600dp): không scrim gradient,
  *   thanh tua 6px ngay mép trên chrome 72dp (xsmall 64dp), trái play tròn +
  *   prev/next pill + volume + thời gian, phải pill CC/settings | fullscreen,
@@ -1671,8 +1671,10 @@ class PlayerHudView @JvmOverloads constructor(
     }
 
     /**
-     * Dải giữa mobile: hiện cùng HUD nhưng mờ đi và không nhận chạm khi video
-     * đang phát (`.screenreader-safe-hide-middle-buttons` opacity 0).
+     * Dải giữa mobile (prev / play-pause / next): hiện và nhận chạm cùng toàn
+     * bộ HUD khi tap đơn, kể cả lúc video đang phát. [active] chỉ tắt khi mở
+     * settings/PiP hoặc playlist overlay; lúc buffering nút play/pause đã tự ẩn
+     * để nhường chỗ cho spinner, prev/next vẫn hiện và nhận chạm bình thường.
      */
     private fun applyMobileMiddleVisibility(visible: Boolean, active: Boolean, animate: Boolean) {
         val targetAlpha = if (active) 1f else 0f
@@ -1733,8 +1735,7 @@ class PlayerHudView @JvmOverloads constructor(
             animateHudVisibility(
                 hudViews, visible, animate, fadeInMs = MOBILE_CONTROLS_FADE_IN_MS
             )
-            val middleActive = visible && !settingsOpen && !inPip &&
-                state?.isPlaying != true && state?.isBuffering != true
+            val middleActive = visible && !settingsOpen && !inPip
             applyMobileMiddleVisibility(visible && !overlayOpen, middleActive, animate)
         }
         lockButton.visibility =
