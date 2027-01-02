@@ -1114,11 +1114,11 @@ class PlayerNativeView @JvmOverloads constructor(
         val bottomInset = bars?.bottom ?: 0
         // Mini player nằm trên thanh điều hướng ở bố cục compact, còn bố cục
         // rộng đặt nó sát đáy sau rail/drawer bên trái.
-        val bottomMargin = if (compact) {
+        val bottomMargin = (if (compact) {
             context.dp(64f) + context.dp(1f) + context.dp(6f) + context.dp(3f) + context.dp(5f)
         } else {
             context.dp(6f) + context.dp(3f) + context.dp(5f)
-        }
+        }).toFloat()
         val sideNavWidth = when {
             compact -> 0f
             widthDp < 840f -> context.dp(84f).toFloat()

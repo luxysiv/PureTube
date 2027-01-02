@@ -1850,7 +1850,7 @@ class PlayerHudView @JvmOverloads constructor(
         smartDoubleTapSeek &&
             android.os.SystemClock.uptimeMillis() < doubleTapSeekSuppressUntilMs
 
-    private fun showControls() {
+    internal fun showControls() {
         if (controlsSuppressedForDoubleTapSeek()) return
         controlsVisible = true
         removeCallbacks(hideRunnable)

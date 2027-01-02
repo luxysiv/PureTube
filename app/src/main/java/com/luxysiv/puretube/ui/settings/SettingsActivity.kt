@@ -17,6 +17,7 @@ import com.luxysiv.puretube.data.model.SponsorCategory
 import com.luxysiv.puretube.data.model.SponsorMode
 import com.luxysiv.puretube.data.repository.SponsorBlockDataSource
 import com.luxysiv.puretube.ui.base.PageActivity
+import com.luxysiv.puretube.ui.base.showSleepTimerDialog
 import com.luxysiv.puretube.ui.navigation.AppTab
 import com.luxysiv.puretube.ui.navigation.PageNavigator
 import com.luxysiv.puretube.ui.views.SettingsNativeView
