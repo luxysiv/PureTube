@@ -289,7 +289,10 @@ class PlayerHudView @JvmOverloads constructor(
             .alpha(0f)
             .setDuration(motionDuration(160L))
             .withEndAction {
-                if (flashPill.alpha == 0f) flashOverlay.visibility = View.GONE
+                if (flashPill.alpha == 0f) {
+                    flashOverlay.visibility = View.GONE
+                    resetFlashIcon()
+                }
             }
             .start()
     }
@@ -1612,9 +1615,32 @@ class PlayerHudView @JvmOverloads constructor(
         }
     }
 
+    private fun resetFlashIcon() {
+        flashIcon.animate().cancel()
+        flashIcon.translationX = 0f
+        flashIcon.alpha = 1f
+    }
+
+    private fun animateFlashSeekIcon(forward: Boolean) {
+        val distance = context.dp(14f).toFloat() * if (forward) 1f else -1f
+        val duration = motionDuration(420L)
+        flashIcon.animate().cancel()
+        flashIcon.translationX = 0f
+        flashIcon.alpha = 1f
+        if (duration == 0L) return
+        flashIcon.animate()
+            .translationX(distance)
+            .alpha(0f)
+            .setDuration(duration)
+            .setInterpolator(android.view.animation.DecelerateInterpolator())
+            .withEndAction { flashIcon.translationX = 0f }
+            .start()
+    }
+
     private fun showSeekFlash(forward: Boolean, label: String) {
         flashPill.animate().cancel()
         removeCallbacks(flashRunnable)
+        resetFlashIcon()
         flashIcon.setImageResource(
             if (forward) R.drawable.ic_player_seek_forward else R.drawable.ic_player_seek_back
         )
@@ -1627,6 +1653,7 @@ class PlayerHudView @JvmOverloads constructor(
         flashPill.scaleX = 1f
         flashPill.scaleY = 1f
         flashOverlay.visibility = View.VISIBLE
+        animateFlashSeekIcon(forward)
         postDelayed(flashRunnable, DOUBLE_TAP_OVERLAY_TIMEOUT_MS)
     }
 
@@ -1858,6 +1885,7 @@ class PlayerHudView @JvmOverloads constructor(
     private fun showFlash(iconRes: Int, horizontalOffsetFraction: Float) {
         flashPill.animate().cancel()
         removeCallbacks(flashRunnable)
+        resetFlashIcon()
         flashIcon.setImageResource(iconRes)
         // Double-tap chỉ hiện icon hướng tua/play-pause, không nền tròn và
         // không kèm nhãn "10 giây" để không che hình.
@@ -1885,6 +1913,7 @@ class PlayerHudView @JvmOverloads constructor(
     private fun showLevelIndicator(iconRes: Int, text: String) {
         flashPill.animate().cancel()
         removeCallbacks(flashRunnable)
+        resetFlashIcon()
         flashIcon.setImageResource(iconRes)
         flashPill.setBackgroundResource(R.drawable.bg_player_flash)
         flashText.visibility = View.VISIBLE
