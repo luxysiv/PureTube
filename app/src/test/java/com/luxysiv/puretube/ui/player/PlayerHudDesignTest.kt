@@ -211,7 +211,7 @@ class PlayerHudDesignTest {
         hud.hideControlsForMinimize()
         ShadowLooper.idleMainLooper()
         hud.showControlsAfterMinimizeCancel()
-        ShadowLooper.idleMainLooper(1500)
+        ShadowLooper.idleMainLooper(1500, java.util.concurrent.TimeUnit.MILLISECONDS)
         assertEquals(1f, hud.findViewById<View>(R.id.hud_mobile_middle).alpha, 0.01f)
         assertTrue(hud.findViewById<View>(R.id.hud_mobile_play_pause).isClickable)
     }
@@ -229,7 +229,7 @@ class PlayerHudDesignTest {
         hud.dispatchTouchEvent(down)
         hud.dispatchTouchEvent(up)
         // Chạy xác nhận tap đơn (~300ms) và fade-in 700ms, trước hẹn tự ẩn 3.5s.
-        ShadowLooper.idleMainLooper(1500)
+        ShadowLooper.idleMainLooper(1500, java.util.concurrent.TimeUnit.MILLISECONDS)
 
         assertEquals(View.VISIBLE, hud.findViewById<View>(R.id.hud_mobile_progress).visibility)
         assertEquals(View.VISIBLE, hud.findViewById<View>(R.id.hud_mobile_bottom).visibility)
