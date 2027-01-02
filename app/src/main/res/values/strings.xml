@@ -51,7 +51,6 @@
 
     <!-- Trang chủ -->
     <string name="home_search">Tìm kiếm</string>
-    <string name="home_search_placeholder">Tìm kiếm…</string>
     <string name="home_avatar_letter">P</string>
     <string name="home_offline">Bạn đang ngoại tuyến</string>
     <string name="action_retry">Thử lại</string>
