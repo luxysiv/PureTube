@@ -33,7 +33,7 @@ class ChannelNativeView @JvmOverloads constructor(
     private val subsView: TextView
     private val list: RecyclerView
     private val loading: ProgressBar
-    private val skeleton: View
+    private val skeleton: VideoListSkeletonView
     private val moreProgress: ProgressBar
     private val errorBlock: View
     private val errorTitle: TextView
@@ -131,6 +131,7 @@ class ChannelNativeView @JvmOverloads constructor(
             edgePaddingPx = edge,
             bottomEdgePx = spacing + context.dp(16f)
         )
+        skeleton.updateLayout(metrics)
     }
 
     fun setChannel(page: ChannelPage?, fallbackTitle: String = "") {

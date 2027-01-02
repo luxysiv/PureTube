@@ -39,7 +39,7 @@ class PlaylistNativeView @JvmOverloads constructor(
     private val subtitleView: TextView
     private val list: RecyclerView
     private val loading: ProgressBar
-    private val skeleton: View
+    private val skeleton: VideoListSkeletonView
     private val moreProgress: ProgressBar
     private val errorBlock: View
     private val errorTitle: TextView
@@ -145,6 +145,7 @@ class PlaylistNativeView @JvmOverloads constructor(
             edgePaddingPx = edge,
             bottomEdgePx = spacing + context.dp(16f)
         )
+        skeleton.updateLayout(metrics)
     }
 
     fun setPlaylist(playlist: PlaylistItem) {

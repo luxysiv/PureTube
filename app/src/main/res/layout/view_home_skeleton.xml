@@ -1,11 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+    Skeleton cho VideoCardView thiết kế mới (ytm-rich-item không viền card):
+    thumbnail 16:9 bo góc 12dp, hàng meta paddingTop 8dp / paddingStart 12dp,
+    avatar 36dp cách chữ 10dp, khối chữ 16sp/12sp và chừa 40dp cho nút menu 3 chấm.
+    Khoảng cách lưới do GridSpacingDecoration của màn hình quyết định.
+-->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="@drawable/bg_video_card"
     android:importantForAccessibility="no"
-    android:orientation="vertical"
-    android:padding="12dp">
+    android:orientation="vertical">
 
     <com.luxysiv.puretube.ui.views.AspectRatioFrameLayout
         android:layout_width="match_parent"
@@ -16,37 +20,73 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
-        android:paddingStart="2dp"
-        android:paddingEnd="2dp"
-        android:paddingBottom="2dp"
-        android:orientation="horizontal">
+        android:gravity="top"
+        android:orientation="horizontal"
+        android:paddingStart="12dp"
+        android:paddingTop="8dp"
+        android:paddingEnd="0dp">
 
         <View
-            android:layout_width="38dp"
-            android:layout_height="38dp"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:layout_marginEnd="10dp"
             android:background="@drawable/bg_skeleton_circle"
             android:tag="shimmer_circle" />
 
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="12dp"
             android:layout_weight="1"
             android:orientation="vertical">
 
             <View
                 android:layout_width="match_parent"
-                android:layout_height="14dp"
+                android:layout_height="13dp"
+                android:layout_marginTop="3dp"
                 android:background="@drawable/bg_skeleton"
                 android:tag="shimmer" />
 
-            <View
-                android:layout_width="160dp"
-                android:layout_height="11dp"
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="7dp"
+                android:orientation="horizontal">
+
+                <View
+                    android:layout_width="0dp"
+                    android:layout_height="13dp"
+                    android:layout_weight="7"
+                    android:background="@drawable/bg_skeleton"
+                    android:tag="shimmer" />
+
+                <Space
+                    android:layout_width="0dp"
+                    android:layout_height="1dp"
+                    android:layout_weight="3" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:background="@drawable/bg_skeleton"
-                android:tag="shimmer" />
+                android:orientation="horizontal">
+
+                <View
+                    android:layout_width="0dp"
+                    android:layout_height="11dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_skeleton"
+                    android:tag="shimmer" />
+
+                <Space
+                    android:layout_width="0dp"
+                    android:layout_height="1dp"
+                    android:layout_weight="1" />
+            </LinearLayout>
         </LinearLayout>
+
+        <Space
+            android:layout_width="40dp"
+            android:layout_height="1dp" />
     </LinearLayout>
 </LinearLayout>

@@ -152,6 +152,33 @@ class PageLayoutInflateTest {
   }
 
   @Test
+  fun `skeleton layouts and list skeleton grid match video list columns`() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val themed = ContextThemeWrapper(context, R.style.Theme_MyApplication)
+    assertNotNull(LayoutInflater.from(themed).inflate(R.layout.view_home_skeleton, null))
+    assertNotNull(
+      LayoutInflater.from(themed).inflate(R.layout.view_video_card_compact_skeleton, null)
+    )
+    assertNotNull(LayoutInflater.from(themed).inflate(R.layout.view_list_skeleton, null))
+
+    val channel = com.luxysiv.puretube.ui.views.ChannelNativeView(themed)
+    val playlist = com.luxysiv.puretube.ui.views.PlaylistNativeView(themed)
+    val channelList = channel.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.channel_page_list)
+    val channelSkeleton = channel.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.channel_page_skeleton)
+    val playlistList = playlist.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.playlist_list)
+    val playlistSkeleton = playlist.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.playlist_skeleton)
+
+    for (widthDp in listOf(360, 800, 1010, 1400)) {
+      channel.updateLayoutMetrics(widthDp)
+      playlist.updateLayoutMetrics(widthDp)
+      val expected = (channelList.layoutManager as androidx.recyclerview.widget.GridLayoutManager).spanCount
+      assertEquals(expected, (channelSkeleton.layoutManager as androidx.recyclerview.widget.GridLayoutManager).spanCount)
+      assertEquals(expected, (playlistList.layoutManager as androidx.recyclerview.widget.GridLayoutManager).spanCount)
+      assertEquals(expected, (playlistSkeleton.layoutManager as androidx.recyclerview.widget.GridLayoutManager).spanCount)
+    }
+  }
+
+  @Test
   @Config(sdk = [36], qualifiers = "w1280dp-h800dp")
   fun `home chips are vertically centered in 56dp desktop chip bar`() {
     val context = ApplicationProvider.getApplicationContext<Context>()
