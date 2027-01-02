@@ -4,7 +4,6 @@ import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
 import android.content.Context
-import android.provider.Settings
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
@@ -20,6 +19,7 @@ import androidx.core.content.ContextCompat
 import com.luxysiv.puretube.R
 import com.luxysiv.puretube.ui.design.PureDesign
 import com.luxysiv.puretube.ui.views.dp
+import com.luxysiv.puretube.ui.views.motionDuration
 
 /**
  * Thẻ nổi dùng cho mọi bước của cài đặt trình phát: danh sách cài đặt chính,
@@ -316,16 +316,7 @@ class PlayerSettingsCardView(context: Context) : FrameLayout(context) {
             ?: resources.displayMetrics.heightPixels
         scroll.maxHeightPx = (hostHeight - menuBottomMargin() - context.dp(8f))
             .coerceAtLeast(context.dp(120f))
-        (card.layoutParams as LayoutParams).apply {
-            this.width = width
-            this.height = LayoutParams.WRAP_CONTENT
-            gravity = cardGravity()
-            topMargin = 0
-            leftMargin = 0
-            rightMargin = menuRightMargin()
-            bottomMargin = menuBottomMargin()
-            card.layoutParams = this
-        }
+        applyCardBounds(width, LayoutParams.WRAP_CONTENT)
     }
 
     fun show() {
@@ -410,9 +401,14 @@ class PlayerSettingsCardView(context: Context) : FrameLayout(context) {
 
     /** Neo phải/dưới: thu nhỏ chiều cao làm đỉnh trượt xuống, chân đứng yên. */
     private fun applyCardBounds(width: Int, height: Int) {
+        val resolvedHeight = if (height == LayoutParams.WRAP_CONTENT) {
+            height
+        } else {
+            height.coerceAtLeast(1)
+        }
         (card.layoutParams as LayoutParams).apply {
             this.width = width
-            this.height = height.coerceAtLeast(1)
+            this.height = resolvedHeight
             gravity = cardGravity()
             topMargin = 0
             leftMargin = 0
@@ -424,16 +420,7 @@ class PlayerSettingsCardView(context: Context) : FrameLayout(context) {
 
     private fun resetCardLayout() {
         cancelHeightAnimation()
-        (card.layoutParams as LayoutParams).apply {
-            width = cardMeasuredWidth()
-            height = LayoutParams.WRAP_CONTENT
-            gravity = cardGravity()
-            topMargin = 0
-            leftMargin = 0
-            rightMargin = menuRightMargin()
-            bottomMargin = menuBottomMargin()
-            card.layoutParams = this
-        }
+        applyCardBounds(cardMeasuredWidth(), LayoutParams.WRAP_CONTENT)
         card.alpha = 1f
         card.translationY = 0f
         scroll.scrollTo(0, 0)
@@ -502,15 +489,6 @@ class PlayerSettingsCardView(context: Context) : FrameLayout(context) {
         (fullHeight * 0.28f).coerceIn(context.dp(56f).toFloat(), context.dp(140f).toFloat())
 
     private fun dismissFadeDistance(): Float = (cardHeight() * 0.45f).coerceAtLeast(context.dp(96f).toFloat())
-
-    private fun motionDuration(baseMs: Long): Long {
-        val scale = Settings.Global.getFloat(
-            context.contentResolver,
-            Settings.Global.ANIMATOR_DURATION_SCALE,
-            1f
-        )
-        return if (scale <= 0f) 0L else (baseMs * scale).toLong()
-    }
 
     private companion object {
         // YouTube không có màn mờ toàn màn hình khi mở menu cài đặt; chỉ giữ

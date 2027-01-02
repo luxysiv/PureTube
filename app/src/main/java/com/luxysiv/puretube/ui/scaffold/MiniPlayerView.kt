@@ -84,7 +84,7 @@ class MiniPlayerView @JvmOverloads constructor(
         lifecycleOwner = owner
         resumed = owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
         if (isAttachedToWindow) ensureObserver()
-        if (resumed && hasVideo && isShown) attachPlayer()
+        attachPlayerIfReady()
     }
 
     /** Player dùng chung cấp process. */
@@ -92,7 +92,7 @@ class MiniPlayerView @JvmOverloads constructor(
         if (mediaPlayer === player) return
         detachPlayer()
         mediaPlayer = player
-        if (resumed && hasVideo && isShown) attachPlayer()
+        attachPlayerIfReady()
     }
 
     /**
@@ -105,8 +105,8 @@ class MiniPlayerView @JvmOverloads constructor(
         surfaceSuppressed = suppressed
         if (suppressed) {
             detachPlayer()
-        } else if (resumed && hasVideo && isShown) {
-            attachPlayer()
+        } else {
+            attachPlayerIfReady()
         }
     }
 
@@ -129,7 +129,7 @@ class MiniPlayerView @JvmOverloads constructor(
         )
         bufferingView.visibility = if (state.isBuffering) View.VISIBLE else View.GONE
 
-        if (resumed && isShown) attachPlayer()
+        attachPlayerIfReady()
     }
 
     /** Cập nhật vạch tiến độ đỏ ở đáy thẻ. */
@@ -157,6 +157,10 @@ class MiniPlayerView @JvmOverloads constructor(
      * Mượn surface dùng chung. Host tự gỡ khỏi chủ cũ (trang xem/PiP) trước
      * khi gắn vào đây, nên không cần gọi `setVideoTextureView` thủ công.
      */
+    private fun attachPlayerIfReady() {
+        if (resumed && hasVideo && isShown) attachPlayer()
+    }
+
     @Suppress("DEPRECATION")
     private fun attachPlayer() {
         if (surfaceSuppressed) return
@@ -187,7 +191,7 @@ class MiniPlayerView @JvmOverloads constructor(
             when (event) {
                 Lifecycle.Event.ON_RESUME -> {
                     resumed = true
-                    if (hasVideo && isShown) attachPlayer()
+                    attachPlayerIfReady()
                 }
 
                 Lifecycle.Event.ON_PAUSE -> {
@@ -213,7 +217,7 @@ class MiniPlayerView @JvmOverloads constructor(
         resumed = lifecycleOwner?.lifecycle?.currentState
             ?.isAtLeast(Lifecycle.State.RESUMED) == true
         ensureObserver()
-        if (resumed && hasVideo && isShown) attachPlayer()
+        attachPlayerIfReady()
     }
 
     override fun onDetachedFromWindow() {

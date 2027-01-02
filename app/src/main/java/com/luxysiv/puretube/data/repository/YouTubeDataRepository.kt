@@ -13,6 +13,7 @@ import com.luxysiv.puretube.data.model.VideoItem
 import com.luxysiv.puretube.error.AppError
 import com.luxysiv.puretube.error.AppResult
 import com.luxysiv.puretube.error.runAppCatching
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -20,7 +21,6 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Nguồn dữ liệu video của app.

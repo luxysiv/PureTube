@@ -1,8 +1,8 @@
 package com.luxysiv.puretube.data.repository
 
 import com.luxysiv.puretube.data.model.formatCompactCount
-import org.json.JSONObject
 import java.util.Locale
+import org.json.JSONObject
 
 /**
  * Video mới của một kênh lấy từ InnerTube `browse` (tab "Video").

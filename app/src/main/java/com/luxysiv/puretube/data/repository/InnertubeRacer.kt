@@ -1,5 +1,8 @@
 package com.luxysiv.puretube.data.repository
 
+import java.net.URI
+import java.util.concurrent.atomic.AtomicReference
+import kotlin.coroutines.resume
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
@@ -15,9 +18,6 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import org.json.JSONArray
 import org.json.JSONObject
-import java.net.URI
-import java.util.concurrent.atomic.AtomicReference
-import kotlin.coroutines.resume
 
 /**
  * Kết quả trích xuất thắng cuộc: response `player` nguyên bản của InnerTube,

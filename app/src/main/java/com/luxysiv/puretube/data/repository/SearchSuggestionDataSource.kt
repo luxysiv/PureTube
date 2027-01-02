@@ -1,5 +1,9 @@
 package com.luxysiv.puretube.data.repository
 
+import java.io.IOException
+import java.net.URLEncoder
+import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -8,10 +12,6 @@ import okhttp3.Callback
 import okhttp3.Request
 import okhttp3.Response
 import org.json.JSONArray
-import java.io.IOException
-import java.net.URLEncoder
-import java.util.concurrent.TimeUnit
-import kotlin.coroutines.resume
 
 /**
  * Gợi ý tìm kiếm THẬT từ YouTube (endpoint autocomplete mà youtube.com sử dụng),

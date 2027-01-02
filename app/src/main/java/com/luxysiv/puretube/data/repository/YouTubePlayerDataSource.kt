@@ -5,8 +5,8 @@ import com.luxysiv.puretube.data.model.PlaybackPlan
 import com.luxysiv.puretube.data.model.PlaybackSource
 import com.luxysiv.puretube.data.model.PlaybackSubtitle
 import com.luxysiv.puretube.data.model.VideoDetails
-import org.json.JSONObject
 import java.util.Locale
+import org.json.JSONObject
 
 /** Kết quả một lần lấy luồng phát: kế hoạch phát + metadata cơ bản. */
 data class YouTubePlayerResult(

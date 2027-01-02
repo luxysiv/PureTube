@@ -3,12 +3,12 @@ package com.luxysiv.puretube.data.repository
 import com.luxysiv.puretube.data.model.CommentSort
 import com.luxysiv.puretube.data.model.VideoDetails
 import com.luxysiv.puretube.data.model.VideoItem
-import org.json.JSONArray
-import org.json.JSONObject
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
+import org.json.JSONArray
+import org.json.JSONObject
 
 /** Metadata trang xem lấy từ InnerTube `next(videoId)`. */
 data class YouTubeVideoMetadata(

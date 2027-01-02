@@ -1,6 +1,4 @@
 package com.luxysiv.puretube.ui.views
-import com.luxysiv.puretube.ui.adaptive.LayoutMetricsAwareView
-
 import android.content.Context
 import android.util.AttributeSet
 import android.view.LayoutInflater
@@ -21,6 +19,7 @@ import com.luxysiv.puretube.R
 import com.luxysiv.puretube.data.model.SponsorCategory
 import com.luxysiv.puretube.data.model.SponsorMode
 import com.luxysiv.puretube.player.PurePlayerState
+import com.luxysiv.puretube.ui.adaptive.LayoutMetricsAwareView
 import com.luxysiv.puretube.ui.design.ContentMetrics
 import com.luxysiv.puretube.ui.design.DesignWidthClass
 import com.luxysiv.puretube.ui.design.PureDesign

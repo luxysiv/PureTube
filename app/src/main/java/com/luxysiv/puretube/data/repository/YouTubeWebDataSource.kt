@@ -8,11 +8,11 @@ import com.luxysiv.puretube.data.model.SearchItem
 import com.luxysiv.puretube.data.model.SearchPage
 import com.luxysiv.puretube.data.model.VideoItem
 import com.luxysiv.puretube.error.runAppCatching
+import java.net.URLEncoder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
-import java.net.URLEncoder
 
 /**
  * Feed danh mục công khai của YouTube, lấy bằng InnerTube `browse`

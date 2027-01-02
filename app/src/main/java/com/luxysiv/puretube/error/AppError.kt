@@ -1,7 +1,6 @@
 package com.luxysiv.puretube.error
 
 import android.database.SQLException
-import org.json.JSONException
 import java.io.FileNotFoundException
 import java.io.IOException
 import java.io.InterruptedIOException
@@ -10,6 +9,7 @@ import java.net.NoRouteToHostException
 import java.net.SocketException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
+import org.json.JSONException
 
 /**
  * Lỗi dùng chung cho toàn bộ app.

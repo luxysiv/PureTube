@@ -19,7 +19,6 @@ import android.view.WindowManager
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
-import androidx.window.layout.WindowMetricsCalculator
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
@@ -28,10 +27,10 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
-import androidx.core.view.doOnLayout
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.core.view.doOnLayout
 import androidx.core.view.updatePadding
 import androidx.core.widget.ImageViewCompat
 import androidx.lifecycle.Lifecycle
@@ -39,6 +38,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowInfoTracker
+import androidx.window.layout.WindowMetricsCalculator
 import com.google.android.material.snackbar.Snackbar
 import com.luxysiv.puretube.R
 import com.luxysiv.puretube.data.model.PlaybackPlan
@@ -53,8 +53,8 @@ import com.luxysiv.puretube.ui.adaptive.FoldLayoutState
 import com.luxysiv.puretube.ui.adaptive.LayoutMetricsAwareView
 import com.luxysiv.puretube.ui.adaptive.WindowWidthClass
 import com.luxysiv.puretube.ui.adaptive.windowWidthClassForWidth
-import com.luxysiv.puretube.ui.design.PureDesign
 import com.luxysiv.puretube.ui.components.watchProgressMap
+import com.luxysiv.puretube.ui.design.PureDesign
 import com.luxysiv.puretube.ui.navigation.AppTab
 import com.luxysiv.puretube.ui.navigation.PageNavigator
 import com.luxysiv.puretube.ui.player.PlayerNativeView
@@ -62,9 +62,9 @@ import com.luxysiv.puretube.ui.player.PlayerViewModel
 import com.luxysiv.puretube.ui.scaffold.MiniPlayerView
 import com.luxysiv.puretube.ui.views.applyBold
 import com.luxysiv.puretube.ui.views.dp
+import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
 
 /**
  * Khung chung cho mọi trang có thanh điều hướng và mini player.

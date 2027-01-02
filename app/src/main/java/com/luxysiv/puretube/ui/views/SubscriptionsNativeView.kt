@@ -1,6 +1,4 @@
 package com.luxysiv.puretube.ui.views
-import com.luxysiv.puretube.ui.adaptive.LayoutMetricsAwareView
-
 import android.content.Context
 import android.graphics.Typeface
 import android.util.AttributeSet
@@ -25,6 +23,7 @@ import com.luxysiv.puretube.R
 import com.luxysiv.puretube.data.model.SubscribedChannel
 import com.luxysiv.puretube.data.model.VideoItem
 import com.luxysiv.puretube.error.AppError
+import com.luxysiv.puretube.ui.adaptive.LayoutMetricsAwareView
 import com.luxysiv.puretube.ui.design.ContentMetrics
 
 /**

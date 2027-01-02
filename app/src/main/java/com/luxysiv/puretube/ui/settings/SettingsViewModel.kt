@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.viewModelScope
+import com.luxysiv.puretube.R
 import com.luxysiv.puretube.data.database.SubscriptionEntity
 import com.luxysiv.puretube.data.database.VideoEntity
 import com.luxysiv.puretube.data.local.AppSettings
@@ -12,7 +13,6 @@ import com.luxysiv.puretube.error.AppError
 import com.luxysiv.puretube.error.getOrElse
 import com.luxysiv.puretube.error.runAppCatching
 import com.luxysiv.puretube.ui.base.PureTubeViewModel
-import com.luxysiv.puretube.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext

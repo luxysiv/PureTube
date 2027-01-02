@@ -3,7 +3,6 @@ package com.luxysiv.puretube.ui.player
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Typeface
-import android.provider.Settings
 import android.util.AttributeSet
 import android.util.TypedValue
 import android.view.GestureDetector
@@ -37,6 +36,7 @@ import com.luxysiv.puretube.player.PlaybackPosition
 import com.luxysiv.puretube.player.PurePlayerState
 import com.luxysiv.puretube.ui.design.PureDesign
 import com.luxysiv.puretube.ui.views.dp
+import com.luxysiv.puretube.ui.views.motionDuration
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -285,7 +285,7 @@ class PlayerHudView @JvmOverloads constructor(
             .withEndAction {
                 if (flashPill.alpha == 0f) {
                     flashOverlay.visibility = View.GONE
-                    resetFlashIcon()
+                    resetSeekArrow(flashIcon)
                 }
             }
             .start()
@@ -296,12 +296,11 @@ class PlayerHudView @JvmOverloads constructor(
     }
 
     private fun hideSeekOverlayImmediate() {
-        mobileSeekArrowBack.animate().cancel()
-        mobileSeekArrowForward.animate().cancel()
         resetSeekArrow(mobileSeekArrowBack)
         resetSeekArrow(mobileSeekArrowForward)
         mobileSeekOverlay.visibility = View.GONE
         doubleTapAccumulatedSeconds = 0
+        seekDragSeconds = 0f
     }
 
     private fun resetSeekArrow(arrow: ImageView) {
@@ -1548,12 +1547,7 @@ class PlayerHudView @JvmOverloads constructor(
         mobileSeekOverlay.visibility = View.VISIBLE
     }
 
-    private fun hideSeekDragOverlay() {
-        resetSeekArrow(mobileSeekArrowBack)
-        resetSeekArrow(mobileSeekArrowForward)
-        mobileSeekOverlay.visibility = View.GONE
-        seekDragSeconds = 0f
-    }
+    private fun hideSeekDragOverlay() = hideSeekOverlayImmediate()
 
     /**
      * Double-tap tua kiểu YouTube: cộng dồn số giây nếu tap liên tiếp cùng phía,
@@ -1605,45 +1599,35 @@ class PlayerHudView @JvmOverloads constructor(
         }
     }
 
-    private fun resetFlashIcon() {
-        flashIcon.animate().cancel()
-        flashIcon.translationX = 0f
-        flashIcon.alpha = 1f
-    }
-
-    private fun animateFlashSeekIcon(forward: Boolean) {
-        val distance = context.dp(14f).toFloat() * if (forward) 1f else -1f
-        val duration = motionDuration(420L)
-        flashIcon.animate().cancel()
-        flashIcon.translationX = 0f
-        flashIcon.alpha = 1f
-        if (duration == 0L) return
-        flashIcon.animate()
-            .translationX(distance)
-            .alpha(0f)
-            .setDuration(duration)
-            .setInterpolator(android.view.animation.DecelerateInterpolator())
-            .withEndAction { flashIcon.translationX = 0f }
-            .start()
-    }
-
-    private fun showSeekFlash(forward: Boolean, label: String) {
+    /** Chuẩn bị chung cho mọi dạng feedback giữa màn hình (tua, play/pause, zoom, khoá). */
+    private fun prepareFlashOverlay(
+        iconRes: Int,
+        horizontalOffsetFraction: Float,
+        text: String? = null,
+        backgroundRes: Int = 0
+    ) {
         flashPill.animate().cancel()
         removeCallbacks(flashRunnable)
-        resetFlashIcon()
-        flashIcon.setImageResource(
-            if (forward) R.drawable.ic_player_seek_forward else R.drawable.ic_player_seek_back
-        )
-        flashPill.setBackgroundResource(0)
-        flashText.visibility = View.VISIBLE
-        flashText.text = if (forward) "+$label" else "-$label"
-        flashPill.translationX = width * (if (forward) 0.24f else -0.24f)
+        resetSeekArrow(flashIcon)
+        flashIcon.setImageResource(iconRes)
+        flashPill.setBackgroundResource(backgroundRes)
+        flashText.visibility = if (text == null) View.GONE else View.VISIBLE
+        flashText.text = text.orEmpty()
+        flashPill.translationX = width * horizontalOffsetFraction
         flashPill.translationY = 0f
-        flashPill.alpha = 1f
         flashPill.scaleX = 1f
         flashPill.scaleY = 1f
         flashOverlay.visibility = View.VISIBLE
-        animateFlashSeekIcon(forward)
+    }
+
+    private fun showSeekFlash(forward: Boolean, label: String) {
+        prepareFlashOverlay(
+            iconRes = if (forward) R.drawable.ic_player_seek_forward else R.drawable.ic_player_seek_back,
+            horizontalOffsetFraction = if (forward) 0.24f else -0.24f,
+            text = if (forward) "+$label" else "-$label"
+        )
+        flashPill.alpha = 1f
+        animateSeekArrow(flashIcon, forward)
         postDelayed(flashRunnable, DOUBLE_TAP_OVERLAY_TIMEOUT_MS)
     }
 
@@ -1694,16 +1678,6 @@ class PlayerHudView @JvmOverloads constructor(
             sponsorSkipButton.visibility = View.VISIBLE
             sponsorSkipButton.text = action.first
         }
-    }
-
-    /** Tuân thủ cài đặt "giảm chuyển động" của hệ thống (§2.5). */
-    private fun motionDuration(baseMs: Long): Long {
-        val scale = Settings.Global.getFloat(
-            context.contentResolver,
-            Settings.Global.ANIMATOR_DURATION_SCALE,
-            1f
-        )
-        return if (scale <= 0f) 0L else (baseMs * scale).roundToInt().toLong()
     }
 
     private fun animateHudVisibility(
@@ -1868,20 +1842,12 @@ class PlayerHudView @JvmOverloads constructor(
     }
 
     private fun showFlash(iconRes: Int, horizontalOffsetFraction: Float) {
-        flashPill.animate().cancel()
-        removeCallbacks(flashRunnable)
-        resetFlashIcon()
-        flashIcon.setImageResource(iconRes)
         // Double-tap chỉ hiện icon hướng tua/play-pause, không nền tròn và
         // không kèm nhãn "10 giây" để không che hình.
-        flashPill.setBackgroundResource(0)
-        flashText.visibility = View.GONE
-        flashPill.translationX = width * horizontalOffsetFraction
-        flashPill.translationY = 0f
+        prepareFlashOverlay(iconRes, horizontalOffsetFraction)
         flashPill.alpha = 0f
         flashPill.scaleX = 0.82f
         flashPill.scaleY = 0.82f
-        flashOverlay.visibility = View.VISIBLE
         flashPill.animate()
             .alpha(1f)
             .scaleX(1f)
@@ -1896,19 +1862,8 @@ class PlayerHudView @JvmOverloads constructor(
      * không chạy lại animation mỗi lần cập nhật liên tục.
      */
     private fun showLevelIndicator(iconRes: Int, text: String) {
-        flashPill.animate().cancel()
-        removeCallbacks(flashRunnable)
-        resetFlashIcon()
-        flashIcon.setImageResource(iconRes)
-        flashPill.setBackgroundResource(R.drawable.bg_player_flash)
-        flashText.visibility = View.VISIBLE
-        flashText.text = text
-        flashPill.translationX = 0f
-        flashPill.translationY = 0f
+        prepareFlashOverlay(iconRes, 0f, text, R.drawable.bg_player_flash)
         flashPill.alpha = 1f
-        flashPill.scaleX = 1f
-        flashPill.scaleY = 1f
-        flashOverlay.visibility = View.VISIBLE
         postDelayed(flashRunnable, LEVEL_TIMEOUT_MS)
     }
 

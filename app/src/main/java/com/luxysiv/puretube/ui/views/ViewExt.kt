@@ -5,17 +5,28 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.os.Build
+import android.provider.Settings
 import android.util.TypedValue
 import android.view.View
 import android.widget.TextView
-import androidx.window.layout.WindowMetricsCalculator
 import androidx.core.content.ContextCompat
+import androidx.window.layout.WindowMetricsCalculator
 import com.luxysiv.puretube.R
 import kotlin.math.roundToInt
 
 /** Đổi dp sang px, làm tròn thống nhất với hệ bộ đếm của Android. */
 internal fun Context.dp(value: Float): Int =
     (value * resources.displayMetrics.density).roundToInt()
+
+/** Thời lượng animation thực tế theo tỉ lệ ANIMATOR_DURATION_SCALE của hệ thống. */
+internal fun Context.motionDuration(baseMs: Long): Long {
+    val scale = Settings.Global.getFloat(
+        contentResolver,
+        Settings.Global.ANIMATOR_DURATION_SCALE,
+        1f
+    )
+    return if (scale <= 0f) 0L else (baseMs * scale).roundToInt().toLong()
+}
 
 /**
  * Chiều rộng thực của pane nội dung tính bằng dp (đã trừ rail/drawer/hinge).

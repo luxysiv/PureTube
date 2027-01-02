@@ -2,7 +2,6 @@ package com.luxysiv.puretube.ui.player
 
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Outline
@@ -11,6 +10,7 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.util.AttributeSet
@@ -60,18 +60,18 @@ import com.luxysiv.puretube.player.PurePlayerState
 import com.luxysiv.puretube.player.QueueUiState
 import com.luxysiv.puretube.ui.adaptive.FoldAwareView
 import com.luxysiv.puretube.ui.adaptive.FoldLayoutState
+import com.luxysiv.puretube.ui.components.mixDisplayTitle
 import com.luxysiv.puretube.ui.design.PureDesign
 import com.luxysiv.puretube.ui.design.constrainedVideoHeight
-import com.luxysiv.puretube.ui.components.mixDisplayTitle
 import com.luxysiv.puretube.ui.views.ChannelAvatarView
-import com.luxysiv.puretube.ui.views.applyChipSpacing
-import com.luxysiv.puretube.ui.views.bindPureChip
 import com.luxysiv.puretube.ui.views.CompactVideoCardView
 import com.luxysiv.puretube.ui.views.MixCoverView
 import com.luxysiv.puretube.ui.views.VideoCardView
-import com.luxysiv.puretube.ui.views.videoCardActions
+import com.luxysiv.puretube.ui.views.applyChipSpacing
+import com.luxysiv.puretube.ui.views.bindPureChip
 import com.luxysiv.puretube.ui.views.dp
 import com.luxysiv.puretube.ui.views.shareVideo
+import com.luxysiv.puretube.ui.views.videoCardActions
 import com.luxysiv.puretube.util.Formatters
 import com.luxysiv.puretube.util.userMessage
 import kotlin.math.abs
@@ -982,6 +982,40 @@ class PlayerNativeView @JvmOverloads constructor(
     }
 
     /**
+     * Tạo spring cho mọi tiến trình 0..1 của trình phát (thu nhỏ, fullscreen).
+     *
+     * Vận tốc bị kẹp theo quãng đường còn lại để không lao quá đích rồi phải
+     * chờ quay lại; ngưỡng "đủ nhỏ để dừng" rất bé vì tiến trình chỉ có 0..1
+     * (mặc định 1px của DynamicAnimation sẽ dừng ngay).
+     */
+    private fun createProgressSpring(
+        property: FloatPropertyCompat<PlayerNativeView>,
+        current: Float,
+        target: Float,
+        startVelocity: Float,
+        onEnd: (SpringAnimation, Boolean) -> Unit
+    ): SpringAnimation {
+        val omega = sqrt(PROGRESS_SPRING_STIFFNESS)
+        val velocity = startVelocity.coerceIn(
+            -omega * abs(target - current),
+            omega * abs(target - current)
+        )
+        // Gọi setter tường minh: SpringForce trả về chính nó (fluent) nên
+        // không phải lúc nào cũng dùng được cú pháp thuộc tính của Kotlin.
+        return SpringAnimation(this, property, target).apply {
+            setSpring(
+                SpringForce(target)
+                    .setDampingRatio(SpringForce.DAMPING_RATIO_NO_BOUNCY)
+                    .setStiffness(PROGRESS_SPRING_STIFFNESS)
+            )
+            setMinimumVisibleChange(0.001f)
+            setStartValue(current)
+            setStartVelocity(velocity)
+            addEndListener { ended, canceled, _, _ -> onEnd(ended, canceled) }
+        }
+    }
+
+    /**
      * Chạy nốt phần còn lại bằng spring animation của AndroidX DynamicAnimation.
      *
      * [startVelocity] là vận tốc tiến trình (1/s) lúc thả tay. Nhờ nối tiếp
@@ -1007,28 +1041,12 @@ class PlayerNativeView @JvmOverloads constructor(
             onEnd()
             return
         }
-        // Giới hạn vận tốc mở màn theo quãng đường còn lại để spring không
-        // lao quá đích (bị kẹp hình) rồi phải chờ nó quay lại.
-        val omega = sqrt(MINIMIZE_SPRING_STIFFNESS)
-        val velocity = startVelocity.coerceIn(
-            -omega * abs(distance),
-            omega * abs(distance)
-        )
-        val animation = SpringAnimation(this, minimizeProgressProperty, target)
-        // Dùng lời gọi hàm tường minh: các setter của SpringForce trả về
-        // chính nó (fluent) nên không phải lúc nào cũng dùng được cú pháp
-        // thuộc tính của Kotlin.
-        animation.setSpring(
-            SpringForce(target)
-                .setDampingRatio(SpringForce.DAMPING_RATIO_NO_BOUNCY)
-                .setStiffness(MINIMIZE_SPRING_STIFFNESS)
-        )
-        // Tiến trình chỉ có 0..1 nên ngưỡng "đủ nhỏ để dừng" phải rất bé;
-        // mặc định của DynamicAnimation là 1px sẽ khiến spring dừng ngay.
-        animation.setMinimumVisibleChange(0.001f)
-        animation.setStartValue(minimizeProgress)
-        animation.setStartVelocity(velocity)
-        animation.addEndListener { ended, canceled, _, _ ->
+        val animation = createProgressSpring(
+            property = minimizeProgressProperty,
+            current = minimizeProgress,
+            target = target,
+            startVelocity = startVelocity
+        ) { ended, canceled ->
             if (ended === minimizeSpring) minimizeSpring = null
             // Huỷ (do thao tác mới) không kích hoạt onEnd, tránh đóng
             // trang xem ngoài ý muốn.
@@ -3430,16 +3448,12 @@ class PlayerNativeView @JvmOverloads constructor(
             settleFullscreenTransition()
             return
         }
-        val animation = SpringAnimation(this, fullscreenDragProgressProperty, target)
-        animation.setSpring(
-            SpringForce(target)
-                .setDampingRatio(SpringForce.DAMPING_RATIO_NO_BOUNCY)
-                .setStiffness(FULLSCREEN_SPRING_STIFFNESS)
-        )
-        animation.setMinimumVisibleChange(0.001f)
-        animation.setStartValue(fullscreenDragProgress)
-        animation.setStartVelocity(0f)
-        animation.addEndListener { ended, canceled, _, _ ->
+        val animation = createProgressSpring(
+            property = fullscreenDragProgressProperty,
+            current = fullscreenDragProgress,
+            target = target,
+            startVelocity = 0f
+        ) { ended, canceled ->
             if (ended === fullscreenDragSpring) fullscreenDragSpring = null
             if (!canceled) settleFullscreenTransition()
         }
@@ -3597,21 +3611,12 @@ class PlayerNativeView @JvmOverloads constructor(
             settleFullscreenDrag(target, commit)
             return
         }
-        val omega = sqrt(FULLSCREEN_SPRING_STIFFNESS)
-        val velocity = startVelocity.coerceIn(
-            -omega * abs(distance),
-            omega * abs(distance)
-        )
-        val animation = SpringAnimation(this, fullscreenDragProgressProperty, target)
-        animation.setSpring(
-            SpringForce(target)
-                .setDampingRatio(SpringForce.DAMPING_RATIO_NO_BOUNCY)
-                .setStiffness(FULLSCREEN_SPRING_STIFFNESS)
-        )
-        animation.setMinimumVisibleChange(0.001f)
-        animation.setStartValue(fullscreenDragProgress)
-        animation.setStartVelocity(velocity)
-        animation.addEndListener { ended, canceled, _, _ ->
+        val animation = createProgressSpring(
+            property = fullscreenDragProgressProperty,
+            current = fullscreenDragProgress,
+            target = target,
+            startVelocity = startVelocity
+        ) { ended, canceled ->
             if (ended === fullscreenDragSpring) fullscreenDragSpring = null
             if (!canceled) settleFullscreenDrag(target, commit)
         }
@@ -3784,12 +3789,11 @@ class PlayerNativeView @JvmOverloads constructor(
          * thời gian rơi vào khoảng 300 ms, cùng nhịp với hiệu ứng thu nhỏ của
          * YouTube, mà vẫn giữ được cảm giác nối tiếp vận tốc khi vuốt.
          */
-        const val MINIMIZE_SPRING_STIFFNESS = 350f
+        const val PROGRESS_SPRING_STIFFNESS = 350f
 
         /** Tỉ lệ đường kéo (so với quãng đáy video tới đáy màn) để chốt fullscreen. */
         const val FULLSCREEN_DRAG_COMMIT_FRACTION = 0.35f
         const val FULLSCREEN_DRAG_FLING_DP = 500f
-        const val FULLSCREEN_SPRING_STIFFNESS = 350f
         const val FULLSCREEN_SWIPE_AXIS_RATIO = 1.2f
     }
 }

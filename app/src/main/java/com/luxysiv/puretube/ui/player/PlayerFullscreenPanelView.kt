@@ -3,7 +3,8 @@ package com.luxysiv.puretube.ui.player
 import android.content.Context
 import android.content.res.ColorStateList
 import android.content.res.Configuration
-import android.provider.Settings
+import android.graphics.Typeface
+import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -15,7 +16,9 @@ import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.core.widget.ImageViewCompat
 import com.luxysiv.puretube.R
+import com.luxysiv.puretube.ui.design.PureDesign
 import com.luxysiv.puretube.ui.views.dp
+import com.luxysiv.puretube.ui.views.motionDuration
 
 /**
  * Thanh playlist riêng của trình phát toàn màn hình. Cài đặt không dùng view
@@ -33,24 +36,24 @@ class PlayerFullscreenPanelView(context: Context) : FrameLayout(context) {
 
     private val scrim = View(context).apply {
         setBackgroundColor(ContextCompat.getColor(context, R.color.pure_player_scrim_panel))
-        alpha = 0.72f
+        alpha = PANEL_SCRIM_ALPHA
         isClickable = true
         setOnClickListener { onDismiss?.invoke() }
     }
 
     private val titleView = TextView(context).apply {
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
-        setTypeface(typeface, android.graphics.Typeface.BOLD)
+        setTypeface(typeface, Typeface.BOLD)
         setTextColor(ContextCompat.getColor(context, R.color.pure_on_surface))
         maxLines = 2
-        ellipsize = android.text.TextUtils.TruncateAt.END
+        ellipsize = TextUtils.TruncateAt.END
     }
 
     private val subtitleView = TextView(context).apply {
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
         setTextColor(ContextCompat.getColor(context, R.color.pure_on_surface_variant))
         maxLines = 1
-        ellipsize = android.text.TextUtils.TruncateAt.END
+        ellipsize = TextUtils.TruncateAt.END
         visibility = View.GONE
     }
 
@@ -59,37 +62,44 @@ class PlayerFullscreenPanelView(context: Context) : FrameLayout(context) {
     }
 
     private val closeButton = ImageButton(context).apply {
+        val p = PureDesign.Player
         setImageResource(R.drawable.ic_close)
         contentDescription = context.getString(R.string.player_close)
         background = ContextCompat.getDrawable(context, R.drawable.bg_player_panel_close)
-        layoutParams = LinearLayout.LayoutParams(context.dp(48f), context.dp(48f))
-        setPadding(context.dp(12f), context.dp(12f), context.dp(12f), context.dp(12f))
+        layoutParams = LinearLayout.LayoutParams(
+            context.dp(p.settingsItemHeight.toFloat()),
+            context.dp(p.settingsItemHeight.toFloat())
+        )
+        val pad = context.dp(p.chromeInset.toFloat())
+        setPadding(pad, pad, pad, pad)
         setOnClickListener { onDismiss?.invoke() }
     }
 
     private val panel = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         setBackgroundResource(R.drawable.bg_player_fullscreen_panel)
-        elevation = context.dp(16f).toFloat()
+        elevation = context.dp(PureDesign.Space.lg.toFloat()).toFloat()
         isClickable = true
         clipToOutline = true
     }
 
     private val header = LinearLayout(context).apply {
+        val p = PureDesign.Player
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         setPadding(
-            context.dp(20f),
-            context.dp(16f),
-            context.dp(12f),
-            context.dp(12f)
+            context.dp(PANEL_INSET_DP),
+            context.dp(PureDesign.Space.lg.toFloat()),
+            context.dp(p.chromeInset.toFloat()),
+            context.dp(p.chromeInset.toFloat())
         )
     }
 
     /** Nơi [PlayerNativeView] dựng nội dung danh sách phát. */
     val content = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(context.dp(20f), 0, context.dp(20f), context.dp(12f))
+        val inset = context.dp(PANEL_INSET_DP)
+        setPadding(inset, 0, inset, context.dp(PureDesign.Space.md.toFloat()))
     }
 
     private var collapsedX = 0f
@@ -124,7 +134,10 @@ class PlayerFullscreenPanelView(context: Context) : FrameLayout(context) {
         )
         header.addView(
             closeButton,
-            LinearLayout.LayoutParams(context.dp(48f), context.dp(48f))
+            LinearLayout.LayoutParams(
+                context.dp(PureDesign.Player.settingsItemHeight.toFloat()),
+                context.dp(PureDesign.Player.settingsItemHeight.toFloat())
+            )
         )
         panel.addView(
             header,
@@ -132,10 +145,13 @@ class PlayerFullscreenPanelView(context: Context) : FrameLayout(context) {
         )
         panel.addView(
             divider,
-            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, context.dp(1f)).apply {
-                marginStart = context.dp(20f)
-                marginEnd = context.dp(20f)
-                bottomMargin = context.dp(8f)
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                context.dp(PureDesign.Space.divider.toFloat())
+            ).apply {
+                marginStart = context.dp(PANEL_INSET_DP)
+                marginEnd = context.dp(PANEL_INSET_DP)
+                bottomMargin = context.dp(PureDesign.Space.sm.toFloat())
             }
         )
         panel.addView(
@@ -155,20 +171,14 @@ class PlayerFullscreenPanelView(context: Context) : FrameLayout(context) {
             },
             LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
         )
-        addView(panel, LayoutParams(context.dp(380f), LayoutParams.MATCH_PARENT, Gravity.END))
+        addView(
+            panel,
+            LayoutParams(context.dp(PANEL_INITIAL_WIDTH_DP), LayoutParams.MATCH_PARENT, Gravity.END)
+        )
         updateWidth()
     }
 
     val isShowing: Boolean get() = visibility == View.VISIBLE
-
-    private fun motionDuration(baseMs: Long): Long {
-        val scale = Settings.Global.getFloat(
-            context.contentResolver,
-            Settings.Global.ANIMATOR_DURATION_SCALE,
-            1f
-        )
-        return if (scale <= 0f) 0L else (baseMs * scale).toLong()
-    }
 
     /** Chế độ thanh playlist: một hàng thumbnail trong suốt thay cho HUD controls. */
     fun setPanelMode(isQueueStrip: Boolean) {
@@ -190,14 +200,15 @@ class PlayerFullscreenPanelView(context: Context) : FrameLayout(context) {
         return header.measuredHeight
     }
 
+    private fun panelMargin(): Int = context.dp(PureDesign.Player.chromeInset.toFloat())
+
     private fun computedPanelWidth(): Int {
         val metrics = resources.displayMetrics
         if (queueStrip || isPortrait) return metrics.widthPixels.coerceAtLeast(1)
-        val margin = context.dp(12f)
-        val fraction = 0.42f
-        val maxWidth = context.dp(420f)
-        return minOf(maxWidth, (metrics.widthPixels * fraction).toInt())
-            .coerceAtLeast(context.dp(300f))
+        val margin = panelMargin()
+        val maxWidth = context.dp(PANEL_MAX_WIDTH_DP)
+        return minOf(maxWidth, (metrics.widthPixels * PANEL_WIDTH_FRACTION).toInt())
+            .coerceAtLeast(context.dp(PANEL_MIN_WIDTH_DP))
             .coerceAtMost((metrics.widthPixels - margin * 2).coerceAtLeast(1))
     }
 
@@ -206,22 +217,22 @@ class PlayerFullscreenPanelView(context: Context) : FrameLayout(context) {
         if (queueStrip) {
             val headerHeight = measuredHeaderHeight(computedPanelWidth())
             val divider = if (divider.visibility == View.VISIBLE) {
-                context.dp(9f)
+                context.dp(PANEL_DIVIDER_SPACE_DP)
             } else {
                 0
             }
             return (headerHeight + divider + queueStripContentHeight + content.paddingBottom)
-                .coerceAtLeast(context.dp(88f))
+                .coerceAtLeast(context.dp(PANEL_MIN_HEIGHT_DP))
         }
         if (isPortrait) {
             // Chỉ chiếm phần đáy để video vẫn lộ ra phía trên: đủ cho 2 hàng
             // thumbnail nhưng không phủ kín màn hình dọc.
-            val desired = (metrics.heightPixels * 0.46f).toInt()
-            val min = context.dp(200f)
-            val max = (metrics.heightPixels - context.dp(12f)).coerceAtLeast(min)
+            val desired = (metrics.heightPixels * PORTRAIT_HEIGHT_FRACTION).toInt()
+            val min = context.dp(PORTRAIT_MIN_HEIGHT_DP)
+            val max = (metrics.heightPixels - panelMargin()).coerceAtLeast(min)
             return desired.coerceIn(min, max)
         }
-        val margin = context.dp(12f)
+        val margin = panelMargin()
         return (metrics.heightPixels - margin * 2).coerceAtLeast(1)
     }
 
@@ -233,7 +244,7 @@ class PlayerFullscreenPanelView(context: Context) : FrameLayout(context) {
     fun contentHeightPx(): Int {
         if (queueStrip) return queueStripContentHeight
         val headerHeight = measuredHeaderHeight(computedPanelWidth())
-        val dividerHeight = context.dp(9f)
+        val dividerHeight = context.dp(PANEL_DIVIDER_SPACE_DP)
         return (computedPanelHeight() - headerHeight - dividerHeight - content.paddingBottom)
             .coerceAtLeast(1)
     }
@@ -245,7 +256,7 @@ class PlayerFullscreenPanelView(context: Context) : FrameLayout(context) {
         val transparent = queueStrip || portrait
         divider.visibility = if (queueStrip) View.GONE else View.VISIBLE
 
-        val margin = context.dp(12f)
+        val margin = panelMargin()
         val width = computedPanelWidth()
         val height = computedPanelHeight()
         (panel.layoutParams as LayoutParams).apply {
@@ -269,9 +280,9 @@ class PlayerFullscreenPanelView(context: Context) : FrameLayout(context) {
         } else {
             ContextCompat.getDrawable(context, R.drawable.bg_player_fullscreen_panel)
         }
-        panel.elevation = if (transparent) 0f else context.dp(16f).toFloat()
+        panel.elevation = if (transparent) 0f else context.dp(PureDesign.Space.lg.toFloat()).toFloat()
         panel.clipToOutline = !transparent
-        scrim.alpha = if (transparent) 0f else 0.72f
+        scrim.alpha = if (transparent) 0f else PANEL_SCRIM_ALPHA
 
         val foreground = ContextCompat.getColor(
             context,
@@ -323,13 +334,13 @@ class PlayerFullscreenPanelView(context: Context) : FrameLayout(context) {
         alpha = 1f
         scrim.alpha = 0f
         scrim.animate().cancel()
-        scrim.animate().alpha(if (queueStrip || isPortrait) 0f else 0.72f)
-            .setDuration(motionDuration(180L)).start()
+        scrim.animate().alpha(if (queueStrip || isPortrait) 0f else PANEL_SCRIM_ALPHA)
+            .setDuration(motionDuration(PANEL_FADE_MS)).start()
         panel.animate().cancel()
         panel.translationX = collapsedX
         panel.translationY = collapsedY
         panel.animate().translationX(0f).translationY(0f)
-            .setDuration(motionDuration(220L)).start()
+            .setDuration(motionDuration(PANEL_SLIDE_MS)).start()
     }
 
     fun hide(immediate: Boolean = false) {
@@ -342,13 +353,28 @@ class PlayerFullscreenPanelView(context: Context) : FrameLayout(context) {
             panel.translationY = collapsedY
             scrim.alpha = 0f
         } else {
-            scrim.animate().alpha(0f).setDuration(motionDuration(160L)).start()
+            scrim.animate().alpha(0f).setDuration(motionDuration(PANEL_FADE_MS)).start()
             panel.animate().translationX(collapsedX).translationY(collapsedY)
-                .setDuration(motionDuration(180L))
+                .setDuration(motionDuration(PANEL_FADE_MS))
                 .withEndAction {
                     visibility = View.GONE
                     scrim.alpha = 0f
                 }.start()
         }
+    }
+
+    private companion object {
+        const val PANEL_SCRIM_ALPHA = 0.72f
+        const val PANEL_INSET_DP = 20f
+        const val PANEL_INITIAL_WIDTH_DP = 380f
+        const val PANEL_MAX_WIDTH_DP = 420f
+        const val PANEL_MIN_WIDTH_DP = 300f
+        const val PANEL_MIN_HEIGHT_DP = 88f
+        const val PANEL_DIVIDER_SPACE_DP = 9f
+        const val PANEL_WIDTH_FRACTION = 0.42f
+        const val PORTRAIT_HEIGHT_FRACTION = 0.46f
+        const val PORTRAIT_MIN_HEIGHT_DP = 200f
+        const val PANEL_FADE_MS = 180L
+        const val PANEL_SLIDE_MS = 220L
     }
 }
