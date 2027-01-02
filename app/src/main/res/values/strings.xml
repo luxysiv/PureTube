@@ -15,14 +15,11 @@
     <string name="a11y_category_chip">Danh mục: %1$s</string>
     <string name="a11y_channel">Kênh</string>
     <string name="a11y_channel_chip">Kênh: %1$s</string>
-    <string name="a11y_home_trending_tab">Tab Trang chủ</string>
     <string name="a11y_home_explore">Khám phá</string>
-    <string name="a11y_load_more">Tải thêm video</string>
     <string name="a11y_retry_load_more">Thử lại tải thêm video</string>
     <string name="channel_avatar_fallback">?</string>
 
     <!-- Mini player -->
-    <string name="mini_player_expand">Mở trình phát</string>
     <string name="mini_player_play">Phát</string>
     <string name="mini_player_pause">Tạm dừng</string>
     <string name="mini_player_next">Video tiếp theo</string>
@@ -53,13 +50,9 @@
     <string name="backup_import_rollback">Không thể khôi phục dữ liệu, đã hoàn tác thay đổi</string>
 
     <!-- Trang chủ -->
-    <string name="home_cast">Truyền phát</string>
-    <string name="home_notifications">Thông báo</string>
     <string name="home_search">Tìm kiếm</string>
     <string name="home_search_placeholder">Tìm kiếm…</string>
-    <string name="home_discover_title">Khám phá video theo cách của bạn</string>
     <string name="home_avatar_letter">P</string>
-    <string name="home_tab_trending">Trang chủ</string>
     <string name="home_offline">Bạn đang ngoại tuyến</string>
     <string name="action_retry">Thử lại</string>
     <string name="action_back">Quay lại</string>
@@ -68,10 +61,6 @@
     <string name="channel_page_empty">Kênh chưa có video công khai.</string>
     <string name="channel_page_error_title">Không tải được kênh</string>
     <string name="channel_page_error_message">Vui lòng kiểm tra kết nối và thử lại.</string>
-    <string name="home_continue_watching">Xem tiếp</string>
-    <string name="home_playlist_history">Danh sách phát đã xem</string>
-    <string name="home_mixes">Danh sách kết hợp</string>
-    <string name="home_suggestions">Đề xuất cho bạn</string>
     <string name="home_mix_subtitle">YouTube tạo danh sách phát này cho riêng bạn</string>
     <string name="home_no_history_title">Chưa có lịch sử xem</string>
     <string name="home_no_history_message">Xem vài video để PureTube gợi ý nội dung dành riêng cho bạn.</string>
@@ -127,13 +116,10 @@
     <string name="playlist_empty">Danh sách phát chưa có video</string>
     <string name="playlist_error_title">Không thể tải danh sách phát</string>
     <string name="playlist_error_message">Kiểm tra kết nối mạng rồi thử lại.</string>
-    <string name="playlist_load_more">Tải thêm</string>
     <string name="playlist_save">Lưu danh sách phát</string>
     <string name="playlist_save_short">Lưu</string>
-    <string name="playlist_saved">Đã lưu vào Xem sau</string>
     <string name="playlist_saved_short">Đã lưu</string>
     <string name="playlist_remove_saved">Bỏ lưu danh sách phát</string>
-    <string name="playlist_saved_indicator">Danh sách phát đã lưu</string>
 
     <!-- Trang Bạn -->
     <string name="library_title">Bạn</string>
@@ -143,7 +129,6 @@
     <string name="library_stat_history">Đã xem</string>
     <string name="library_stat_favorites">Đã thích</string>
     <string name="library_stat_watch_later">Xem sau</string>
-    <string name="library_view_channel">Xem kênh</string>
     <string name="library_tab_history">Lịch sử</string>
     <string name="library_tab_favorites">Video đã thích</string>
     <string name="library_tab_watch_later">Xem sau</string>
@@ -211,7 +196,6 @@
     <string name="settings_delete">Xóa</string>
     <string name="settings_export">Xuất</string>
     <string name="settings_import">Chọn tệp</string>
-    <string name="settings_confirm">Xác nhận</string>
     <string name="settings_cancel">Hủy</string>
     <string name="settings_close">Đóng</string>
     <string name="settings_save">Lưu</string>
@@ -296,13 +280,9 @@
     <string name="player_retry_comments">Thử lại</string>
     <string name="player_comments_disabled">Bình luận đã bị tắt cho video này.</string>
     <string name="player_comments_empty">Chưa có bình luận nào.</string>
-    <string name="player_comments_error">Không tải được bình luận.</string>
     <string name="player_comments_loading">Đang tải bình luận…</string>
-    <string name="player_mix_title">Danh sách kết hợp</string>
     <string name="player_now_playing">Đang phát</string>
     <string name="player_error_title">Không phát được video</string>
-    <string name="player_error_no_network">Không có kết nối mạng</string>
-    <string name="player_error_no_stream">Không lấy được link phát từ YouTube</string>
     <string name="player_sponsor_whitelisted">Đã miễn trừ kênh khỏi SponsorBlock</string>
     <string name="player_sponsor_applied">Đã áp dụng SponsorBlock cho kênh</string>
     <string name="player_sponsor_undo_done">Đã hoàn tác bỏ qua đoạn</string>
@@ -311,7 +291,6 @@
 
     <!-- Mô tả nút và nhãn trên HUD -->
     <string name="player_minimize">Thu nhỏ trình phát</string>
-    <string name="player_autoplay">Tự động phát</string>
     <string name="player_pip">Hình trong hình</string>
     <string name="player_previous">Video trước</string>
     <string name="player_play_pause">Phát hoặc tạm dừng</string>
@@ -327,13 +306,8 @@
     <string name="player_skip_segment">Bỏ qua đoạn</string>
     <string name="player_skip_segment_label">Bỏ qua %1$s</string>
     <string name="player_undo">Hoàn tác</string>
-    <string name="player_waiting_network">Đang chờ mạng</string>
     <string name="player_play">Phát</string>
     <string name="player_pause">Tạm dừng</string>
-    <string name="player_autoplay_off">Tự động phát: tắt</string>
-    <string name="player_autoplay_next">Tự động phát: bài kế tiếp</string>
-    <string name="player_autoplay_all">Tự động phát: lặp tất cả</string>
-    <string name="player_autoplay_one">Tự động phát: lặp một bài</string>
 
     <!-- Nhãn nội dung trang xem -->
     <string name="player_views_count">%1$s lượt xem</string>
@@ -352,8 +326,6 @@
     <string name="player_sleep_remaining">Còn %1$s</string>
     <string name="player_sleep_finished">Đã tắt trình phát theo hẹn giờ</string>
     <string name="player_no_description">Không có mô tả cho video này.</string>
-    <string name="player_view_all">Xem tất cả</string>
-    <string name="player_see_more">Xem thêm</string>
     <string name="player_time_zero" translatable="false">00:00</string>
     <string name="player_time_zero_total" translatable="false">" / 00:00"</string>
     <string name="player_time_zero_remaining" translatable="false">-00:00</string>

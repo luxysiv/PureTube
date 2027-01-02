@@ -70,7 +70,9 @@ class SettingsActivity : PageActivity() {
         view.onSetHideDescription = viewModel::setHideDescription
         view.onToggleCurrentChannelSponsorWhitelist =
             viewModel::toggleCurrentChannelSponsorWhitelist
-        view.onPickSleepTimer = { showSleepTimerDialog() }
+        view.onPickSleepTimer = {
+            showSleepTimerDialog(currentState.sleepTimerMinutes, viewModel::setSleepTimer)
+        }
         view.onPickWifiQuality = { showQualityDialog(isWifi = true) }
         view.onPickMobileQuality = { showQualityDialog(isWifi = false) }
         view.onPickSpeed = { showSpeedDialog() }
@@ -115,29 +117,6 @@ class SettingsActivity : PageActivity() {
     // ------------------------------------------------------------------
     // Hộp thoại
     // ------------------------------------------------------------------
-
-    private fun showSleepTimerDialog() {
-        val options = listOf(
-            0 to getString(R.string.settings_off),
-            15 to "15 phút",
-            30 to "30 phút",
-            45 to "45 phút",
-            60 to "60 phút"
-        )
-        val selected = options.indexOfFirst { it.first == currentState.sleepTimerMinutes }
-            .coerceAtLeast(0)
-        MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.settings_sleep_title)
-            .setSingleChoiceItems(
-                options.map { it.second }.toTypedArray(),
-                selected
-            ) { dialog, which ->
-                viewModel.setSleepTimer(options[which].first)
-                dialog.dismiss()
-            }
-            .setNegativeButton(R.string.settings_close, null)
-            .show()
-    }
 
     private fun qualityOptions(): List<Pair<String, Int?>> {
         // Danh sách thật của video hiện tại + mức đã lưu cho từng loại mạng.

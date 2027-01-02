@@ -54,12 +54,10 @@ import com.luxysiv.puretube.data.model.VideoDetails
 import com.luxysiv.puretube.data.model.VideoItem
 import com.luxysiv.puretube.data.model.formatCompactCount
 import com.luxysiv.puretube.error.AppError
-import com.luxysiv.puretube.player.AutoPlayMode
 import com.luxysiv.puretube.player.PlaybackFailure
 import com.luxysiv.puretube.player.PlaybackPosition
 import com.luxysiv.puretube.player.PurePlayerState
 import com.luxysiv.puretube.player.QueueUiState
-import com.luxysiv.puretube.player.RepeatMode
 import com.luxysiv.puretube.ui.adaptive.FoldAwareView
 import com.luxysiv.puretube.ui.adaptive.FoldLayoutState
 import com.luxysiv.puretube.ui.design.PureDesign
@@ -136,9 +134,7 @@ class PlayerNativeView @JvmOverloads constructor(
     private val infoSaveIcon: ImageView
     private val infoSaveText: TextView
     private val infoBackgroundPill: View
-    private val infoBackgroundIcon: ImageView
     private val infoTimerPill: View
-    private val infoTimerIcon: ImageView
     private val infoTimerText: TextView
 
     private val commentsCard: View
@@ -152,8 +148,6 @@ class PlayerNativeView @JvmOverloads constructor(
 
     var onTogglePlayPause: () -> Unit = {}
     var onSeekTo: (Float) -> Unit = {}
-    var onForward10: () -> Unit = {}
-    var onRewind10: () -> Unit = {}
     var onToggleFullscreen: () -> Unit = {}
     /** Vuốt xuống tay cầm của sheet chính: luôn vào fullscreen (không toggle). */
     var onEnterFullscreen: () -> Unit = {}
@@ -166,7 +160,6 @@ class PlayerNativeView @JvmOverloads constructor(
     var onPrevious: () -> Unit = {}
     var onNext: () -> Unit = {}
     var onRetry: () -> Unit = {}
-    var onSetAutoPlayMode: (AutoPlayMode) -> Unit = {}
 
     var onToggleFavorite: (VideoItem) -> Unit = {}
     var onToggleWatchLater: (VideoItem) -> Unit = {}
@@ -177,7 +170,6 @@ class PlayerNativeView @JvmOverloads constructor(
     var onSelectVideo: (VideoItem) -> Unit = {}
     var onToggleBackgroundPlay: () -> Unit = {}
     var onShowSleepTimer: () -> Unit = {}
-    var onSetSleepTimer: (Int) -> Unit = {}
     var onLoadMoreComments: () -> Unit = {}
     var onRetryComments: () -> Unit = {}
     var onSelectCommentSort: (CommentSort) -> Unit = {}
@@ -497,9 +489,7 @@ class PlayerNativeView @JvmOverloads constructor(
         infoSaveIcon = info.findViewById(R.id.player_info_save_icon)
         infoSaveText = info.findViewById(R.id.player_info_save_text)
         infoBackgroundPill = info.findViewById(R.id.player_info_background)
-        infoBackgroundIcon = info.findViewById(R.id.player_info_background_icon)
         infoTimerPill = info.findViewById(R.id.player_info_timer)
-        infoTimerIcon = info.findViewById(R.id.player_info_timer_icon)
         infoTimerText = info.findViewById(R.id.player_info_timer_text)
 
         commentsCard = LayoutInflater.from(context)
@@ -557,8 +547,6 @@ class PlayerNativeView @JvmOverloads constructor(
 
         playerHud.onTogglePlayPause = { onTogglePlayPause() }
         playerHud.onSeekTo = { onSeekTo(it) }
-        playerHud.onForward10 = { onForward10() }
-        playerHud.onRewind10 = { onRewind10() }
         playerHud.onToggleFullscreen = { onToggleFullscreen() }
         playerHud.onSkipSponsor = { onSkipSponsor() }
         playerHud.onUnskipSponsor = { onUnskipSponsor() }
@@ -573,7 +561,6 @@ class PlayerNativeView @JvmOverloads constructor(
         playerHud.onPrevious = { onPrevious() }
         playerHud.onNext = { onNext() }
         playerHud.onRetry = { onRetry() }
-        playerHud.onSetAutoPlayMode = { onSetAutoPlayMode(it) }
         playerHud.onToggleCaptions = { onToggleCaptions() }
 
         playerHud.onTracksChanged = { refreshSettingsSheet() }
@@ -1072,7 +1059,7 @@ class PlayerNativeView @JvmOverloads constructor(
         minimizeState = MinimizeState.IDLE
         // Huỷ giữa đường (thả tay chưa đủ xa hoặc huỷ cử chỉ Back) thì trả
         // điều khiển về như trước khi bắt đầu thu nhỏ.
-        playerHud.showControlsAfterMinimizeCancel()
+        playerHud.showControls()
         pageRoot.translationX = 0f
         pageRoot.translationY = 0f
         pageRoot.scaleX = 1f
@@ -1117,7 +1104,6 @@ class PlayerNativeView @JvmOverloads constructor(
             }
         }
         val density = resources.displayMetrics.density.coerceAtLeast(1f)
-        fun dp(value: Float) = value * density
         val metrics = resources.displayMetrics
         val widthDp = metrics.widthPixels / density
         val compact = widthDp < 600f
@@ -1129,18 +1115,18 @@ class PlayerNativeView @JvmOverloads constructor(
         // Mini player nằm trên thanh điều hướng ở bố cục compact, còn bố cục
         // rộng đặt nó sát đáy sau rail/drawer bên trái.
         val bottomMargin = if (compact) {
-            dp(64f) + dp(1f) + dp(6f) + dp(3f) + dp(5f)
+            context.dp(64f) + context.dp(1f) + context.dp(6f) + context.dp(3f) + context.dp(5f)
         } else {
-            dp(6f) + dp(3f) + dp(5f)
+            context.dp(6f) + context.dp(3f) + context.dp(5f)
         }
         val sideNavWidth = when {
             compact -> 0f
-            widthDp < 840f -> dp(84f)
-            else -> dp(248f)
+            widthDp < 840f -> context.dp(84f).toFloat()
+            else -> context.dp(248f).toFloat()
         }
-        val width = dp(86f)
-        val height = dp(48f)
-        val left = (bars?.left ?: 0) + sideNavWidth + dp(18f) - location[0]
+        val width = context.dp(86f)
+        val height = context.dp(48f)
+        val left = (bars?.left ?: 0) + sideNavWidth + context.dp(18f) - location[0]
         val bottom = metrics.heightPixels - bottomInset - bottomMargin - location[1]
         return RectF(left, bottom - height, left + width, bottom)
     }
@@ -1595,23 +1581,15 @@ class PlayerNativeView @JvmOverloads constructor(
     }
 
     private fun renderPlayer() {
-        val autoPlayMode = when (queue.repeatMode) {
-            RepeatMode.ONE -> AutoPlayMode.ONE
-            RepeatMode.ALL -> AutoPlayMode.ALL
-            RepeatMode.OFF ->
-                if (state.isAutoNextEnabled) AutoPlayMode.NEXT else AutoPlayMode.OFF
-        }
         // Nút danh sách dùng chung cho mix và playlist: cả hai đều là "phát
         // tiếp theo cái gì", chỉ khác nguồn dữ liệu.
         val queueContent = queueSheetContent()
         val queueThumbnailUrl = queueContent?.videos?.firstOrNull()?.thumbnailUrl
         playerHud.render(
             state = state,
-            autoPlayMode = autoPlayMode,
             hasMix = queueContent != null,
             isLive = plan?.isLive == true,
             failure = playbackFailure,
-            hasPrevious = queue.hasPrevious,
             queueThumbnailUrl = queueThumbnailUrl
         )
         playerHud.renderPosition(position)

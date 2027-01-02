@@ -74,10 +74,6 @@ class PlaybackController(context: Context) {
 
     fun seekTo(seconds: Float) = coordinator.seekTo(seconds)
 
-    fun forward10Seconds() = coordinator.forward10Seconds()
-
-    fun rewind10Seconds() = coordinator.rewind10Seconds()
-
     // ------------------------------------------------------------------
     // Cài đặt phát
     // ------------------------------------------------------------------
@@ -101,8 +97,6 @@ class PlaybackController(context: Context) {
     fun toggleBackgroundPlay() = coordinator.toggleBackgroundPlay()
 
     fun toggleAutoNext() = coordinator.toggleAutoNext()
-
-    fun setAutoPlayMode(mode: AutoPlayMode) = coordinator.setAutoPlayMode(mode)
 
     fun toggleAutoPiP() = coordinator.toggleAutoPiP()
 

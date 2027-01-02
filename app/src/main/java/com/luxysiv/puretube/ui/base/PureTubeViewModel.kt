@@ -19,7 +19,6 @@ import com.luxysiv.puretube.data.model.SponsorMode
 import com.luxysiv.puretube.data.model.VideoDetails
 import com.luxysiv.puretube.data.model.VideoItem
 import com.luxysiv.puretube.error.AppError
-import com.luxysiv.puretube.player.AutoPlayMode
 import com.luxysiv.puretube.player.LibraryFlags
 import com.luxysiv.puretube.player.PlaybackFailure
 import com.luxysiv.puretube.player.PlaybackControllerProvider
@@ -250,10 +249,6 @@ abstract class PureTubeViewModel(application: Application) : AndroidViewModel(ap
 
     fun seekTo(seconds: Float) = playbackController.seekTo(seconds)
 
-    fun forward10Seconds() = playbackController.forward10Seconds()
-
-    fun rewind10Seconds() = playbackController.rewind10Seconds()
-
     fun setPlaybackSpeed(speed: Float) = playbackController.setPlaybackSpeed(speed)
 
     fun setPlaybackPitch(pitch: Float) = playbackController.setPlaybackPitch(pitch)
@@ -300,8 +295,6 @@ abstract class PureTubeViewModel(application: Application) : AndroidViewModel(ap
     fun toggleBackgroundPlay() = playbackController.toggleBackgroundPlay()
 
     fun toggleAutoNext() = playbackController.toggleAutoNext()
-
-    fun setAutoPlayMode(mode: AutoPlayMode) = playbackController.setAutoPlayMode(mode)
 
     fun toggleAutoPiP() = playbackController.toggleAutoPiP()
 

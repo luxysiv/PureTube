@@ -32,7 +32,6 @@ import androidx.media3.ui.PlayerView
 import coil.load
 import com.google.android.material.imageview.ShapeableImageView
 import com.luxysiv.puretube.R
-import com.luxysiv.puretube.player.AutoPlayMode
 import com.luxysiv.puretube.player.PlaybackFailure
 import com.luxysiv.puretube.player.PlaybackPosition
 import com.luxysiv.puretube.player.PurePlayerState
@@ -158,8 +157,6 @@ class PlayerHudView @JvmOverloads constructor(
 
     var onTogglePlayPause: () -> Unit = {}
     var onSeekTo: (Float) -> Unit = {}
-    var onForward10: () -> Unit = {}
-    var onRewind10: () -> Unit = {}
     var onToggleFullscreen: () -> Unit = {}
     /**
      * Cho phép view cha (PlayerNativeView) xử lý trước các sự kiện chạm. Trả về
@@ -196,7 +193,6 @@ class PlayerHudView @JvmOverloads constructor(
     var onEnterPiP: () -> Unit = {}
     var onPrevious: () -> Unit = {}
     var onNext: () -> Unit = {}
-    var onSetAutoPlayMode: (AutoPlayMode) -> Unit = {}
     var onOpenSettings: () -> Unit = {}
     var onOpenMix: () -> Unit = {}
     var onRetry: () -> Unit = {}
@@ -211,9 +207,7 @@ class PlayerHudView @JvmOverloads constructor(
     private var state: PurePlayerState? = null
     private var position = PlaybackPosition()
     private var isLive = false
-    private var autoPlayMode = AutoPlayMode.NEXT
     private var hasMix = false
-    private var hasPrevious = false
     private var playbackFailed = false
     private var inPip = false
     private var mixThumbnailUrl: String? = null
@@ -959,19 +953,15 @@ class PlayerHudView @JvmOverloads constructor(
     /** Cập nhật toàn bộ trạng thái cấu trúc của HUD. */
     fun render(
         state: PurePlayerState,
-        autoPlayMode: AutoPlayMode,
         hasMix: Boolean,
         isLive: Boolean,
         failure: PlaybackFailure?,
-        hasPrevious: Boolean = false,
         queueThumbnailUrl: String? = null
     ) {
         val previousPlaying = this.state?.isPlaying
         val previousVideoId = this.state?.currentVideo?.id
         this.state = state
-        this.autoPlayMode = autoPlayMode
         this.hasMix = hasMix
-        this.hasPrevious = hasPrevious
         this.isLive = isLive
         this.playbackFailed = failure != null
         this.mixThumbnailUrl = queueThumbnailUrl
@@ -1838,11 +1828,6 @@ class PlayerHudView @JvmOverloads constructor(
     fun hideControlsForMinimize() {
         controlsVisible = false
         applyControlsVisibility(animate = false)
-    }
-
-    /** Hiện lại HUD khi cử chỉ thu nhỏ (kéo xuống hoặc vuốt Back) bị huỷ. */
-    fun showControlsAfterMinimizeCancel() {
-        showControls()
     }
 
     /**

@@ -71,7 +71,6 @@
     <color name="pure_player_scrim_strong">#CC000000</color>
     <color name="pure_player_scrim_medium">#80000000</color>
     <color name="pure_player_scrim_transparent">#00000000</color>
-    <color name="pure_player_surface_soft">#80090B10</color>
     <color name="pure_player_ripple">#40FFFFFF</color>
     <color name="pure_player_ripple_faint">#26FFFFFF</color>
     <color name="pure_player_live_badge">#FFE1002D</color>
@@ -86,7 +85,6 @@
     <color name="pure_player_track_desktop">#99282828</color>
     <color name="pure_player_track_mobile">#4DFFFFFF</color>
     <color name="pure_player_loaded_mobile">#99FFFFFF</color>
-    <color name="pure_player_hovered_mobile">#B3FFFFFF</color>
     <color name="pure_player_scrim_mobile_60">#99000000</color>
     <color name="pure_player_scrim_progress_bottom">#80000000</color>
 

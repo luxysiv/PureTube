@@ -806,10 +806,6 @@ class PlaybackCoordinator(
         _position.value = _position.value.copy(currentSeconds = target)
     }
 
-    fun forward10Seconds() = seekTo(_position.value.currentSeconds + 10f)
-
-    fun rewind10Seconds() = seekTo(_position.value.currentSeconds - 10f)
-
     // ------------------------------------------------------------------
     // Cài đặt phát
     // ------------------------------------------------------------------

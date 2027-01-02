@@ -39,7 +39,6 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowInfoTracker
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
 import com.luxysiv.puretube.R
 import com.luxysiv.puretube.data.model.PlaybackPlan
@@ -311,8 +310,6 @@ abstract class PageActivity : AppCompatActivity() {
     private fun bindPlayerCallbacks() {
         playerOverlay.onTogglePlayPause = playerViewModel::togglePlayPause
         playerOverlay.onSeekTo = playerViewModel::seekTo
-        playerOverlay.onForward10 = playerViewModel::forward10Seconds
-        playerOverlay.onRewind10 = playerViewModel::rewind10Seconds
         playerOverlay.onToggleFullscreen = playerViewModel::toggleFullscreen
         // Vuốt xuống tay cầm sheet chính chỉ vào fullscreen; vuốt lên trên
         // vùng video/HUD khi đã fullscreen thì về chế độ thường.
@@ -324,7 +321,6 @@ abstract class PageActivity : AppCompatActivity() {
         playerOverlay.onPrevious = playerViewModel::playPreviousVideo
         playerOverlay.onNext = { playerViewModel.playNextVideo(force = true) }
         playerOverlay.onRetry = playerViewModel::retryPlayback
-        playerOverlay.onSetAutoPlayMode = playerViewModel::setAutoPlayMode
 
         playerOverlay.onToggleFavorite = playerViewModel::toggleFavorite
         playerOverlay.onToggleWatchLater = playerViewModel::toggleWatchLater
@@ -335,8 +331,9 @@ abstract class PageActivity : AppCompatActivity() {
         // Tỉ lệ video chỉ biết sau khi Media3 giải mã khung hình đầu; cập nhật
         // lại tham số PiP để cửa sổ không bị kẹt ở 16:9 với video dọc.
         playerOverlay.onPipParamsInvalidated = { updatePipParams() }
-        playerOverlay.onShowSleepTimer = { showSleepTimerDialog() }
-        playerOverlay.onSetSleepTimer = playerViewModel::setSleepTimer
+        playerOverlay.onShowSleepTimer = {
+            showSleepTimerDialog(playerState.sleepTimerMinutes, playerViewModel::setSleepTimer)
+        }
         playerOverlay.onSelectVideo = { video -> playerViewModel.playVideo(video) }
 
         playerOverlay.onLoadMoreComments = playerViewModel::loadMoreComments
@@ -478,26 +475,6 @@ abstract class PageActivity : AppCompatActivity() {
     /** Đẩy trạng thái đăng ký cục bộ sang nút Đăng ký trên trang xem. */
     private fun syncPlayerSubscriptionState() {
         playerOverlay.updateSubscriptions(playerSubscribedChannelIds)
-    }
-
-    private fun showSleepTimerDialog() {
-        val options = listOf(
-            0 to getString(R.string.settings_off),
-            15 to getString(R.string.player_minutes, 15),
-            30 to getString(R.string.player_minutes, 30),
-            45 to getString(R.string.player_minutes, 45),
-            60 to getString(R.string.player_minutes, 60)
-        )
-        val selected = options.indexOfFirst { it.first == playerState.sleepTimerMinutes }
-            .coerceAtLeast(0)
-        MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.settings_sleep_title)
-            .setSingleChoiceItems(options.map { it.second }.toTypedArray(), selected) { dialog, which ->
-                playerViewModel.setSleepTimer(options[which].first)
-                dialog.dismiss()
-            }
-            .setNegativeButton(R.string.settings_close, null)
-            .show()
     }
 
     // ------------------------------------------------------------------
@@ -1013,11 +990,10 @@ abstract class PageActivity : AppCompatActivity() {
     }
 
     private fun applyBarAppearance() {
-        val nightMode = (resources.configuration.uiMode and
-            Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+        val lightIcons = !isNightMode()
         WindowCompat.getInsetsController(window, pageRoot).apply {
-            isAppearanceLightStatusBars = !nightMode
-            isAppearanceLightNavigationBars = !nightMode
+            isAppearanceLightStatusBars = lightIcons
+            isAppearanceLightNavigationBars = lightIcons
         }
     }
 
@@ -1148,8 +1124,7 @@ abstract class PageActivity : AppCompatActivity() {
 
     private fun requestNotificationPermissionOnce() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
+        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
             PackageManager.PERMISSION_GRANTED
         ) {
             return

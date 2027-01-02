@@ -139,7 +139,7 @@ class PlayerSettingsCardView(context: Context) : FrameLayout(context) {
                         val newHeight = (fullHeight - collapsed).coerceAtLeast(1)
                         applyCardBounds(baseWidth, newHeight)
                         val fade = (collapsed.toFloat() / dismissFadeDistance()).coerceIn(0f, 1f)
-                        scrim.alpha = (BaseScrimAlpha * (1f - fade)).coerceIn(0f, BaseScrimAlpha)
+                        scrim.alpha = (BASE_SCRIM_ALPHA * (1f - fade)).coerceIn(0f, BASE_SCRIM_ALPHA)
                     }
                     return true
                 }
@@ -147,7 +147,7 @@ class PlayerSettingsCardView(context: Context) : FrameLayout(context) {
                 MotionEvent.ACTION_UP -> {
                     val dy = (event.rawY - startY).coerceAtLeast(0f)
                     if (dragging && dy >= dismissDistance(fullHeight)) {
-                        requestDismiss(fromCollapse = dy)
+                        requestDismiss()
                     } else {
                         restorePosition(fullHeight, baseWidth)
                         if (!dragging) performClick()
@@ -337,7 +337,7 @@ class PlayerSettingsCardView(context: Context) : FrameLayout(context) {
         scrim.animate().cancel()
         card.alpha = 0f
         scrim.alpha = 0f
-        scrim.animate().alpha(BaseScrimAlpha).setDuration(motionDuration(180L)).start()
+        scrim.animate().alpha(BASE_SCRIM_ALPHA).setDuration(motionDuration(180L)).start()
         // Hiện lên: lộ dần từ trên xuống, chân card đứng yên.
         card.post {
             if (visibility != View.VISIBLE) return@post
@@ -354,7 +354,7 @@ class PlayerSettingsCardView(context: Context) : FrameLayout(context) {
     }
 
     /** Ẩn thẻ. [notify] dùng khi người dùng tự ẩn để báo HUD cập nhật trạng thái. */
-    fun hide(immediate: Boolean = false, notify: Boolean = false, fromCollapse: Float = 0f) {
+    fun hide(immediate: Boolean = false, notify: Boolean = false) {
         if (!isShowing) {
             if (notify && !dismissing) onDismiss?.invoke()
             return
@@ -380,8 +380,7 @@ class PlayerSettingsCardView(context: Context) : FrameLayout(context) {
         }
     }
 
-    private fun requestDismiss(fromCollapse: Float = 0f) =
-        hide(immediate = false, notify = true, fromCollapse = fromCollapse)
+    private fun requestDismiss() = hide(immediate = false, notify = true)
 
     private fun finishHide() {
         dismissing = false
@@ -404,7 +403,7 @@ class PlayerSettingsCardView(context: Context) : FrameLayout(context) {
         animateCardHeight(fullHeight, baseWidth, motionDuration(220L)) {
             if (!dismissing && isShowing) resetCardLayout()
         }
-        scrim.animate().alpha(BaseScrimAlpha)
+        scrim.animate().alpha(BASE_SCRIM_ALPHA)
             .setDuration(motionDuration(180L))
             .start()
     }
@@ -516,6 +515,6 @@ class PlayerSettingsCardView(context: Context) : FrameLayout(context) {
     private companion object {
         // YouTube không có màn mờ toàn màn hình khi mở menu cài đặt; chỉ giữ
         // lớp nền mỏng để vẫn bấm ngoài để đóng được.
-        const val BaseScrimAlpha = 0.18f
+        const val BASE_SCRIM_ALPHA = 0.18f
     }
 }

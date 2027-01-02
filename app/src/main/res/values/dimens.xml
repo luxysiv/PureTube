@@ -14,30 +14,18 @@
     <dimen name="pure_space_md">12dp</dimen>
     <dimen name="pure_space_lg">16dp</dimen>
     <dimen name="pure_space_xl">24dp</dimen>
-    <dimen name="pure_space_xxl">32dp</dimen>
-    <dimen name="pure_space_xxxl">48dp</dimen>
     <dimen name="pure_divider">1dp</dimen>
-    <dimen name="pure_touch_target">48dp</dimen>
 
     <!-- Bo góc -->
     <dimen name="pure_radius_chip">8dp</dimen>
     <dimen name="pure_radius_thumb">12dp</dimen>
-    <dimen name="pure_radius_sheet">16dp</dimen>
     <dimen name="pure_radius_card">20dp</dimen>
     <dimen name="pure_radius_hero">24dp</dimen>
     <dimen name="pure_radius_pill">100dp</dimen>
 
     <!-- Chiều cao thanh / thành phần -->
     <dimen name="pure_chip_height">32dp</dimen>
-    <dimen name="pure_chip_bar_compact">48dp</dimen>
-    <dimen name="pure_chip_bar_wide">56dp</dimen>
     <dimen name="pure_top_bar_compact">56dp</dimen>
-    <dimen name="pure_top_bar_wide">64dp</dimen>
-    <dimen name="pure_search_filter_pane">240dp</dimen>
-    <dimen name="pure_mini_player_height">66dp</dimen>
-    <dimen name="pure_watch_sidebar_min">300dp</dimen>
-    <dimen name="pure_watch_sidebar_max">402dp</dimen>
-    <dimen name="pure_watch_primary_max">1280dp</dimen>
 
     <!-- HUD player: PC ytp-delhi-modern + mobile ytm-watch-player-controls. -->
     <dimen name="pure_player_chrome_bottom_full">72dp</dimen>
@@ -81,7 +69,6 @@
     <dimen name="pure_player_mobile_time_padding_v">4dp</dimen>
     <dimen name="pure_player_mobile_time_text">14sp</dimen>
     <dimen name="pure_player_mobile_fullscreen_inset">24dp</dimen>
-    <dimen name="pure_player_mobile_fullscreen_circle">36dp</dimen>
     <dimen name="pure_player_mobile_progress_inset">30dp</dimen>
     <dimen name="pure_player_mobile_progress_height">44dp</dimen>
     <dimen name="pure_player_mobile_progress_track">3dp</dimen>

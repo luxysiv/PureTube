@@ -10,7 +10,6 @@ import androidx.core.content.ContextCompat
 import androidx.test.core.app.ApplicationProvider
 import com.luxysiv.puretube.R
 import com.luxysiv.puretube.data.model.VideoItem
-import com.luxysiv.puretube.player.AutoPlayMode
 import com.luxysiv.puretube.player.PlaybackPosition
 import com.luxysiv.puretube.player.PurePlayerState
 import com.luxysiv.puretube.ui.design.PureDesign
@@ -53,7 +52,6 @@ class PlayerHudDesignTest {
     private fun render(hud: PlayerHudView, isPlaying: Boolean = false) {
         hud.render(
             state = state(isPlaying),
-            autoPlayMode = AutoPlayMode.NEXT,
             hasMix = false,
             isLive = false,
             failure = null
@@ -221,7 +219,7 @@ class PlayerHudDesignTest {
         render(hud, isPlaying = true)
         hud.hideControlsForMinimize()
         ShadowLooper.idleMainLooper()
-        hud.showControlsAfterMinimizeCancel()
+        hud.showControls()
         ShadowLooper.idleMainLooper(1500, TimeUnit.MILLISECONDS)
         assertEquals(1f, hud.findViewById<View>(R.id.hud_mobile_middle).alpha, 0.01f)
         assertTrue(hud.findViewById<View>(R.id.hud_mobile_play_pause).isClickable)

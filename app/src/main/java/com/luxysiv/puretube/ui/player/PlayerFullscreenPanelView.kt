@@ -86,7 +86,7 @@ class PlayerFullscreenPanelView(context: Context) : FrameLayout(context) {
         )
     }
 
-    /** Nơi [PlayerNativeView] dựng nội dung cài đặt hoặc danh sách phát. */
+    /** Nơi [PlayerNativeView] dựng nội dung danh sách phát. */
     val content = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(context.dp(20f), 0, context.dp(20f), context.dp(12f))
@@ -171,9 +171,8 @@ class PlayerFullscreenPanelView(context: Context) : FrameLayout(context) {
     }
 
     /** Chế độ thanh playlist: một hàng thumbnail trong suốt thay cho HUD controls. */
-    fun setPanelMode(isQueueStrip: Boolean, contentHeightPx: Int = 0) {
+    fun setPanelMode(isQueueStrip: Boolean) {
         queueStrip = isQueueStrip
-        queueStripContentHeight = contentHeightPx.coerceAtLeast(1)
     }
 
     /** Chiều cao của hàng thumbnail, được tính cùng lúc dựng grid. */

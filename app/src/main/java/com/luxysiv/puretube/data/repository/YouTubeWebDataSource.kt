@@ -7,7 +7,6 @@ import com.luxysiv.puretube.data.model.PlaylistPage
 import com.luxysiv.puretube.data.model.SearchItem
 import com.luxysiv.puretube.data.model.SearchPage
 import com.luxysiv.puretube.data.model.VideoItem
-import com.luxysiv.puretube.error.getOrElse
 import com.luxysiv.puretube.error.runAppCatching
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
