@@ -287,7 +287,7 @@ class InnertubeRacerTest {
         assertNotNull(result)
         assertEquals("ANDROID", result!!.clientName)
         // Audio-only nhỏ nhất (contentLength 1500000) được chọn để verify.
-        assertEquals("bytes=1349850-1349950", capturedRange.get())
+        assertEquals("bytes=1499850-1499950", capturedRange.get())
     }
 
     @Test
@@ -351,19 +351,18 @@ class InnertubeRacerTest {
     @Test
     fun `retries once on server errors`() = runBlocking {
         val calls = AtomicInteger()
-        val androidRecovered = CompletableDeferred<Unit>()
+        val allowVision = CompletableDeferred<Unit>()
         val transport = FakeTransport(
             postHandler = { _, body, _ ->
                 when (clientOf(body)) {
                     "VISIONOS" -> {
-                        androidRecovered.await()
+                        allowVision.await()
                         ok(playerJson().toString())
                     }
                     "ANDROID" -> {
                         if (calls.incrementAndGet() == 1) {
                             RacerHttpResponse(503, "unavailable")
                         } else {
-                            androidRecovered.complete(Unit)
                             ok(playerJson().toString())
                         }
                     }
@@ -375,6 +374,7 @@ class InnertubeRacerTest {
         val result = withTimeout(5_000) {
             InnertubeRacer.extract("dQw4w9WgXcQ", transport, InnertubeRacer.VisitorCache(fetch = { "V" }))
         }
+        allowVision.complete(Unit)
         assertNotNull(result)
         assertEquals("ANDROID", result!!.clientName)
         assertEquals(2, calls.get())
