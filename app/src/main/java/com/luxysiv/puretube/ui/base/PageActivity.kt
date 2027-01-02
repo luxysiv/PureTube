@@ -832,8 +832,6 @@ abstract class PageActivity : AppCompatActivity() {
         drawerNavItems().forEach { item ->
             findViewById<View>(item.rowId).setOnClickListener { openTab(item.tab) }
         }
-        findViewById<View>(R.id.rail_brand).setOnClickListener { openTab(AppTab.HOME) }
-        findViewById<View>(R.id.drawer_brand).setOnClickListener { openTab(AppTab.HOME) }
     }
 
     private fun openTab(tab: AppTab) {
