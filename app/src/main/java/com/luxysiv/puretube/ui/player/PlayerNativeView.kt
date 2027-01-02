@@ -1693,8 +1693,8 @@ class PlayerNativeView @JvmOverloads constructor(
      * Metadata `next` có thể thiếu avatar (hoặc chưa tải xong) dù thẻ video
      * đã có URL từ feed, nên dùng URL của video làm dự phòng.
      */
-    private fun avatarUrlFor(video: VideoItem): String? =
-        details?.channelAvatarUrl?.takeIf { it.isNotBlank() } ?: video.channelAvatarUrl
+    private fun avatarUrlFor(video: VideoItem): String =
+        details?.channelAvatarUrl?.takeIf { it.isNotBlank() } ?: video.channelAvatarUrl.orEmpty()
 
     private fun likeLabel(): String =
         formatCompactCount(details?.likeCount ?: 0).ifBlank { getString(R.string.player_like) }
@@ -3379,10 +3379,8 @@ class PlayerNativeView @JvmOverloads constructor(
     private fun cancelFullscreenDrag(restoreLayout: Boolean = true) {
         fullscreenDragSpring?.cancel()
         fullscreenDragSpring = null
-        fullscreenDragVelocity?.recycle()
-        fullscreenDragVelocity = null
-        exitDragVelocity?.recycle()
-        exitDragVelocity = null
+        enterFullscreenDrag.recycle()
+        exitFullscreenDrag.recycle()
         removeCallbacks(fullscreenDragUpdateRunnable)
         fullscreenDragUpdatePosted = false
         val wasActive = fullscreenDragActive || fullscreenTransitionActive
@@ -3438,10 +3436,8 @@ class PlayerNativeView @JvmOverloads constructor(
     private fun startFullscreenTransition(toFullscreen: Boolean) {
         fullscreenDragSpring?.cancel()
         fullscreenDragSpring = null
-        fullscreenDragVelocity?.recycle()
-        fullscreenDragVelocity = null
-        exitDragVelocity?.recycle()
-        exitDragVelocity = null
+        enterFullscreenDrag.recycle()
+        exitFullscreenDrag.recycle()
         removeCallbacks(fullscreenDragUpdateRunnable)
         fullscreenDragUpdatePosted = false
         fullscreenDragActive = false
