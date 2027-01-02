@@ -27,12 +27,10 @@
         android:paddingBottom="12dp">
 
         <ImageView
-            android:layout_width="34dp"
-            android:layout_height="24dp"
-            android:background="@drawable/bg_brand_logo"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
             android:contentDescription="@string/nav_home"
-            android:padding="4dp"
-            android:src="@drawable/ic_brand_play" />
+            android:src="@mipmap/ic_launcher" />
 
         <TextView
             android:layout_width="wrap_content"
