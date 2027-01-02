@@ -99,6 +99,8 @@ class PlayerHudView @JvmOverloads constructor(
     private val mobileSeekOverlay: View
     private val mobileSeekBackGroup: View
     private val mobileSeekForwardGroup: View
+    private val mobileSeekArrowBack: ImageView
+    private val mobileSeekArrowForward: ImageView
     private val mobileSeekDurationBack: TextView
     private val mobileSeekDurationForward: TextView
 
@@ -293,8 +295,41 @@ class PlayerHudView @JvmOverloads constructor(
     }
 
     private val hideSeekOverlayRunnable = Runnable {
+        hideSeekOverlayImmediate()
+    }
+
+    private fun hideSeekOverlayImmediate() {
+        mobileSeekArrowBack.animate().cancel()
+        mobileSeekArrowForward.animate().cancel()
+        resetSeekArrow(mobileSeekArrowBack)
+        resetSeekArrow(mobileSeekArrowForward)
         mobileSeekOverlay.visibility = View.GONE
         doubleTapAccumulatedSeconds = 0
+    }
+
+    private fun resetSeekArrow(arrow: ImageView) {
+        arrow.animate().cancel()
+        arrow.translationX = 0f
+        arrow.alpha = 1f
+    }
+
+    private fun animateSeekArrow(arrow: ImageView, forward: Boolean) {
+        val distance = context.dp(14f).toFloat() * if (forward) 1f else -1f
+        val duration = motionDuration(420L)
+        arrow.animate().cancel()
+        arrow.translationX = 0f
+        arrow.alpha = 1f
+        if (duration == 0L) return
+        arrow.animate()
+            .translationX(distance)
+            .alpha(0f)
+            .setDuration(duration)
+            .setInterpolator(android.view.animation.DecelerateInterpolator())
+            .withEndAction {
+                // Giữ mờ cho đến khi ẩn overlay; lần tap cộng dồn tiếp theo sẽ reset.
+                arrow.translationX = 0f
+            }
+            .start()
     }
 
     private val gestureDetector: GestureDetector
@@ -342,6 +377,8 @@ class PlayerHudView @JvmOverloads constructor(
         mobileSeekOverlay = findViewById(R.id.hud_mobile_seek_overlay)
         mobileSeekBackGroup = findViewById(R.id.hud_mobile_seek_back_group)
         mobileSeekForwardGroup = findViewById(R.id.hud_mobile_seek_forward_group)
+        mobileSeekArrowBack = findViewById(R.id.hud_mobile_seek_arrow_back)
+        mobileSeekArrowForward = findViewById(R.id.hud_mobile_seek_arrow_forward)
         mobileSeekDurationBack = findViewById(R.id.hud_mobile_seek_duration_back)
         mobileSeekDurationForward = findViewById(R.id.hud_mobile_seek_duration_forward)
 
@@ -1519,6 +1556,8 @@ class PlayerHudView @JvmOverloads constructor(
     }
 
     private fun hideSeekDragOverlay() {
+        resetSeekArrow(mobileSeekArrowBack)
+        resetSeekArrow(mobileSeekArrowForward)
         mobileSeekOverlay.visibility = View.GONE
         seekDragSeconds = 0f
     }
@@ -1560,8 +1599,12 @@ class PlayerHudView @JvmOverloads constructor(
             mobileSeekForwardGroup.visibility = if (forward) View.VISIBLE else View.GONE
             if (forward) {
                 mobileSeekDurationForward.text = label
+                resetSeekArrow(mobileSeekArrowBack)
+                animateSeekArrow(mobileSeekArrowForward, forward = true)
             } else {
                 mobileSeekDurationBack.text = label
+                resetSeekArrow(mobileSeekArrowForward)
+                animateSeekArrow(mobileSeekArrowBack, forward = false)
             }
             mobileSeekOverlay.visibility = View.VISIBLE
             removeCallbacks(hideSeekOverlayRunnable)
