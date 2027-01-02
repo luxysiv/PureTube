@@ -2,6 +2,7 @@ package com.luxysiv.puretube.ui.player
 
 import android.content.Context
 import android.view.ContextThemeWrapper
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
@@ -22,6 +23,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
+import java.util.concurrent.TimeUnit
 
 /**
  * Khoá bố cục HUD theo ĐÚNG hai biến thể trong hai file watch `.mht`:
@@ -56,6 +58,15 @@ class PlayerHudDesignTest {
             isLive = false,
             failure = null
         )
+    }
+
+    private fun dispatchTap(hud: PlayerHudView, x: Float, downTime: Long, y: Float = 100f) {
+        val down = MotionEvent.obtain(downTime, downTime, MotionEvent.ACTION_DOWN, x, y, 0)
+        val up = MotionEvent.obtain(downTime, downTime + 50L, MotionEvent.ACTION_UP, x, y, 0)
+        hud.dispatchTouchEvent(down)
+        hud.dispatchTouchEvent(up)
+        down.recycle()
+        up.recycle()
     }
 
     @Test
@@ -211,7 +222,7 @@ class PlayerHudDesignTest {
         hud.hideControlsForMinimize()
         ShadowLooper.idleMainLooper()
         hud.showControlsAfterMinimizeCancel()
-        ShadowLooper.idleMainLooper(1500, java.util.concurrent.TimeUnit.MILLISECONDS)
+        ShadowLooper.idleMainLooper(1500, TimeUnit.MILLISECONDS)
         assertEquals(1f, hud.findViewById<View>(R.id.hud_mobile_middle).alpha, 0.01f)
         assertTrue(hud.findViewById<View>(R.id.hud_mobile_play_pause).isClickable)
     }
@@ -224,12 +235,12 @@ class PlayerHudDesignTest {
         hud.hideControlsForMinimize()
         ShadowLooper.idleMainLooper()
 
-        val down = android.view.MotionEvent.obtain(0L, 0L, android.view.MotionEvent.ACTION_DOWN, 100f, 100f, 0)
-        val up = android.view.MotionEvent.obtain(0L, 50L, android.view.MotionEvent.ACTION_UP, 100f, 100f, 0)
+        val down = MotionEvent.obtain(0L, 0L, MotionEvent.ACTION_DOWN, 100f, 100f, 0)
+        val up = MotionEvent.obtain(0L, 50L, MotionEvent.ACTION_UP, 100f, 100f, 0)
         hud.dispatchTouchEvent(down)
         hud.dispatchTouchEvent(up)
         // Chạy xác nhận tap đơn (~300ms) và fade-in 700ms, trước hẹn tự ẩn 3.5s.
-        ShadowLooper.idleMainLooper(1500, java.util.concurrent.TimeUnit.MILLISECONDS)
+        ShadowLooper.idleMainLooper(1500, TimeUnit.MILLISECONDS)
 
         assertEquals(View.VISIBLE, hud.findViewById<View>(R.id.hud_mobile_progress).visibility)
         assertEquals(View.VISIBLE, hud.findViewById<View>(R.id.hud_mobile_bottom).visibility)
@@ -240,6 +251,64 @@ class PlayerHudDesignTest {
             .forEach { id -> assertTrue(hud.findViewById<View>(id).isClickable) }
         down.recycle()
         up.recycle()
+    }
+
+    @Test
+    fun `smart double tap seek hides progress bar and controls`() {
+        val c = context()
+        val hud = PlayerHudView(c)
+        render(hud, isPlaying = true)
+        hud.renderPosition(PlaybackPosition(currentSeconds = 10f, durationSeconds = 120f))
+        hud.hideControlsForMinimize()
+        ShadowLooper.idleMainLooper()
+
+        // Tap đơn bật HUD, rồi double-tap bên phải để tua 10 giây.
+        dispatchTap(hud, x = 100f, downTime = 1000L)
+        ShadowLooper.idleMainLooper(1500, TimeUnit.MILLISECONDS)
+        assertEquals(View.VISIBLE, hud.findViewById<View>(R.id.hud_mobile_progress).visibility)
+
+        val seekX = hud.width * 0.9f + 10f
+        dispatchTap(hud, x = seekX, downTime = 3000L)
+        dispatchTap(hud, x = seekX, downTime = 3150L)
+
+        assertEquals(View.GONE, hud.findViewById<View>(R.id.hud_mobile_progress).visibility)
+        assertEquals(View.GONE, hud.findViewById<View>(R.id.hud_mobile_bottom).visibility)
+        assertEquals(View.GONE, hud.findViewById<View>(R.id.hud_mobile_top).visibility)
+        assertEquals(View.GONE, hud.findViewById<View>(R.id.hud_mobile_middle).visibility)
+        // Chỉ feedback mũi tên + số giây được hiện.
+        assertEquals(View.VISIBLE, hud.findViewById<View>(R.id.hud_mobile_seek_overlay).visibility)
+        assertEquals(View.VISIBLE, hud.findViewById<View>(R.id.hud_mobile_seek_forward_group).visibility)
+
+        // Tap trong cửa sổ cộng dồn không làm HUD ló ra.
+        dispatchTap(hud, x = 100f, downTime = 4200L)
+        ShadowLooper.idleMainLooper(1500, TimeUnit.MILLISECONDS)
+        assertEquals(View.GONE, hud.findViewById<View>(R.id.hud_mobile_progress).visibility)
+        assertEquals(View.GONE, hud.findViewById<View>(R.id.hud_mobile_bottom).visibility)
+
+        // Hết cửa sổ thông minh, tap đơn bật lại HUD bình thường.
+        dispatchTap(hud, x = 100f, downTime = 6000L)
+        ShadowLooper.idleMainLooper(1500, TimeUnit.MILLISECONDS)
+        assertEquals(View.VISIBLE, hud.findViewById<View>(R.id.hud_mobile_progress).visibility)
+    }
+
+    @Test
+    fun `smart double tap seek can be disabled`() {
+        val c = context()
+        val hud = PlayerHudView(c)
+        hud.smartDoubleTapSeek = false
+        render(hud, isPlaying = true)
+        hud.renderPosition(PlaybackPosition(currentSeconds = 10f, durationSeconds = 120f))
+        hud.hideControlsForMinimize()
+        ShadowLooper.idleMainLooper()
+
+        dispatchTap(hud, x = 100f, downTime = 1000L)
+        ShadowLooper.idleMainLooper(1500, TimeUnit.MILLISECONDS)
+        val seekX = hud.width * 0.9f + 10f
+        dispatchTap(hud, x = seekX, downTime = 3000L)
+        dispatchTap(hud, x = seekX, downTime = 3150L)
+
+        assertEquals(View.VISIBLE, hud.findViewById<View>(R.id.hud_mobile_progress).visibility)
+        assertEquals(View.VISIBLE, hud.findViewById<View>(R.id.hud_mobile_seek_overlay).visibility)
     }
 
     @Test

@@ -225,6 +225,15 @@ class PlayerHudView @JvmOverloads constructor(
     private val playlistOverlayActive: Boolean
         get() = playlistOverlayTitle != null && state?.isFullscreen == true
 
+    /**
+     * Chế độ thông minh: double-tap để tua chỉ hiện feedback (mũi tên + số giây),
+     * không bật thanh tiến trình hay nút điều khiển — kể cả khi HUD đang hiện.
+     */
+    var smartDoubleTapSeek = true
+
+    /** Thời điểm hết hiệu lực khoá ẩn HUD sau chuỗi double-tap tua (ms). */
+    private var doubleTapSeekSuppressUntilMs = 0L
+
     private var controlsVisible = true
     private var isLocked = false
     private var settingsOpen = false
@@ -541,12 +550,16 @@ class PlayerHudView @JvmOverloads constructor(
                 // Double-tap chỉ là cử chỉ tua: hiển thị feedback nhưng không
                 // bật HUD (giống YouTube). Tap đơn mới hiện/ẩn điều khiển.
                 val third = width / 3f
+                val seekForward = e.x > third * 2 && !isLive
+                val seekBackward = e.x < third && !isLive
                 when {
-                    e.x < third && !isLive -> {
+                    seekBackward -> {
+                        suppressControlsForDoubleTapSeek()
                         showSeekFeedback(forward = false, deltaSeconds = SEEK_DOUBLE_TAP_SECONDS)
                     }
 
-                    e.x > third * 2 && !isLive -> {
+                    seekForward -> {
+                        suppressControlsForDoubleTapSeek()
                         showSeekFeedback(forward = true, deltaSeconds = SEEK_DOUBLE_TAP_SECONDS)
                     }
 
@@ -1762,7 +1775,28 @@ class PlayerHudView @JvmOverloads constructor(
         showControls()
     }
 
+    /**
+     * Chế độ thông minh khi double-tap tua: ẩn ngay HUD nếu đang hiện và khoá
+     * không cho bật lại trong suốt chuỗi tap cộng dồn ([DOUBLE_TAP_ACCUMULATE_MS]),
+     * để tua liên tiếp nhiều lần không làm ló thanh tiến trình / nút điều khiển.
+     */
+    private fun suppressControlsForDoubleTapSeek() {
+        if (!smartDoubleTapSeek) return
+        doubleTapSeekSuppressUntilMs =
+            android.os.SystemClock.uptimeMillis() + DOUBLE_TAP_ACCUMULATE_MS
+        removeCallbacks(hideRunnable)
+        if (controlsVisible) {
+            controlsVisible = false
+            applyControlsVisibility(animate = false)
+        }
+    }
+
+    private fun controlsSuppressedForDoubleTapSeek(): Boolean =
+        smartDoubleTapSeek &&
+            android.os.SystemClock.uptimeMillis() < doubleTapSeekSuppressUntilMs
+
     private fun showControls() {
+        if (controlsSuppressedForDoubleTapSeek()) return
         controlsVisible = true
         removeCallbacks(hideRunnable)
         applyControlsVisibility()
