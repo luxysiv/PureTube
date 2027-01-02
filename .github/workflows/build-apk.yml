@@ -51,10 +51,8 @@ jobs:
           packages: ""
           accept-android-sdk-licenses: false
 
-      # Cài platform/build-tools/NDK/CMake bằng `android sdk install` (thay sdkmanager).
-      # NDK + CMake cần để biên dịch cầu nối JNI ytextract_jni.c.
-      # libytextract.so (lõi Go) được tải từ release so-latest của repo private
-      # ytextract-go bằng gh token ở bước bên dưới, không đóng gói vào git.
+      # Cài platform/build-tools bằng `android sdk install` (thay sdkmanager).
+      # Không cần NDK/CMake: toàn bộ InnerTube player chạy thuần Kotlin.
       - name: Install Android SDK packages
         shell: bash
         run: |
@@ -63,9 +61,7 @@ jobs:
           test -x "$ANDROID_CLI"
           "$ANDROID_CLI" --no-metrics sdk install \
             "platforms/android-36" \
-            "build-tools/36.0.0" \
-            "ndk/27.2.12479018" \
-            "cmake/3.22.1"
+            "build-tools/36.0.0"
 
       # Bộ nhớ đệm Gradle dùng provider basic (actions/cache), không phụ thuộc dịch vụ ngoài.
       - name: Setup Gradle
@@ -86,33 +82,7 @@ jobs:
             touch .env.example
           fi
 
-      # Tải lõi Go từ repo private ytextract-go bằng gh token (secrets.YT_EXTRACT_TOKEN).
-      # Bỏ qua trên PR từ fork vì fork không thấy secrets của repo.
-      - name: Download libytextract.so
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-        env:
-          GH_TOKEN: ${{ secrets.YT_EXTRACT_TOKEN }}
-        shell: bash
-        run: |
-          set -euxo pipefail
-          if [ -z "${GH_TOKEN:-}" ]; then
-            echo "Thiếu secret YT_EXTRACT_TOKEN để tải libytextract.so từ luxysiv/ytextract-go." >&2
-            exit 1
-          fi
-          SO_DIR="$RUNNER_TEMP/ytextract-so"
-          mkdir -p "$SO_DIR"
-          gh release download so-latest \
-            --repo luxysiv/ytextract-go \
-            --dir "$SO_DIR" \
-            --pattern 'libytextract-*.so'
-          for abi in arm64-v8a armeabi-v7a; do
-            test -s "$SO_DIR/libytextract-$abi.so"
-            mkdir -p "app/src/main/jniLibs/$abi"
-            cp "$SO_DIR/libytextract-$abi.so" "app/src/main/jniLibs/$abi/libytextract.so"
-          done
-          ls -lh app/src/main/jniLibs/*/libytextract.so
-
-      # Chạy unit test JVM (hàng đợi, parser, SponsorBlock...) trước khi build APK.
+      # Chạy unit test JVM (hàng đợi, parser, racer, SponsorBlock...) trước khi build APK.
       - name: Run unit tests
         run: ./gradlew testDebugUnitTest --stacktrace --no-daemon
 

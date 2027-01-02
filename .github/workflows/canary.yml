@@ -1,0 +1,71 @@
+name: Extraction Canary
+
+# Kiểm chứng định kỳ đường trích xuất InnerTube thuần Kotlin với YouTube thật.
+# Thay thế canary của repo Go ytextract-go sau khi bỏ hoàn toàn .so.
+on:
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: extraction-canary
+  cancel-in-progress: true
+
+jobs:
+  canary:
+    name: Live InnertubeRacer check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+
+    steps:
+      - name: Set default git branch
+        run: git config --global init.defaultBranch main
+
+      - name: Checkout Source Code
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: ""
+          accept-android-sdk-licenses: false
+
+      - name: Install Android SDK packages
+        shell: bash
+        run: |
+          set -euxo pipefail
+          ANDROID_CLI="$ANDROID_HOME/cmdline-tools/22.0/bin/android"
+          test -x "$ANDROID_CLI"
+          "$ANDROID_CLI" --no-metrics sdk install \
+            "platforms/android-36" \
+            "build-tools/36.0.0"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
+          cache-read-only: true
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Prepare Environment Files
+        run: |
+          touch .env
+          if [ ! -f .env.example ]; then
+            touch .env.example
+          fi
+
+      - name: Run live extraction canary
+        env:
+          PURETUBE_CANARY: '1'
+        run: ./gradlew testDebugUnitTest --tests '*InnertubeRacerCanaryTest' --stacktrace --no-daemon

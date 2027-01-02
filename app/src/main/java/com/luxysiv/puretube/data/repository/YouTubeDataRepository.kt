@@ -315,7 +315,7 @@ object YouTubeDataRepository {
     suspend fun getPlaybackData(video: VideoItem): AppResult<PlaybackData> =
         withContext(Dispatchers.IO) {
             load {
-                YouTubePlayerDataSource.playbackBlocking(video.id)?.let { player ->
+                YouTubePlayerDataSource.playback(video.id)?.let { player ->
                     // Metadata `next` là phần phụ: lỗi ở đây không làm mất luồng phát.
                     val metadata = runAppCatching {
                         YouTubeMetadataDataSource.fetchBlocking(video.id)

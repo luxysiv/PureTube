@@ -71,13 +71,6 @@ android {
     // Bật ViewBinding để các màn hình XML mới không phải dùng findViewById.
     viewBinding = true
   }
-  // Cầu nối JNI mỏng gọi libytextract.so đóng gói sẵn trong jniLibs.
-  externalNativeBuild {
-    cmake {
-      path = file("src/main/cpp/CMakeLists.txt")
-      version = "3.22.1"
-    }
-  }
   testOptions {
     unitTests {
       isIncludeAndroidResources = true
